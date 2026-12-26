@@ -154,6 +154,24 @@ describe('Validação de capa opcional (MIME e limite 2 MB)', () => {
     if (!tooLarge.ok) {
       expect(tooLarge.error).toContain('2 MB');
     }
+
+    // Rejeita arquivo sem MIME e sem extensão válida (não pode fabricar .jpg)
+    const unknownFile = validateCoverCandidate({
+      uri: 'file:///tmp/sem-extensao',
+      mimeType: null,
+      fileName: null,
+      fileSize: 50_000,
+    });
+    expect(unknownFile.ok).toBe(false);
+
+    // Rejeita MIME explícito inválido mesmo se o nome terminar em .jpg
+    const spoofedExt = validateCoverCandidate({
+      uri: 'file:///tmp/falso.jpg',
+      mimeType: 'image/gif',
+      fileName: 'falso.jpg',
+      fileSize: 50_000,
+    });
+    expect(spoofedExt.ok).toBe(false);
   });
 });
 
@@ -306,6 +324,39 @@ describe('Filtros da Biblioteca — tipo, status, período e busca', () => {
       inicio: '2026-07-12',
     };
     expect(matchesLibraryPeriod(sundayBefore, 'semana', refDate)).toBe(false);
+  });
+
+  it('interpreta createdAt (timestamptz) no fuso local em vez de fatiar a data UTC', () => {
+    // 31/12/2026 às 22h30 locais (em UTC-3 vira 2027-01-01T01:30:00.000Z em UTC)
+    const localNewYearsEve = new Date(2026, 11, 31, 22, 30, 0);
+    const refNewYearsEve = new Date(2026, 11, 31, 12, 0, 0);
+    const entrySemDataAno: LibraryEntry = {
+      ...sampleEntries[0]!,
+      inicio: null,
+      inicioPrecisao: 'desconhecida',
+      fim: null,
+      fimPrecisao: 'desconhecida',
+      createdAt: localNewYearsEve.toISOString(),
+    };
+    expect(matchesLibraryPeriod(entrySemDataAno, 'ano', refNewYearsEve)).toBe(
+      true
+    );
+    expect(matchesLibraryPeriod(entrySemDataAno, 'mes', refNewYearsEve)).toBe(
+      true
+    );
+    expect(
+      matchesLibraryPeriod(entrySemDataAno, 'semana', refNewYearsEve)
+    ).toBe(true);
+
+    // Domingo 19/07/2026 às 22h30 locais (em UTC-3 vira segunda 20/07 em UTC)
+    const localSundayNight = new Date(2026, 6, 19, 22, 30, 0);
+    const entryDomingoNoite: LibraryEntry = {
+      ...entrySemDataAno,
+      createdAt: localSundayNight.toISOString(),
+    };
+    expect(matchesLibraryPeriod(entryDomingoNoite, 'semana', refDate)).toBe(
+      true
+    );
   });
 
   it('detecta corretamente quando há filtros ativos', () => {

@@ -220,6 +220,57 @@ describe('Tela Adicionar item — validação Zod, capa opcional e salvamento', 
     );
     expect(getByTestId('add-error-banner')).toBeTruthy();
   });
+
+  it('rejeita arquivo sem MIME/extensão e preserva unidade escolhida mesmo após recolher Mais detalhes', async () => {
+    (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValueOnce({
+      canceled: false,
+      assets: [
+        {
+          uri: 'file:///tmp/arquivo-sem-extensao',
+          mimeType: null,
+          fileName: null,
+          fileSize: 40_000,
+        },
+      ],
+    });
+
+    mockCreateItemWithJourney.mockResolvedValueOnce({
+      ok: true,
+      itemId: 'item-2',
+      jornadaId: 'jornada-2',
+    });
+
+    const { getByTestId } = await render(
+      <ThemeProvider initialPreference="light">
+        <AdicionarScreen />
+      </ThemeProvider>
+    );
+
+    // Sem MIME nem extensão válida -> erro inline (não fabrica .jpg)
+    await fireEvent.press(getByTestId('add-cover-button'));
+    expect(getByTestId('add-cover-error')).toBeTruthy();
+
+    // Abre Mais detalhes, escolhe % sem digitar total, recolhe o painel e salva
+    await fireEvent.press(getByTestId('add-details-toggle'));
+    await fireEvent.press(getByTestId('add-unidade-porcentagem'));
+    await fireEvent.press(getByTestId('add-details-toggle')); // recolhe
+    await fireEvent.changeText(
+      getByTestId('add-titulo-input'),
+      'Memórias Póstumas'
+    );
+    await fireEvent.press(getByTestId('add-submit-button'));
+
+    expect(mockCreateItemWithJourney).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          tipo: 'livro',
+          titulo: 'Memórias Póstumas',
+          total: null,
+          unidade: 'porcentagem',
+        }),
+      })
+    );
+  });
 });
 
 describe('Tela Biblioteca — estados carregando, vazio, erro e filtros', () => {

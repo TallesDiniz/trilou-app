@@ -142,17 +142,31 @@ export function normalizeCoverMimeType(
   fileName?: string | null
 ): AllowedCoverMimeType | null {
   const lowerMime = (rawMime ?? '').trim().toLowerCase();
-  if (lowerMime === 'image/jpeg' || lowerMime === 'image/jpg') {
-    return 'image/jpeg';
-  }
-  if (lowerMime === 'image/png') {
-    return 'image/png';
-  }
-  if (lowerMime === 'image/webp') {
-    return 'image/webp';
+  if (lowerMime.length > 0) {
+    if (lowerMime === 'image/jpeg' || lowerMime === 'image/jpg') {
+      return 'image/jpeg';
+    }
+    if (lowerMime === 'image/png') {
+      return 'image/png';
+    }
+    if (lowerMime === 'image/webp') {
+      return 'image/webp';
+    }
+    return null;
   }
 
-  const ext = (fileName ?? '').split('.').pop()?.trim().toLowerCase();
+  const trimmedName = (fileName ?? '').trim();
+  const dataUriMatch = /^data:(image\/[a-z0-9.+-]+);/i.exec(trimmedName);
+  if (dataUriMatch?.[1]) {
+    return normalizeCoverMimeType(dataUriMatch[1], null);
+  }
+
+  const withoutQuery = trimmedName.split(/[?#]/)[0] ?? '';
+  const dotIndex = withoutQuery.lastIndexOf('.');
+  if (dotIndex < 0) {
+    return null;
+  }
+  const ext = withoutQuery.slice(dotIndex + 1).toLowerCase();
   if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
   if (ext === 'png') return 'image/png';
   if (ext === 'webp') return 'image/webp';
@@ -531,16 +545,35 @@ function getSundayEndOfWeek(ref: Date): Date {
 }
 
 function getEntryReferenceDate(entry: LibraryEntry): {
+  readonly source: 'date' | 'timestamp';
   readonly iso: string;
   readonly precisao: DataPrecisao;
 } {
   if (entry.fim && entry.fimPrecisao !== 'desconhecida') {
-    return { iso: entry.fim, precisao: entry.fimPrecisao };
+    return { source: 'date', iso: entry.fim, precisao: entry.fimPrecisao };
   }
   if (entry.inicio && entry.inicioPrecisao !== 'desconhecida') {
-    return { iso: entry.inicio, precisao: entry.inicioPrecisao };
+    return { source: 'date', iso: entry.inicio, precisao: entry.inicioPrecisao };
   }
-  return { iso: entry.createdAt, precisao: 'dia' };
+  return { source: 'timestamp', iso: entry.createdAt, precisao: 'dia' };
+}
+
+function resolveEntryDateParts(ref: {
+  readonly source: 'date' | 'timestamp';
+  readonly iso: string;
+}): { year: number; month: number; day: number } | null {
+  if (ref.source === 'date') {
+    return parseIsoDateParts(ref.iso);
+  }
+  const timestamp = new Date(ref.iso);
+  if (Number.isNaN(timestamp.getTime())) {
+    return null;
+  }
+  return {
+    year: timestamp.getFullYear(),
+    month: timestamp.getMonth() + 1,
+    day: timestamp.getDate(),
+  };
 }
 
 export function matchesLibraryPeriod(
@@ -553,7 +586,7 @@ export function matchesLibraryPeriod(
   }
 
   const ref = getEntryReferenceDate(entry);
-  const parts = parseIsoDateParts(ref.iso);
+  const parts = resolveEntryDateParts(ref);
   if (!parts) {
     return false;
   }

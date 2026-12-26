@@ -45,9 +45,16 @@ export default function BibliotecaScreen() {
   const auth = useOptionalAuth();
   const userId = auth?.user?.id ?? null;
 
-  const [entries, setEntries] = useState<LibraryEntry[]>([]);
+  const [libraryState, setLibraryState] = useState<{
+    readonly ownerId: string | null;
+    readonly entries: LibraryEntry[];
+    readonly error: string | null;
+  }>({
+    ownerId: null,
+    entries: [],
+    error: null,
+  });
   const [loadedForKey, setLoadedForKey] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [filters, setFilters] = useState<LibraryFilters>(
     DEFAULT_LIBRARY_FILTERS
@@ -65,40 +72,61 @@ export default function BibliotecaScreen() {
   }, []);
 
   // Carrega a biblioteca do usuário autenticado com descarte de respostas obsoletas
+  // e limpa dados em memória ao sair da conta (!userId)
   useEffect(() => {
+    const requestId = ++requestIdRef.current;
+
     if (!userId || !loadKey) {
-      requestIdRef.current += 1;
+      void Promise.resolve().then(() => {
+        if (requestId !== requestIdRef.current) return;
+        setLibraryState({ ownerId: null, entries: [], error: null });
+        setLoadedForKey(null);
+      });
       return;
     }
-
-    const requestId = ++requestIdRef.current;
 
     void fetchUserLibrary(userId)
       .then((result) => {
         if (requestId !== requestIdRef.current) return;
         if (!result.ok) {
-          setErrorMessage(
-            result.error ??
-              'Não foi possível carregar sua biblioteca. Tente novamente.'
-          );
+          setLibraryState({
+            ownerId: userId,
+            entries: [],
+            error:
+              result.error ??
+              'Não foi possível carregar sua biblioteca. Tente novamente.',
+          });
           setLoadedForKey(loadKey);
           return;
         }
-        setEntries(result.entries);
-        setErrorMessage(null);
+        setLibraryState({
+          ownerId: userId,
+          entries: result.entries,
+          error: null,
+        });
         setLoadedForKey(loadKey);
       })
       .catch(() => {
         if (requestId !== requestIdRef.current) return;
-        setErrorMessage(
-          'Não foi possível carregar sua biblioteca. Verifique sua conexão e tente novamente.'
-        );
+        setLibraryState({
+          ownerId: userId,
+          entries: [],
+          error:
+            'Não foi possível carregar sua biblioteca. Verifique sua conexão e tente novamente.',
+        });
         setLoadedForKey(loadKey);
       });
   }, [userId, loadKey]);
 
+  const entries = useMemo(
+    () => (userId && libraryState.ownerId === userId ? libraryState.entries : []),
+    [userId, libraryState]
+  );
+  const errorMessage =
+    userId && libraryState.ownerId === userId ? libraryState.error : null;
+
   const handleRetry = useCallback(() => {
-    setErrorMessage(null);
+    setLibraryState((prev) => ({ ...prev, error: null }));
     setReloadNonce((prev) => prev + 1);
   }, []);
 

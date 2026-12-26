@@ -66,7 +66,9 @@ export default function AdicionarScreen() {
 
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [totalText, setTotalText] = useState('');
-  const [unidade, setUnidade] = useState<ItemUnidade | null>('paginas');
+  const [selectedUnidade, setSelectedUnidade] = useState<ItemUnidade | null>(
+    null
+  );
   const [inicioPrecisao, setInicioPrecisao] =
     useState<DataPrecisao>('desconhecida');
   const [inicioDia, setInicioDia] = useState('');
@@ -83,9 +85,9 @@ export default function AdicionarScreen() {
 
   const isBusy = saveStage !== 'idle';
   const allowedUnits = getAllowedUnitsForTipo(tipo);
-  const activeUnit: ItemUnidade =
-    unidade && isUnitCompatibleWithTipo(tipo, unidade)
-      ? unidade
+  const displayedUnit: ItemUnidade =
+    selectedUnidade && isUnitCompatibleWithTipo(tipo, selectedUnidade)
+      ? selectedUnidade
       : ITEM_TIPO_MAP[tipo].defaultUnit;
 
   const activeChipClass = isDark
@@ -102,7 +104,7 @@ export default function AdicionarScreen() {
     setCover(null);
     setDetailsOpen(false);
     setTotalText('');
-    setUnidade('paginas');
+    setSelectedUnidade(null);
     setInicioPrecisao('desconhecida');
     setInicioDia('');
     setInicioMes('');
@@ -115,8 +117,7 @@ export default function AdicionarScreen() {
 
   const handleSelectTipo = (nextTipo: ItemTipo) => {
     setTipo(nextTipo);
-    const nextDefault = ITEM_TIPO_MAP[nextTipo].defaultUnit;
-    setUnidade(nextDefault);
+    setSelectedUnidade(null);
     if (nextTipo === 'filme') {
       setTotalText('');
     }
@@ -151,11 +152,14 @@ export default function AdicionarScreen() {
       }
 
       const webFile =
-        'file' in asset && asset.file instanceof File ? asset.file : null;
+        typeof File !== 'undefined' &&
+        'file' in asset &&
+        asset.file instanceof File
+          ? asset.file
+          : null;
       const candidateSize = webFile?.size ?? asset.fileSize ?? null;
       const candidateMime = webFile?.type || asset.mimeType || null;
-      const candidateName =
-        webFile?.name || asset.fileName || `capa-${Date.now()}.jpg`;
+      const candidateName = webFile?.name ?? asset.fileName ?? null;
 
       const validation = validateCoverCandidate({
         uri: asset.uri,
@@ -169,11 +173,14 @@ export default function AdicionarScreen() {
         return;
       }
 
+      const displayFileName =
+        candidateName || `capa-${Date.now()}.${validation.extension}`;
+
       setCover({
         uri: asset.uri,
         mimeType: validation.mimeType,
         extension: validation.extension,
-        fileName: candidateName,
+        fileName: displayFileName,
         fileSize: candidateSize,
         webFile,
       });
@@ -188,17 +195,17 @@ export default function AdicionarScreen() {
   const handleSubmit = async () => {
     setFormError(null);
 
+    const explicitUnit =
+      selectedUnidade && isUnitCompatibleWithTipo(tipo, selectedUnidade)
+        ? selectedUnidade
+        : null;
+
     const parsed = createItemFormSchema.safeParse({
       tipo,
       titulo,
       status,
       totalText: tipo === 'filme' ? '' : totalText,
-      unidade:
-        tipo === 'filme'
-          ? 'visto'
-          : totalText.trim().length > 0 || detailsOpen
-            ? activeUnit
-            : null,
+      unidade: tipo === 'filme' ? null : explicitUnit,
       inicioPrecisao,
       inicioDia,
       inicioMes,
@@ -633,7 +640,7 @@ export default function AdicionarScreen() {
                             }));
                           }
                         }}
-                        placeholder={UNIDADE_LABELS[activeUnit].placeholder}
+                        placeholder={UNIDADE_LABELS[displayedUnit].placeholder}
                         placeholderTextColor={colors.textSecondary}
                         keyboardType="numeric"
                         editable={!isBusy}
@@ -654,14 +661,15 @@ export default function AdicionarScreen() {
                       </Text>
                       <View className="flex-row flex-wrap gap-2">
                         {allowedUnits.map((u) => {
-                          const selected = activeUnit === u;
+                          const selected = displayedUnit === u;
                           return (
                             <Pressable
                               key={u}
-                              onPress={() => setUnidade(u)}
+                              onPress={() => setSelectedUnidade(u)}
                               disabled={isBusy}
                               accessibilityRole="button"
                               accessibilityState={{ selected, disabled: isBusy }}
+                              aria-pressed={selected}
                               testID={`add-unidade-${u}`}
                               className={`min-h-[44px] flex-1 items-center justify-center rounded-pill border px-3 py-2 ${
                                 selected

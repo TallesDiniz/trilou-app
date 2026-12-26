@@ -225,6 +225,7 @@ export function LibraryFiltersBar({
             onPress={() => handleSelectStatus('todos')}
             accessibilityRole="button"
             accessibilityState={{ selected: filters.status === 'todos' }}
+            aria-pressed={filters.status === 'todos'}
             testID="filter-status-option-todos"
             className={`min-h-[44px] items-center justify-center rounded-pill border px-4 py-2 ${
               filters.status === 'todos'
@@ -251,6 +252,7 @@ export function LibraryFiltersBar({
                 onPress={() => handleSelectStatus(st.key)}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
+                aria-pressed={selected}
                 testID={`filter-status-option-${st.key}`}
                 className={`min-h-[44px] flex-row items-center justify-center gap-2 rounded-pill px-4 py-2 ${
                   st.bgClassName
@@ -282,6 +284,7 @@ export function LibraryFiltersBar({
                 onPress={() => handleSelectPeriod(opt.key)}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
+                aria-pressed={selected}
                 testID={`filter-periodo-option-${opt.key}`}
                 className={`min-h-[44px] items-center justify-center rounded-pill border px-4 py-2 ${
                   selected

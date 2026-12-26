@@ -67,7 +67,6 @@ export function RatingSelector({
 
       <View className="flex-row flex-wrap items-center justify-between gap-2">
         <View
-          accessibilityRole="radiogroup"
           accessibilityLabel="Avaliação por estrelas"
           className="flex-row items-center"
         >
@@ -82,7 +81,15 @@ export function RatingSelector({
                 onPress={() => handleStarPress(star)}
                 disabled={disabled}
                 accessibilityRole="button"
-                accessibilityLabel={`Definir nota ${star} de 5`}
+                accessibilityLabel={
+                  isFull
+                    ? `Nota ${star} de 5, selecionada`
+                    : isHalf
+                      ? `Nota ${star - 0.5} de 5, meia estrela selecionada`
+                      : `Definir nota ${star} de 5`
+                }
+                accessibilityState={{ selected: isLit, disabled }}
+                aria-pressed={isLit}
                 testID={`rating-star-${star}`}
                 className="min-h-[44px] min-w-[44px] items-center justify-center rounded-pill active:bg-surface-elevated"
               >

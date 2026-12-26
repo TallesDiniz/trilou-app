@@ -19,7 +19,7 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 | 1. Projeto, tema e navegação | concluída | `feat/tarefa-1-projeto-tema-navegacao` / `fix/revisao-tarefa-1` (mergeados em `main`) | ajustes aplicados e mergeados |
 | 2. Tabelas e RLS com testes de acesso negado | concluída | `feat/tarefa-2-tabelas-rls` (PR #4 mergeado) / `fix/revisao-tarefa-2-rls` (PR #5 mergeado) | ajustes da migração `20261226164222_fix_rls_bloqueios_reacoes_indices` aprovados e mergeados |
 | 3. Cadastro e login | concluída | `feat/tarefa-3-cadastro-login` (PR #6 mergeado em `main`) | ajustes da revisão aplicados, CI verde e mergeado |
-| 4. Adicionar e Biblioteca | em revisão | `feat/tarefa-4-adicionar-biblioteca` | pendente |
+| 4. Adicionar e Biblioteca | em revisão | `feat/tarefa-4-adicionar-biblioteca` | ajustes da revisão aplicados (pronto para nova verificação/PR) |
 | 5. Progresso, encerramento, Início e Perfil/LGPD | pendente | — | — |
 
 ## Decisões técnicas
