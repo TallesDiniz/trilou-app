@@ -159,12 +159,13 @@ export default function CadastrarScreen() {
                 />
               </View>
               <Text className="flex-1 font-headline-semibold text-headline-md text-text-primary">
-                Confirme seu e-mail
+                Verifique seu e-mail
               </Text>
             </View>
             <Text className="font-body text-body-md text-text-secondary">
-              Enviamos um link de confirmação para {confirmationSentTo}. Assim
-              que confirmar, entre com seu e-mail e senha para acessar o Trilou.
+              Se {confirmationSentTo} ainda não estiver cadastrado, enviamos um
+              link de confirmação. Caso já tenha uma conta com este e-mail, você
+              pode entrar diretamente.
             </Text>
             <Pressable
               onPress={() => router.replace('/(auth)/entrar')}
@@ -373,6 +374,7 @@ export default function CadastrarScreen() {
                     autoComplete="new-password"
                     textContentType="newPassword"
                     editable={!isBusy}
+                    onSubmitEditing={handleSubmit}
                     accessibilityLabel="Senha"
                     aria-invalid={Boolean(fieldErrors.password)}
                     testID="signup-password-input"

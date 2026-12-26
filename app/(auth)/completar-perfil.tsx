@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AlertCircle } from 'lucide-react-native';
+import { AlertCircle, Info } from 'lucide-react-native';
 
 import { GoogleLogoIcon } from '@/components/GoogleAuthButton';
 import { PrivacySelector } from '@/components/PrivacySelector';
@@ -30,7 +30,8 @@ type CompleteProfileField = 'nome' | 'username';
 export default function CompletarPerfilScreen() {
   const insets = useSafeAreaInsets();
   const { colors, brand } = useTheme();
-  const { user, profile, completeProfile, signOut } = useAuth();
+  const { user, profile, usernameCollision, completeProfile, signOut } =
+    useAuth();
 
   const initialNome = useMemo(() => {
     if (profile?.nome) return profile.nome;
@@ -49,9 +50,14 @@ export default function CompletarPerfilScreen() {
     return normalizeUsernameInput(initialNome || emailPrefix);
   }, [profile, user, initialNome]);
 
-  const [nome, setNome] = useState(initialNome);
-  const [username, setUsername] = useState(initialUsername);
-  const [publico, setPublico] = useState(profile?.publico ?? false);
+  const [nomeDraft, setNomeDraft] = useState<string | null>(null);
+  const [usernameDraft, setUsernameDraft] = useState<string | null>(null);
+  const [publicoDraft, setPublicoDraft] = useState<boolean | null>(null);
+
+  const nome = nomeDraft ?? initialNome;
+  const username = usernameDraft ?? initialUsername;
+  const publico = publicoDraft ?? (profile?.publico ?? false);
+
   const [fieldErrors, setFieldErrors] = useState<
     FieldErrors<CompleteProfileField>
   >({});
@@ -142,6 +148,22 @@ export default function CompletarPerfilScreen() {
           </View>
         ) : null}
 
+        {/* Aviso quando o @ escolhido no cadastro já estava em uso */}
+        {usernameCollision ? (
+          <View
+            accessibilityRole="alert"
+            testID="complete-profile-collision-notice"
+            className="flex-row items-start gap-3 rounded-card border border-tab-active bg-surface-elevated px-4 py-3"
+          >
+            <Info size={20} color={colors.tabActive} strokeWidth={2} />
+            <Text className="flex-1 font-body text-body-sm text-text-primary">
+              O nome de usuário @{usernameCollision.requested} já estava em uso.
+              Atribuímos temporariamente @{usernameCollision.assigned} — você
+              pode mantê-lo ou escolher outro abaixo.
+            </Text>
+          </View>
+        ) : null}
+
         {formError ? (
           <View
             accessibilityRole="alert"
@@ -164,7 +186,7 @@ export default function CompletarPerfilScreen() {
             <TextInput
               value={nome}
               onChangeText={(text) => {
-                setNome(text);
+                setNomeDraft(text);
                 if (fieldErrors.nome) {
                   setFieldErrors((prev) => ({ ...prev, nome: undefined }));
                 }
@@ -209,7 +231,7 @@ export default function CompletarPerfilScreen() {
               <TextInput
                 value={username}
                 onChangeText={(text) => {
-                  setUsername(text.replace(/^@+/, '').toLowerCase());
+                  setUsernameDraft(text.replace(/^@+/, '').toLowerCase());
                   if (fieldErrors.username) {
                     setFieldErrors((prev) => ({
                       ...prev,
@@ -222,6 +244,7 @@ export default function CompletarPerfilScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 editable={!submitting}
+                onSubmitEditing={handleSubmit}
                 accessibilityLabel="Nome de usuário"
                 aria-invalid={Boolean(fieldErrors.username)}
                 testID="complete-profile-username-input"
@@ -244,7 +267,7 @@ export default function CompletarPerfilScreen() {
 
           <PrivacySelector
             publico={publico}
-            onChange={setPublico}
+            onChange={setPublicoDraft}
             disabled={submitting}
           />
 

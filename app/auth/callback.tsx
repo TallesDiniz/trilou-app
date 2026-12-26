@@ -4,13 +4,18 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { SessionLoadingView } from '@/components/SessionLoadingView';
 import { useAuth } from '@/lib/auth';
-import { mapAuthErrorMessage } from '@/lib/auth-schemas';
+import {
+  mapAuthErrorMessage,
+  mapOAuthCallbackErrorMessage,
+  parseOAuthCallbackParams,
+} from '@/lib/auth-schemas';
 import { getSupabaseClient } from '@/lib/supabase';
 
 export default function AuthCallbackScreen() {
   const params = useLocalSearchParams<{
-    code?: string;
-    error_description?: string;
+    code?: string | string[];
+    error?: string | string[];
+    error_description?: string | string[];
   }>();
   const { status, needsProfileCompletion } = useAuth();
   const [callbackError, setCallbackError] = useState<string | null>(null);
@@ -19,21 +24,27 @@ export default function AuthCallbackScreen() {
     let active = true;
 
     async function finalizeOAuth() {
-      const searchParams =
+      const webSearch =
         Platform.OS === 'web' && typeof window !== 'undefined'
-          ? new URLSearchParams(window.location.search)
-          : null;
+          ? window.location.search
+          : '';
+      const webHash =
+        Platform.OS === 'web' && typeof window !== 'undefined'
+          ? window.location.hash
+          : '';
 
-      const errorDescription =
-        (typeof params.error_description === 'string' &&
-          params.error_description) ||
-        searchParams?.get('error_description') ||
-        searchParams?.get('error');
+      const parsed = parseOAuthCallbackParams({
+        paramCode: params.code,
+        paramError: params.error,
+        paramErrorDescription: params.error_description,
+        search: webSearch,
+        hash: webHash,
+      });
 
-      if (errorDescription) {
+      if (parsed.error || parsed.errorDescription) {
         if (active) {
           setCallbackError(
-            'Não foi possível concluir o login com Google. Tente novamente.'
+            mapOAuthCallbackErrorMessage(parsed.error, parsed.errorDescription)
           );
         }
         return;
@@ -47,13 +58,10 @@ export default function AuthCallbackScreen() {
         return;
       }
 
-      const codeFromParams =
-        typeof params.code === 'string' ? params.code : null;
-      const codeFromWeb = searchParams?.get('code') ?? null;
-      const code = codeFromParams ?? codeFromWeb;
-
-      if (code) {
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
+      if (parsed.code) {
+        const { error } = await supabase.auth.exchangeCodeForSession(
+          parsed.code
+        );
         if (error && active) {
           // detectSessionInUrl pode já ter trocado o código antes do effect; confere sessão ativa
           const { data } = await supabase.auth.getSession();
@@ -74,7 +82,7 @@ export default function AuthCallbackScreen() {
     return () => {
       active = false;
     };
-  }, [params.code, params.error_description]);
+  }, [params.code, params.error, params.error_description]);
 
   useEffect(() => {
     if (status === 'authenticated') {

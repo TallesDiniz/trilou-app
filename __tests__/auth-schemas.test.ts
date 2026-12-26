@@ -1,10 +1,13 @@
 import {
   completeProfileSchema,
+  detectUsernameCollision,
   extractZodFieldErrors,
   isUsernameUniqueViolation,
   loginSchema,
   mapAuthErrorMessage,
+  mapOAuthCallbackErrorMessage,
   normalizeUsernameInput,
+  parseOAuthCallbackParams,
   resolveAuthRedirect,
   signupSchema,
 } from '@/lib/auth-schemas';
@@ -209,5 +212,51 @@ describe('Redirecionamento autenticado e desautenticado (resolveAuthRedirect)', 
         isCompleteProfileRoute: false,
       })
     ).toBeNull();
+  });
+});
+
+describe('Callback OAuth (?search e #hash) e detecção de colisão de username', () => {
+  it('extrai code e erros tanto da query string quanto do fragmento #hash', () => {
+    expect(parseOAuthCallbackParams({ search: '?code=pkce-123' })).toEqual({
+      code: 'pkce-123',
+      error: null,
+      errorDescription: null,
+    });
+
+    expect(
+      parseOAuthCallbackParams({
+        hash: '#error=access_denied&error_description=User+denied',
+      })
+    ).toEqual({
+      code: null,
+      error: 'access_denied',
+      errorDescription: 'User denied',
+    });
+
+    expect(
+      parseOAuthCallbackParams({
+        hash: '#error_code=otp_expired&error_description=Link+expired',
+      })
+    ).toEqual({
+      code: null,
+      error: 'otp_expired',
+      errorDescription: 'Link expired',
+    });
+
+    expect(mapOAuthCallbackErrorMessage('access_denied', 'User denied')).toContain(
+      'cancelado ou não autorizado'
+    );
+    expect(mapOAuthCallbackErrorMessage('otp_expired', 'Link expired')).toContain(
+      'expirou'
+    );
+  });
+
+  it('detecta colisão apenas quando o username atribuído difere do solicitado', () => {
+    expect(detectUsernameCollision(undefined, 'rls_dono')).toBeNull();
+    expect(detectUsernameCollision('rls_dono', 'rls_dono')).toBeNull();
+    expect(detectUsernameCollision('@RLS_Dono', 'rls_dono_e7d2')).toEqual({
+      requested: 'rls_dono',
+      assigned: 'rls_dono_e7d2',
+    });
   });
 });

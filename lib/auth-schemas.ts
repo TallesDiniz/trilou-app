@@ -203,3 +203,104 @@ export function resolveAuthRedirect(
 
   return null;
 }
+
+export interface OAuthCallbackParsed {
+  readonly code: string | null;
+  readonly error: string | null;
+  readonly errorDescription: string | null;
+}
+
+export function parseOAuthCallbackParams(input: {
+  readonly paramCode?: string | string[];
+  readonly paramError?: string | string[];
+  readonly paramErrorDescription?: string | string[];
+  readonly search?: string;
+  readonly hash?: string;
+}): OAuthCallbackParsed {
+  const firstNonEmpty = (value?: string | string[]): string | null => {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (Array.isArray(value) && typeof value[0] === 'string' && value[0].trim()) {
+      return value[0].trim();
+    }
+    return null;
+  };
+
+  const searchParams = new URLSearchParams(
+    (input.search ?? '').replace(/^\?/, '')
+  );
+  const hashParams = new URLSearchParams((input.hash ?? '').replace(/^#/, ''));
+
+  const code =
+    firstNonEmpty(input.paramCode) ??
+    searchParams.get('code') ??
+    hashParams.get('code');
+
+  const error =
+    firstNonEmpty(input.paramError) ??
+    searchParams.get('error') ??
+    hashParams.get('error') ??
+    searchParams.get('error_code') ??
+    hashParams.get('error_code');
+
+  const errorDescription =
+    firstNonEmpty(input.paramErrorDescription) ??
+    searchParams.get('error_description') ??
+    hashParams.get('error_description');
+
+  return {
+    code: code?.trim() || null,
+    error: error?.trim() || null,
+    errorDescription: errorDescription?.trim() || null,
+  };
+}
+
+export function mapOAuthCallbackErrorMessage(
+  error?: string | null,
+  errorDescription?: string | null
+): string {
+  const normalizedError = (error ?? '').toLowerCase();
+  const normalizedDesc = (errorDescription ?? '').toLowerCase();
+
+  if (
+    normalizedError === 'access_denied' ||
+    normalizedDesc.includes('denied') ||
+    normalizedDesc.includes('cancel')
+  ) {
+    return 'Login com Google cancelado ou não autorizado. Tente novamente.';
+  }
+
+  if (
+    normalizedError === 'otp_expired' ||
+    normalizedDesc.includes('expired') ||
+    normalizedDesc.includes('invalid')
+  ) {
+    return 'Este link expirou ou já foi usado. Entre novamente ou solicite um novo acesso.';
+  }
+
+  return 'Não foi possível concluir o login com Google. Tente novamente.';
+}
+
+export interface UsernameCollisionNotice {
+  readonly requested: string;
+  readonly assigned: string;
+}
+
+export function detectUsernameCollision(
+  requestedRaw: unknown,
+  assignedUsername?: string | null
+): UsernameCollisionNotice | null {
+  if (typeof requestedRaw !== 'string' || !requestedRaw.trim()) {
+    return null;
+  }
+  if (!assignedUsername) {
+    return null;
+  }
+  const requested = normalizeUsernameInput(requestedRaw);
+  if (!requested || requested === assignedUsername) {
+    return null;
+  }
+  return {
+    requested,
+    assigned: assignedUsername,
+  };
+}

@@ -66,6 +66,7 @@ export default function PerfilScreen() {
             accessibilityRole="button"
             accessibilityLabel="Sair da conta"
             accessibilityState={{ disabled: signingOut, busy: signingOut }}
+            aria-busy={signingOut}
             testID="sign-out-button"
             className="min-h-[44px] flex-row items-center justify-center gap-2 self-start rounded-pill border border-border bg-surface-elevated px-4 py-3"
           >

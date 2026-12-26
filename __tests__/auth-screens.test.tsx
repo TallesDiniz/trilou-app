@@ -27,6 +27,7 @@ const mockAuth: AuthContextValue = {
   profile: null,
   profileError: null,
   needsProfileCompletion: false,
+  usernameCollision: null,
   signInWithEmail: jest.fn(async () => ({ ok: true })),
   signUpWithEmail: jest.fn(async () => ({ ok: true })),
   signInWithGoogle: jest.fn(async () => ({ ok: true })),
@@ -50,6 +51,7 @@ describe('Telas de autenticação — Entrar, Cadastrar e Completar perfil', () 
       profile: null,
       profileError: null,
       needsProfileCompletion: false,
+      usernameCollision: null,
     });
   });
 
@@ -170,6 +172,61 @@ describe('Telas de autenticação — Entrar, Cadastrar e Completar perfil', () 
       'light'
     );
     expect(getByTestId('signup-confirmation-banner')).toBeTruthy();
+    expect(
+      getByTestId('signup-confirmation-banner').props.accessibilityRole
+    ).toBe('alert');
+  });
+
+  it('exibe aviso de colisão de username e sincroniza perfil assíncrono em CompletarPerfilScreen', async () => {
+    Object.assign(mockAuth, {
+      status: 'authenticated',
+      needsProfileCompletion: true,
+      usernameCollision: {
+        requested: 'rls_dono',
+        assigned: 'rls_dono_e7d2',
+      },
+      user: {
+        id: 'user-2',
+        email: 'novo@trilou.app',
+        app_metadata: { provider: 'email' },
+        user_metadata: { nome: 'Novo Usuário', username: 'rls_dono' },
+      },
+      profile: null,
+    });
+
+    const { getByTestId, rerender } = await render(
+      <ThemeProvider initialPreference="light">
+        <CompletarPerfilScreen />
+      </ThemeProvider>
+    );
+
+    expect(getByTestId('complete-profile-collision-notice')).toBeTruthy();
+
+    // Simula chegada assíncrona do perfil após montagem inicial
+    Object.assign(mockAuth, {
+      profile: {
+        id: 'user-2',
+        nome: 'Novo Usuário',
+        username: 'rls_dono_e7d2',
+        publico: true,
+        tema: 'claro',
+        created_at: '2026-12-26T00:00:00Z',
+        updated_at: '2026-12-26T00:00:00Z',
+      },
+    });
+
+    await rerender(
+      <ThemeProvider initialPreference="light">
+        <CompletarPerfilScreen />
+      </ThemeProvider>
+    );
+
+    expect(getByTestId('complete-profile-username-input').props.value).toBe(
+      'rls_dono_e7d2'
+    );
+    expect(
+      getByTestId('privacy-option-public').props.accessibilityState
+    ).toMatchObject({ checked: true });
   });
 
   it('exibe erro inline de username duplicado em CompletarPerfilScreen', async () => {

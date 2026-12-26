@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { Platform } from 'react-native';
@@ -12,13 +13,17 @@ import * as WebBrowser from 'expo-web-browser';
 import type { Session, User } from '@supabase/supabase-js';
 
 import {
+  detectUsernameCollision,
   isUsernameUniqueViolation,
   mapAuthErrorMessage,
+  mapOAuthCallbackErrorMessage,
   normalizeUsernameInput,
+  parseOAuthCallbackParams,
   type AuthStatus,
   type CompleteProfileInput,
   type LoginInput,
   type SignupInput,
+  type UsernameCollisionNotice,
 } from './auth-schemas';
 import type { Tables } from './database.types';
 import { getSupabaseClient, isSupabaseConfigured } from './supabase';
@@ -43,6 +48,7 @@ export interface AuthContextValue {
   readonly profile: Perfil | null;
   readonly profileError: string | null;
   readonly needsProfileCompletion: boolean;
+  readonly usernameCollision: UsernameCollisionNotice | null;
   readonly signInWithEmail: (input: LoginInput) => Promise<AuthActionResult>;
   readonly signUpWithEmail: (
     input: SignupInput,
@@ -60,10 +66,12 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 function computeNeedsProfileCompletion(
   user: User | null,
-  profile: Perfil | null
+  profile: Perfil | null,
+  usernameCollision: UsernameCollisionNotice | null
 ): boolean {
   if (!user) return false;
   if (!profile) return true;
+  if (usernameCollision) return true;
 
   const provider =
     typeof user.app_metadata?.provider === 'string'
@@ -92,12 +100,15 @@ function getOAuthRedirectUrl(): string {
   return Linking.createURL('/auth/callback');
 }
 
-function extractCodeFromCallbackUrl(url: string): string | null {
+function parseNativeCallbackUrl(url: string) {
   try {
     const parsed = new URL(url);
-    return parsed.searchParams.get('code');
+    return parseOAuthCallbackParams({
+      search: parsed.search,
+      hash: parsed.hash,
+    });
   } catch {
-    return null;
+    return { code: null, error: null, errorDescription: null };
   }
 }
 
@@ -106,56 +117,64 @@ export interface AuthProviderProps {
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
-  const [status, setStatus] = useState<AuthStatus>(() =>
-    isSupabaseConfigured() ? 'loading' : 'unauthenticated'
+  const [authInitialized, setAuthInitialized] = useState(
+    () => !isSupabaseConfigured()
   );
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Perfil | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileLoadedForUserId, setProfileLoadedForUserId] = useState<
+    string | null
+  >(null);
 
-  const loadProfileForUser = useCallback(async (userId: string) => {
-    const supabase = getSupabaseClient();
-    if (!supabase) {
-      setProfile(null);
-      setProfileError(
-        'Configuração do Supabase ausente. Defina EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_ANON_KEY.'
-      );
-      return null;
-    }
+  // Controle de sequência para descartar respostas obsoletas (ex.: após signOut ou troca de conta)
+  const profileRequestIdRef = useRef(0);
 
-    setProfileError(null);
-    const { data, error } = await supabase
-      .from('perfis')
-      .select('id, nome, username, publico, tema, created_at, updated_at')
-      .eq('id', userId)
-      .maybeSingle();
-
-    if (error) {
-      setProfileError(mapAuthErrorMessage(error));
-      return null;
-    }
-
-    setProfile(data);
-    return data;
-  }, []);
-
-  const syncSession = useCallback(
-    async (nextSession: Session | null) => {
-      setSession(nextSession);
-
-      if (!nextSession?.user) {
-        setProfile(null);
-        setProfileError(null);
-        setStatus('unauthenticated');
+  const applyProfileResult = useCallback(
+    (
+      requestId: number,
+      targetUserId: string,
+      data: Perfil | null,
+      error: { code?: string; message?: string } | null
+    ) => {
+      if (requestId !== profileRequestIdRef.current) {
         return;
       }
 
-      await loadProfileForUser(nextSession.user.id);
-      setStatus('authenticated');
+      if (error) {
+        setProfile(null);
+        setProfileError(mapAuthErrorMessage(error));
+      } else {
+        setProfile(data);
+        setProfileError(null);
+      }
+      setProfileLoadedForUserId(targetUserId);
     },
-    [loadProfileForUser]
+    []
   );
 
+  const fetchProfileForUser = useCallback(
+    async (targetUserId: string) => {
+      const requestId = ++profileRequestIdRef.current;
+      const supabase = getSupabaseClient();
+
+      if (!supabase) {
+        return null;
+      }
+
+      const { data, error } = await supabase
+        .from('perfis')
+        .select('id, nome, username, publico, tema, created_at, updated_at')
+        .eq('id', targetUserId)
+        .maybeSingle();
+
+      applyProfileResult(requestId, targetUserId, data, error);
+      return error ? null : data;
+    },
+    [applyProfileResult]
+  );
+
+  // Assinatura de sessão sem chamadas de banco dentro do callback onAuthStateChange
   useEffect(() => {
     let active = true;
     const supabase = getSupabaseClient();
@@ -166,27 +185,64 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     supabase.auth
       .getSession()
-      .then(async ({ data }) => {
+      .then(({ data }) => {
         if (!active) return;
-        await syncSession(data.session ?? null);
+        setSession(data.session ?? null);
+        setAuthInitialized(true);
       })
       .catch(() => {
         if (!active) return;
-        setStatus('unauthenticated');
+        setSession(null);
+        setAuthInitialized(true);
       });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!active) return;
-      void syncSession(nextSession);
+      setSession(nextSession ?? null);
+      setAuthInitialized(true);
     });
 
     return () => {
       active = false;
       subscription.unsubscribe();
     };
-  }, [syncSession]);
+  }, []);
+
+  const user = session?.user ?? null;
+  const userId = user?.id ?? null;
+
+  // Carrega public.perfis fora do lock de onAuthStateChange sempre que o userId mudar
+  useEffect(() => {
+    if (!userId) {
+      profileRequestIdRef.current += 1;
+      return;
+    }
+
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      return;
+    }
+
+    const requestId = ++profileRequestIdRef.current;
+
+    void Promise.resolve(
+      supabase
+        .from('perfis')
+        .select('id, nome, username, publico, tema, created_at, updated_at')
+        .eq('id', userId)
+        .maybeSingle()
+    )
+      .then(({ data, error }) => {
+        applyProfileResult(requestId, userId, data, error);
+      })
+      .catch(() => {
+        applyProfileResult(requestId, userId, null, {
+          message: 'Failed to fetch',
+        });
+      });
+  }, [userId, applyProfileResult]);
 
   const signInWithEmail = useCallback(
     async (input: LoginInput): Promise<AuthActionResult> => {
@@ -211,10 +267,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
         };
       }
 
-      await syncSession(data.session);
+      setSession(data.session);
+      setAuthInitialized(true);
       return { ok: true };
     },
-    [syncSession]
+    []
   );
 
   const signUpWithEmail = useCallback(
@@ -262,17 +319,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
         };
       }
 
-      const loaded = await loadProfileForUser(data.session.user.id);
       setSession(data.session);
-      setStatus('authenticated');
+      setAuthInitialized(true);
 
       return {
         ok: true,
         requiresEmailConfirmation: false,
-        assignedUsername: loaded?.username,
       };
     },
-    [loadProfileForUser]
+    []
   );
 
   const signInWithGoogle = useCallback(async (): Promise<AuthActionResult> => {
@@ -320,8 +375,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
       };
     }
 
-    const code = extractCodeFromCallbackUrl(result.url);
-    if (!code) {
+    const parsedCallback = parseNativeCallbackUrl(result.url);
+    if (parsedCallback.error || parsedCallback.errorDescription) {
+      return {
+        ok: false,
+        error: mapOAuthCallbackErrorMessage(
+          parsedCallback.error,
+          parsedCallback.errorDescription
+        ),
+      };
+    }
+
+    if (!parsedCallback.code) {
       return {
         ok: false,
         error: 'Não foi possível concluir o retorno do Google. Tente novamente.',
@@ -329,7 +394,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
 
     const { data: exchangeData, error: exchangeError } =
-      await supabase.auth.exchangeCodeForSession(code);
+      await supabase.auth.exchangeCodeForSession(parsedCallback.code);
 
     if (exchangeError || !exchangeData.session) {
       return {
@@ -338,9 +403,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       };
     }
 
-    await syncSession(exchangeData.session);
+    setSession(exchangeData.session);
+    setAuthInitialized(true);
     return { ok: true };
-  }, [syncSession]);
+  }, []);
 
   const completeProfile = useCallback(
     async (input: CompleteProfileInput): Promise<AuthActionResult> => {
@@ -377,14 +443,26 @@ export function AuthProvider({ children }: AuthProviderProps) {
         };
       }
 
-      const { data: updatedUser } = await supabase.auth.updateUser({
-        data: {
-          nome: input.nome,
-          username: normalizedUsername,
-          publico: input.publico,
-          trilou_onboarding_concluido: true,
-        },
-      });
+      setProfile(upserted);
+      setProfileError(null);
+      setProfileLoadedForUserId(session.user.id);
+
+      const { data: updatedUser, error: updateUserError } =
+        await supabase.auth.updateUser({
+          data: {
+            nome: input.nome,
+            username: upserted.username,
+            publico: input.publico,
+            trilou_onboarding_concluido: true,
+          },
+        });
+
+      if (updateUserError) {
+        return {
+          ok: false,
+          error: mapAuthErrorMessage(updateUserError),
+        };
+      }
 
       if (updatedUser.user) {
         setSession((prev) =>
@@ -392,14 +470,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
         );
       }
 
-      setProfile(upserted);
-      setProfileError(null);
       return { ok: true, assignedUsername: upserted.username };
     },
     [session]
   );
 
   const signOut = useCallback(async () => {
+    profileRequestIdRef.current += 1;
     const supabase = getSupabaseClient();
     if (supabase) {
       await supabase.auth.signOut();
@@ -407,21 +484,44 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setSession(null);
     setProfile(null);
     setProfileError(null);
-    setStatus('unauthenticated');
+    setProfileLoadedForUserId(null);
+    setAuthInitialized(true);
   }, []);
 
   const refreshProfile = useCallback(async () => {
-    if (!session?.user) return;
-    await loadProfileForUser(session.user.id);
-  }, [session, loadProfileForUser]);
+    if (!userId) return;
+    await fetchProfileForUser(userId);
+  }, [userId, fetchProfileForUser]);
 
-  const user = session?.user ?? null;
+  const effectiveProfile =
+    userId && profileLoadedForUserId === userId ? profile : null;
+  const effectiveProfileError =
+    userId && profileLoadedForUserId === userId ? profileError : null;
+
+  const status: AuthStatus = useMemo(() => {
+    if (!authInitialized) return 'loading';
+    if (!userId) return 'unauthenticated';
+    if (profileLoadedForUserId !== userId) return 'loading';
+    return 'authenticated';
+  }, [authInitialized, userId, profileLoadedForUserId]);
+
+  const usernameCollision = useMemo(
+    () =>
+      status === 'authenticated' && !effectiveProfileError
+        ? detectUsernameCollision(
+            user?.user_metadata?.username,
+            effectiveProfile?.username
+          )
+        : null,
+    [status, effectiveProfileError, user, effectiveProfile]
+  );
+
   const needsProfileCompletion = useMemo(
     () =>
       status === 'authenticated' &&
-      !profileError &&
-      computeNeedsProfileCompletion(user, profile),
-    [status, profileError, user, profile]
+      !effectiveProfileError &&
+      computeNeedsProfileCompletion(user, effectiveProfile, usernameCollision),
+    [status, effectiveProfileError, user, effectiveProfile, usernameCollision]
   );
 
   const value = useMemo<AuthContextValue>(
@@ -429,9 +529,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       status,
       session,
       user,
-      profile,
-      profileError,
+      profile: effectiveProfile,
+      profileError: effectiveProfileError,
       needsProfileCompletion,
+      usernameCollision,
       signInWithEmail,
       signUpWithEmail,
       signInWithGoogle,
@@ -443,9 +544,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       status,
       session,
       user,
-      profile,
-      profileError,
+      effectiveProfile,
+      effectiveProfileError,
       needsProfileCompletion,
+      usernameCollision,
       signInWithEmail,
       signUpWithEmail,
       signInWithGoogle,
