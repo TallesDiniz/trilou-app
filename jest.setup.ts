@@ -16,3 +16,10 @@ jest.mock('expo-web-browser', () => ({
   maybeCompleteAuthSession: jest.fn(() => ({ type: 'failed' })),
   openAuthSessionAsync: jest.fn(async () => ({ type: 'cancel' })),
 }));
+
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: jest.fn(async () => ({
+    canceled: true,
+    assets: null,
+  })),
+}));
