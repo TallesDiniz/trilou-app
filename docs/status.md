@@ -17,7 +17,7 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 | Tarefa | Status | Branch | Parecer do Revisor |
 |---|---|---|---|
 | 1. Projeto, tema e navegação | concluída | `feat/tarefa-1-projeto-tema-navegacao` / `fix/revisao-tarefa-1` (mergeados em `main`) | ajustes aplicados e mergeados |
-| 2. Tabelas e RLS com testes de acesso negado | em revisão | `feat/tarefa-2-tabelas-rls` | pendente |
+| 2. Tabelas e RLS com testes de acesso negado | concluída (ajustes da revisão em PR) | `feat/tarefa-2-tabelas-rls` (PR #4 mergeado) / `fix/revisao-tarefa-2-rls` | ajustes da migração `20261226164222_fix_rls_bloqueios_reacoes_indices` aplicados |
 | 3. Cadastro e login | pendente | — | — |
 | 4. Adicionar e Biblioteca | pendente | — | — |
 | 5. Progresso, encerramento, Início e Perfil/LGPD | pendente | — | — |

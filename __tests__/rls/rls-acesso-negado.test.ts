@@ -585,6 +585,54 @@ describe('RLS e Storage do Trilou — validação real com anon key', () => {
         [jornadaVisivelId, jornadaComentPrivadoId].sort()
       );
     });
+
+    it('autor consegue ler e remover a própria reação mesmo após perder acesso ao registro (público -> privado)', async () => {
+      try {
+        const { error: errPub } = await dono.client
+          .from('perfis')
+          .update({ publico: true })
+          .eq('id', dono.userId);
+        expect(errPub).toBeNull();
+
+        // Não seguidor reage enquanto o perfil está público
+        const reactWhilePublic = await naoSeguidor.client.from('reacoes').insert({
+          usuario_id: naoSeguidor.userId,
+          registro_id: registroVisivelId,
+          tipo: 'curtir',
+        });
+        expect(reactWhilePublic.error).toBeNull();
+      } finally {
+        // Dono volta o perfil para privado
+        await dono.client
+          .from('perfis')
+          .update({ publico: false })
+          .eq('id', dono.userId);
+      }
+
+      // Não seguidor perde visão do registro, mas continua vendo a própria reação (LGPD) e consegue apagá-la
+      const registroAposPrivado = await naoSeguidor.client
+        .from('registros')
+        .select('id')
+        .eq('id', registroVisivelId);
+      expect(registroAposPrivado.data).toHaveLength(0);
+
+      const ownReaction = await naoSeguidor.client
+        .from('reacoes')
+        .select('usuario_id, registro_id, tipo')
+        .eq('usuario_id', naoSeguidor.userId)
+        .eq('registro_id', registroVisivelId);
+      expect(ownReaction.error).toBeNull();
+      expect(ownReaction.data).toHaveLength(1);
+
+      const deletedOwnReaction = await naoSeguidor.client
+        .from('reacoes')
+        .delete()
+        .eq('usuario_id', naoSeguidor.userId)
+        .eq('registro_id', registroVisivelId)
+        .select('usuario_id');
+      expect(deletedOwnReaction.error).toBeNull();
+      expect(deletedOwnReaction.data).toHaveLength(1);
+    });
   });
 
   // ==========================================================================
@@ -806,6 +854,16 @@ describe('RLS e Storage do Trilou — validação real com anon key', () => {
       });
       expect(reactBlocked.error).not.toBeNull();
 
+      // Bloqueado não pode criar novo seguimento enquanto bloqueado
+      const followWhileBlocked = await bloqueadoPorDono.client
+        .from('seguimentos')
+        .insert({
+          seguidor_id: bloqueadoPorDono.userId,
+          seguido_id: dono.userId,
+          estado: 'pendente',
+        });
+      expect(followWhileBlocked.error).not.toBeNull();
+
       // Bidirecional: dono também não vê o perfil do usuário bloqueado
       const donoSeesBlocked = await dono.client
         .from('perfis')
@@ -814,26 +872,86 @@ describe('RLS e Storage do Trilou — validação real com anon key', () => {
       expect(donoSeesBlocked.data).toHaveLength(0);
     });
 
-    it('usuário bloqueou o dono (direção inversa): bloqueia visibilidade nos dois sentidos e protege bloqueios', async () => {
-      const [perfilDono, itens, jornadas, registros, dlPub, donoSeesBlocker, donoReadsBlocks] =
-        await Promise.all([
-          bloqueouDono.client.from('perfis').select('id').eq('id', dono.userId),
-          bloqueouDono.client.from('itens').select('id').eq('criado_por', dono.userId),
-          bloqueouDono.client
+    it('bloqueio limpa seguimento existente e desbloquear não restaura acesso ao perfil privado', async () => {
+      try {
+        // Dono remove o bloqueio sobre bloqueadoPorDono (que era seguidor aceito antes do bloqueio)
+        const { error: errUnblock } = await dono.client
+          .from('bloqueios')
+          .delete()
+          .eq('bloqueador_id', dono.userId)
+          .eq('bloqueado_id', bloqueadoPorDono.userId);
+        expect(errUnblock).toBeNull();
+
+        // Trigger removeu a linha de seguimentos no momento do bloqueio
+        const segRestante = await dono.client
+          .from('seguimentos')
+          .select('seguidor_id, seguido_id, estado')
+          .or(
+            `and(seguidor_id.eq.${bloqueadoPorDono.userId},seguido_id.eq.${dono.userId}),and(seguidor_id.eq.${dono.userId},seguido_id.eq.${bloqueadoPorDono.userId})`
+          );
+        expect(segRestante.error).toBeNull();
+        expect(segRestante.data).toHaveLength(0);
+
+        // Após desbloquear, bloqueadoPorDono volta a ver perfis, mas NÃO recupera acesso a conteúdo privado ou capas
+        const [perfil, itens, jornadas, dlPub] = await Promise.all([
+          bloqueadoPorDono.client.from('perfis').select('id').eq('id', dono.userId),
+          bloqueadoPorDono.client
+            .from('itens')
+            .select('id')
+            .eq('criado_por', dono.userId),
+          bloqueadoPorDono.client
             .from('jornadas')
             .select('id')
             .eq('usuario_id', dono.userId),
-          bloqueouDono.client
-            .from('registros')
-            .select('id')
-            .eq('id', registroVisivelId),
-          bloqueouDono.client.storage.from('capas').download(capaPublicaPath),
-          dono.client.from('perfis').select('id').eq('id', bloqueouDono.userId),
-          dono.client
-            .from('bloqueios')
-            .select('*')
-            .eq('bloqueador_id', bloqueouDono.userId),
+          bloqueadoPorDono.client.storage.from('capas').download(capaPublicaPath),
         ]);
+
+        expect(perfil.data).toHaveLength(1);
+        expect(itens.data).toHaveLength(0);
+        expect(jornadas.data).toHaveLength(0);
+        expect(dlPub.error).not.toBeNull();
+      } finally {
+        // Restaura bloqueio para manter isolamento entre testes
+        await dono.client.from('bloqueios').insert({
+          bloqueador_id: dono.userId,
+          bloqueado_id: bloqueadoPorDono.userId,
+        });
+      }
+    });
+
+    it('usuário bloqueou o dono (direção inversa): bloqueia visibilidade nos dois sentidos, impede novo seguimento e protege bloqueios', async () => {
+      const [
+        perfilDono,
+        itens,
+        jornadas,
+        registros,
+        dlPub,
+        donoSeesBlocker,
+        donoReadsBlocks,
+        donoFollowsBlocker,
+      ] = await Promise.all([
+        bloqueouDono.client.from('perfis').select('id').eq('id', dono.userId),
+        bloqueouDono.client.from('itens').select('id').eq('criado_por', dono.userId),
+        bloqueouDono.client
+          .from('jornadas')
+          .select('id')
+          .eq('usuario_id', dono.userId),
+        bloqueouDono.client
+          .from('registros')
+          .select('id')
+          .eq('id', registroVisivelId),
+        bloqueouDono.client.storage.from('capas').download(capaPublicaPath),
+        dono.client.from('perfis').select('id').eq('id', bloqueouDono.userId),
+        dono.client
+          .from('bloqueios')
+          .select('*')
+          .eq('bloqueador_id', bloqueouDono.userId),
+        dono.client.from('seguimentos').insert({
+          seguidor_id: dono.userId,
+          seguido_id: bloqueouDono.userId,
+          estado: 'pendente',
+        }),
+      ]);
 
       expect(perfilDono.data).toHaveLength(0);
       expect(itens.data).toHaveLength(0);
@@ -842,6 +960,7 @@ describe('RLS e Storage do Trilou — validação real com anon key', () => {
       expect(dlPub.error).not.toBeNull();
       expect(donoSeesBlocker.data).toHaveLength(0);
       expect(donoReadsBlocks.data).toHaveLength(0);
+      expect(donoFollowsBlocker.error).not.toBeNull();
     });
   });
 
