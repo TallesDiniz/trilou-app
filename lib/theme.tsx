@@ -1,4 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { Platform, View, useColorScheme as useRNColorScheme } from 'react-native';
 import { useColorScheme as useNativeWindColorScheme, vars } from 'nativewind';
 
@@ -13,7 +21,7 @@ import {
   type ThemePreference,
 } from './theme-tokens';
 
-const WEB_THEME_STORAGE_KEY = 'trilou-theme-preference';
+export const WEB_THEME_STORAGE_KEY = 'trilou-theme-preference';
 
 const NATIVE_THEME_VARS = {
   light: vars(THEME_CSS_VARS.light),
@@ -32,7 +40,9 @@ export interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-function readStoredWebPreference(): ThemePreference | null {
+const webThemeListeners = new Set<() => void>();
+
+export function readStoredWebPreference(): ThemePreference | null {
   if (Platform.OS !== 'web' || typeof window === 'undefined') {
     return null;
   }
@@ -47,6 +57,41 @@ function readStoredWebPreference(): ThemePreference | null {
   }
 }
 
+export function getServerThemePreference(): ThemePreference | null {
+  return null;
+}
+
+function subscribeWebTheme(listener: () => void): () => void {
+  webThemeListeners.add(listener);
+  if (
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    typeof window.addEventListener === 'function'
+  ) {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === WEB_THEME_STORAGE_KEY) {
+        listener();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      webThemeListeners.delete(listener);
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('storage', onStorage);
+      }
+    };
+  }
+  return () => {
+    webThemeListeners.delete(listener);
+  };
+}
+
+function emitWebThemeChange(): void {
+  for (const listener of webThemeListeners) {
+    listener();
+  }
+}
+
 function persistWebPreference(preference: ThemePreference): void {
   if (Platform.OS !== 'web' || typeof window === 'undefined') {
     return;
@@ -56,6 +101,7 @@ function persistWebPreference(preference: ThemePreference): void {
   } catch {
     // Ignora falha de storage em contextos restritos do navegador
   }
+  emitWebThemeChange();
 }
 
 function syncWebDocumentTheme(mode: ThemeMode): void {
@@ -76,12 +122,20 @@ export function ThemeProvider({ children, initialPreference }: ThemeProviderProp
   const systemScheme = useRNColorScheme();
   const { setColorScheme } = useNativeWindColorScheme();
 
-  const [preference, setPreferenceState] = useState<ThemePreference>(() => {
-    if (initialPreference) {
-      return initialPreference;
-    }
-    return readStoredWebPreference() ?? 'light';
-  });
+  // useSyncExternalStore usa getServerThemePreference() no SSR e na passagem de hidratação,
+  // evitando divergência com o HTML estático (React error #418) e aplicando o valor salvo logo após.
+  const storedWebPreference = useSyncExternalStore(
+    subscribeWebTheme,
+    readStoredWebPreference,
+    getServerThemePreference
+  );
+
+  const [manualPreference, setManualPreference] = useState<ThemePreference | null>(
+    initialPreference ?? null
+  );
+
+  const preference: ThemePreference =
+    manualPreference ?? (initialPreference ? initialPreference : storedWebPreference) ?? 'light';
 
   const theme = useMemo(
     () => resolveThemeMode(preference, systemScheme),
@@ -98,18 +152,15 @@ export function ThemeProvider({ children, initialPreference }: ThemeProviderProp
   }, [theme, setColorScheme]);
 
   const setThemePreference = useCallback((next: ThemePreference) => {
-    setPreferenceState(next);
+    setManualPreference(next);
     persistWebPreference(next);
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setPreferenceState((current) => {
-      const resolved = resolveThemeMode(current, systemScheme);
-      const next = getOppositeTheme(resolved);
-      persistWebPreference(next);
-      return next;
-    });
-  }, [systemScheme]);
+    const next = getOppositeTheme(theme);
+    setManualPreference(next);
+    persistWebPreference(next);
+  }, [theme]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({

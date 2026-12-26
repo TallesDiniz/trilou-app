@@ -16,7 +16,7 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 ## Tarefas da Entrega 1
 | Tarefa | Status | Branch | Parecer do Revisor |
 |---|---|---|---|
-| 1. Projeto, tema e navegação | em revisão | `feat/tarefa-1-projeto-tema-navegacao` | pendente |
+| 1. Projeto, tema e navegação | ajustes da revisão aplicados | `fix/revisao-tarefa-1` (PR #1 já mergeado em `main`) | ajustes aplicados (aguardando revalidação) |
 | 2. Tabelas e RLS com testes de acesso negado | pendente | — | — |
 | 3. Cadastro e login | pendente | — | — |
 | 4. Adicionar e Biblioteca | pendente | — | — |

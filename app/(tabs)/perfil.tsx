@@ -24,14 +24,19 @@ export default function PerfilScreen() {
           </Text>
         </View>
 
-        <View className="flex-row gap-3">
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel="Seleção de tema"
+          className="flex-row gap-3"
+        >
           <Pressable
             onPress={() => setThemePreference('light')}
             accessibilityRole="radio"
-            accessibilityState={{ selected: !isDark }}
+            accessibilityState={{ checked: !isDark, selected: !isDark }}
+            aria-checked={!isDark}
             accessibilityLabel="Ativar tema claro"
             testID="theme-option-light"
-            className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill border px-4 py-2.5 ${
+            className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill border px-4 py-3 ${
               !isDark
                 ? 'border-brand-navy bg-brand-navy'
                 : 'border-border bg-surface-elevated'
@@ -54,10 +59,11 @@ export default function PerfilScreen() {
           <Pressable
             onPress={() => setThemePreference('dark')}
             accessibilityRole="radio"
-            accessibilityState={{ selected: isDark }}
+            accessibilityState={{ checked: isDark, selected: isDark }}
+            aria-checked={isDark}
             accessibilityLabel="Ativar tema escuro"
             testID="theme-option-dark"
-            className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill border px-4 py-2.5 ${
+            className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill border px-4 py-3 ${
               isDark
                 ? 'border-brand-amber bg-brand-amber'
                 : 'border-border bg-surface-elevated'
@@ -79,7 +85,10 @@ export default function PerfilScreen() {
         </View>
 
         <View className="rounded-card border border-border bg-surface-elevated p-3">
-          <Text className="font-body-medium text-label-sm text-text-secondary">
+          <Text
+            testID="perfil-active-theme"
+            className="font-body-medium text-label-sm text-text-secondary"
+          >
             Tema ativo: {theme === 'dark' ? 'Escuro' : 'Claro'}
           </Text>
         </View>

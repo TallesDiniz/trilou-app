@@ -35,7 +35,7 @@ export default function InicioScreen() {
           onPress={() => router.navigate('/adicionar')}
           accessibilityRole="button"
           accessibilityLabel="Ir para adicionar item"
-          className="min-h-[44px] flex-row items-center justify-center gap-2 self-start rounded-pill bg-brand-amber px-5 py-2.5"
+          className="min-h-[44px] flex-row items-center justify-center gap-2 self-start rounded-pill bg-brand-amber px-5 py-3"
         >
           <Plus size={18} color={brand.navy} strokeWidth={2.2} />
           <Text className="font-body-medium text-label-md text-brand-navy">

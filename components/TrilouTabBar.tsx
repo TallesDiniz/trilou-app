@@ -50,9 +50,9 @@ export function TrilouTabBar({
       accessibilityLabel="Navegação principal"
       testID="trilou-tab-bar"
       className="border-t border-border bg-surface"
-      style={{ paddingBottom: Math.max(insets.bottom, 6) }}
+      style={{ paddingBottom: Math.max(insets.bottom, 8) }}
     >
-      <View className="mx-auto w-full max-w-2xl flex-row items-center px-2 pt-1.5">
+      <View className="mx-auto w-full max-w-2xl flex-row items-center px-2 pt-2">
         {state.routes.map((route, index) => {
           const config = getTabConfig(route.name);
           if (!config) {
@@ -87,6 +87,7 @@ export function TrilouTabBar({
                 key={route.key}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: isFocused }}
+                aria-selected={isFocused}
                 accessibilityLabel={
                   descriptor?.options.tabBarAccessibilityLabel ?? config.accessibilityLabel
                 }
@@ -96,8 +97,9 @@ export function TrilouTabBar({
                 className="min-h-[44px] flex-1 items-center justify-center"
               >
                 <View
+                  testID="tab-adicionar-pill"
                   className={`h-11 w-12 items-center justify-center rounded-pill bg-brand-amber ${
-                    isFocused ? 'border-2 border-tab-active' : ''
+                    isFocused ? 'border-2 border-text-primary' : ''
                   }`}
                 >
                   {renderTabIcon(config.iconName, brand.navy, 24, 2.2)}
@@ -114,13 +116,14 @@ export function TrilouTabBar({
               key={route.key}
               accessibilityRole="tab"
               accessibilityState={{ selected: isFocused }}
+              aria-selected={isFocused}
               accessibilityLabel={
                 descriptor?.options.tabBarAccessibilityLabel ?? config.accessibilityLabel
               }
               testID={`tab-${config.name}`}
               onPress={onPress}
               onLongPress={onLongPress}
-              className="min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 py-0.5"
+              className="min-h-[44px] flex-1 flex-col items-center justify-center gap-1 py-1"
             >
               <View
                 className={

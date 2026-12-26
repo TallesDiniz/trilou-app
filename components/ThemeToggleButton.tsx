@@ -19,7 +19,7 @@ export function ThemeToggleButton({ compact = false }: ThemeToggleButtonProps) {
       accessibilityRole="button"
       accessibilityLabel={nextLabel}
       testID="theme-toggle-button"
-      className="min-h-[44px] min-w-[44px] flex-row items-center justify-center gap-2 rounded-pill border border-border bg-surface px-3.5 py-2 active:bg-surface-elevated"
+      className="min-h-[44px] min-w-[44px] flex-row items-center justify-center gap-2 rounded-pill border border-border bg-surface px-4 py-2 active:bg-surface-elevated"
     >
       {isDark ? (
         <Sun size={18} color={colors.tabActive} strokeWidth={2} />

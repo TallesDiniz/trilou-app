@@ -34,7 +34,7 @@ export function ScreenShell({
               {title}
             </Text>
             {subtitle ? (
-              <Text className="mt-0.5 font-body text-body-sm text-text-secondary">
+              <Text className="mt-1 font-body text-body-sm text-text-secondary">
                 {subtitle}
               </Text>
             ) : null}

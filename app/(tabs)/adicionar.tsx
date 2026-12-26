@@ -36,7 +36,7 @@ export default function AdicionarScreen() {
           {MEDIA_TYPES.map(({ key, label, Icon }) => (
             <View
               key={key}
-              className="min-h-[44px] flex-row items-center gap-2 rounded-pill border border-border bg-surface-elevated px-3.5 py-2"
+              className="min-h-[44px] flex-row items-center gap-2 rounded-pill border border-border bg-surface-elevated px-4 py-2"
             >
               <Icon size={16} color={colors.textPrimary} strokeWidth={2} />
               <Text className="font-body-medium text-label-md text-text-primary">
