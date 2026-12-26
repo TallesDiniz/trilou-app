@@ -26,7 +26,7 @@ export function TrilouBrandMark({ size = 'md' }: TrilouBrandMarkProps) {
       height={height}
       viewBox="0 0 36 48"
       fill="none"
-      accessible={false}
+      aria-hidden
     >
       <Rect
         x={2}

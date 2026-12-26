@@ -7,7 +7,7 @@ import { GOOGLE_BRAND_COLORS } from '@/lib/theme-tokens';
 
 export function GoogleLogoIcon({ size = 20 }: { readonly size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
       <Path
         fill={GOOGLE_BRAND_COLORS.blue}
         d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
