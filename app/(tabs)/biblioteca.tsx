@@ -1,59 +1,349 @@
-import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { router } from 'expo-router';
-import { BookOpen, Plus } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  AlertCircle,
+  Library,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react-native';
 
-import { ScreenShell } from '@/components/ScreenShell';
-import { StatusBadge } from '@/components/StatusBadge';
+import { LibraryCard } from '@/components/LibraryCard';
+import { LibraryFiltersBar } from '@/components/LibraryFilters';
+import { ThemeToggleButton } from '@/components/ThemeToggleButton';
+import { useOptionalAuth } from '@/lib/auth';
+import {
+  fetchUserLibrary,
+  subscribeLibraryChanged,
+} from '@/lib/library';
+import {
+  DEFAULT_LIBRARY_FILTERS,
+  filterLibraryEntries,
+  hasActiveLibraryFilters,
+  type LibraryEntry,
+  type LibraryFilters,
+} from '@/lib/library-schemas';
 import { useTheme } from '@/lib/theme';
-import { STATUS_LIST } from '@/lib/theme-tokens';
+
+const SKELETON_ROWS = [
+  [0, 1],
+  [2, 3],
+  [4, 5],
+] as const;
 
 export default function BibliotecaScreen() {
+  const insets = useSafeAreaInsets();
   const { colors, brand } = useTheme();
+  const auth = useOptionalAuth();
+  const userId = auth?.user?.id ?? null;
+
+  const [entries, setEntries] = useState<LibraryEntry[]>([]);
+  const [loadedForKey, setLoadedForKey] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [filters, setFilters] = useState<LibraryFilters>(
+    DEFAULT_LIBRARY_FILTERS
+  );
+
+  const requestIdRef = useRef(0);
+  const loadKey = userId ? `${userId}:${reloadNonce}` : null;
+  const isLoading = Boolean(loadKey && loadedForKey !== loadKey);
+
+  // Recarrega automaticamente quando um novo item é salvo em Adicionar
+  useEffect(() => {
+    return subscribeLibraryChanged(() => {
+      setReloadNonce((prev) => prev + 1);
+    });
+  }, []);
+
+  // Carrega a biblioteca do usuário autenticado com descarte de respostas obsoletas
+  useEffect(() => {
+    if (!userId || !loadKey) {
+      requestIdRef.current += 1;
+      return;
+    }
+
+    const requestId = ++requestIdRef.current;
+
+    void fetchUserLibrary(userId)
+      .then((result) => {
+        if (requestId !== requestIdRef.current) return;
+        if (!result.ok) {
+          setErrorMessage(
+            result.error ??
+              'Não foi possível carregar sua biblioteca. Tente novamente.'
+          );
+          setLoadedForKey(loadKey);
+          return;
+        }
+        setEntries(result.entries);
+        setErrorMessage(null);
+        setLoadedForKey(loadKey);
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setErrorMessage(
+          'Não foi possível carregar sua biblioteca. Verifique sua conexão e tente novamente.'
+        );
+        setLoadedForKey(loadKey);
+      });
+  }, [userId, loadKey]);
+
+  const handleRetry = useCallback(() => {
+    setErrorMessage(null);
+    setReloadNonce((prev) => prev + 1);
+  }, []);
+
+  const handleResetFilters = useCallback(() => {
+    setFilters(DEFAULT_LIBRARY_FILTERS);
+  }, []);
+
+  const visibleEntries = useMemo(
+    () => (userId ? filterLibraryEntries(entries, filters) : []),
+    [userId, entries, filters]
+  );
+
+  const pairedRows = useMemo(() => {
+    const rows: [LibraryEntry, LibraryEntry | null][] = [];
+    for (let i = 0; i < visibleEntries.length; i += 2) {
+      const first = visibleEntries[i];
+      if (!first) continue;
+      const second = visibleEntries[i + 1] ?? null;
+      rows.push([first, second]);
+    }
+    return rows;
+  }, [visibleEntries]);
+
+  const activeFilters = hasActiveLibraryFilters(filters);
+  const countLabel =
+    visibleEntries.length === 1
+      ? '1 item'
+      : `${visibleEntries.length} itens`;
 
   return (
-    <ScreenShell
-      title="Biblioteca"
-      subtitle="Suas capas 2:3 organizadas por tipo, status e período."
+    <View
+      className="flex-1 bg-background"
+      style={{ paddingTop: insets.top }}
     >
-      <View className="items-center gap-4 rounded-card border border-border bg-surface p-6">
-        <View className="aspect-[2/3] w-24 items-center justify-center rounded-cover border border-border bg-surface-elevated">
-          <BookOpen size={28} color={colors.textSecondary} strokeWidth={1.8} />
-        </View>
+      {/* Cabeçalho fixo com título, contagem e busca rápida */}
+      <View className="border-b border-border bg-background">
+        <View className="mx-auto w-full max-w-2xl gap-3 px-4 pb-3 pt-4">
+          <View className="flex-row items-center justify-between gap-2">
+            <View className="flex-row items-baseline gap-3">
+              <Text
+                accessibilityRole="header"
+                className="font-headline text-headline-lg text-text-primary"
+              >
+                Biblioteca
+              </Text>
+              {isLoading ? (
+                <View
+                  testID="library-count-skeleton"
+                  className="h-4 w-16 rounded-pill bg-surface-elevated"
+                />
+              ) : !errorMessage ? (
+                <Text
+                  testID="library-count-label"
+                  className="font-body-medium text-label-md text-text-secondary"
+                >
+                  {countLabel}
+                </Text>
+              ) : null}
+            </View>
 
-        <View className="items-center gap-2">
-          <Text className="text-center font-headline text-headline-md text-text-primary">
-            Sua biblioteca está pronta
-          </Text>
-          <Text className="text-center font-body text-body-sm text-text-secondary">
-            Em breve você poderá filtrar todas as suas capas por tipo, status e
-            período.
-          </Text>
-        </View>
+            <ThemeToggleButton compact />
+          </View>
 
-        <Pressable
-          onPress={() => router.navigate('/adicionar')}
-          accessibilityRole="button"
-          accessibilityLabel="Ir para adicionar primeiro item"
-          className="min-h-[44px] flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-5 py-3"
-        >
-          <Plus size={18} color={brand.navy} strokeWidth={2.2} />
-          <Text className="font-body-medium text-label-md text-brand-navy">
-            Adicionar item
-          </Text>
-        </Pressable>
+          <View className="flex-row items-center rounded-pill border border-border bg-surface px-4">
+            <Search size={16} color={colors.textSecondary} strokeWidth={2} />
+            <TextInput
+              value={filters.busca}
+              onChangeText={(busca) =>
+                setFilters((prev) => ({ ...prev, busca }))
+              }
+              editable={!isLoading}
+              placeholder="Buscar na biblioteca..."
+              placeholderTextColor={colors.textSecondary}
+              accessibilityLabel="Buscar na biblioteca"
+              testID="library-search-input"
+              className="min-h-[44px] flex-1 px-3 py-2 font-body text-body-sm text-text-primary"
+            />
+            {filters.busca.length > 0 ? (
+              <Pressable
+                onPress={() => setFilters((prev) => ({ ...prev, busca: '' }))}
+                accessibilityRole="button"
+                accessibilityLabel="Limpar busca"
+                testID="library-search-clear"
+                className="min-h-[44px] min-w-[44px] items-center justify-center rounded-pill"
+              >
+                <X size={16} color={colors.textSecondary} strokeWidth={2} />
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
       </View>
 
-      <View className="gap-3 rounded-card border border-border bg-surface p-4">
-        <Text className="font-headline-semibold text-title-md text-text-primary">
-          Status disponíveis
-        </Text>
-        <View className="flex-row flex-wrap gap-2">
-          {STATUS_LIST.map((item) => (
-            <StatusBadge key={item.key} status={item.key} />
-          ))}
-        </View>
-      </View>
-    </ScreenShell>
+      <ScrollView
+        className="flex-1 bg-background"
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="mx-auto w-full max-w-2xl flex-grow gap-4 px-4 pb-8 pt-3"
+      >
+        {/* Filtros sempre acessíveis (exceto quando tela está em erro de rede) */}
+        {!errorMessage ? (
+          <LibraryFiltersBar
+            filters={filters}
+            onChange={setFilters}
+            onReset={handleResetFilters}
+            disabled={isLoading}
+          />
+        ) : null}
+
+        {/* Estado 1: Carregando (skeleton 2 colunas preservando proporção 2:3) */}
+        {isLoading ? (
+          <View
+            testID="library-loading-state"
+            aria-busy
+            accessibilityLabel="Carregando biblioteca"
+            className="gap-4"
+          >
+            {SKELETON_ROWS.map(([left, right]) => (
+              <View key={`${left}-${right}`} className="flex-row gap-4">
+                {[left, right].map((idx) => (
+                  <View
+                    key={idx}
+                    className="flex-1 gap-3 rounded-card border border-border bg-surface p-3"
+                  >
+                    <View className="aspect-[2/3] w-full rounded-cover bg-surface-elevated" />
+                    <View className="gap-2">
+                      <View className="h-4 w-4/5 rounded-pill bg-surface-elevated" />
+                      <View className="h-3 w-1/2 rounded-pill bg-surface-elevated" />
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        ) : errorMessage ? (
+          /* Estado 2: Erro */
+          <View className="flex-1 items-center justify-center py-8">
+            <View
+              accessibilityRole="alert"
+              testID="library-error-state"
+              className="w-full items-center gap-4 rounded-card border border-border bg-surface p-6"
+            >
+              <View className="h-14 w-14 items-center justify-center rounded-pill bg-error/10">
+                <AlertCircle size={28} color={colors.error} strokeWidth={2} />
+              </View>
+              <View className="items-center gap-2">
+                <Text className="text-center font-headline-semibold text-headline-md text-text-primary">
+                  Não foi possível carregar sua biblioteca
+                </Text>
+                <Text className="text-center font-body text-body-sm text-text-secondary">
+                  {errorMessage}
+                </Text>
+              </View>
+              <Pressable
+                onPress={handleRetry}
+                accessibilityRole="button"
+                accessibilityLabel="Tentar novamente"
+                testID="library-retry-button"
+                className="min-h-[44px] items-center justify-center rounded-pill bg-brand-amber px-6 py-3"
+              >
+                <Text className="font-headline-semibold text-title-md text-brand-navy">
+                  Tentar novamente
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : entries.length === 0 ? (
+          /* Estado 3a: Biblioteca realmente vazia */
+          <View
+            testID="library-empty-state"
+            className="flex-1 items-center justify-center gap-4 px-4 py-10"
+          >
+            <View className="h-16 w-16 items-center justify-center rounded-card border border-border bg-surface-elevated">
+              <Library size={32} color={colors.tabActive} strokeWidth={1.75} />
+            </View>
+            <View className="max-w-xs items-center gap-2">
+              <Text className="text-center font-headline-semibold text-headline-md text-text-primary">
+                Sua biblioteca ainda está vazia
+              </Text>
+              <Text className="text-center font-body text-body-sm text-text-secondary">
+                Registre livros, filmes, séries, jogos e cursos para acompanhar
+                seu progresso e ver resumos.
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => router.navigate('/(tabs)/adicionar')}
+              accessibilityRole="button"
+              accessibilityLabel="Adicionar primeiro item"
+              testID="library-empty-add-button"
+              className="min-h-[44px] flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3"
+            >
+              <Plus size={18} color={brand.navy} strokeWidth={2.2} />
+              <Text className="font-headline-semibold text-title-md text-brand-navy">
+                Adicionar primeiro item
+              </Text>
+            </Pressable>
+          </View>
+        ) : visibleEntries.length === 0 ? (
+          /* Estado 3b: Sem resultados para os filtros ativos */
+          <View
+            testID="library-filtered-empty-state"
+            className="flex-1 items-center justify-center gap-4 px-4 py-10"
+          >
+            <View className="h-16 w-16 items-center justify-center rounded-card border border-border bg-surface-elevated">
+              <Search size={28} color={colors.textSecondary} strokeWidth={1.75} />
+            </View>
+            <View className="max-w-xs items-center gap-2">
+              <Text className="text-center font-headline-semibold text-headline-md text-text-primary">
+                Nenhum item encontrado
+              </Text>
+              <Text className="text-center font-body text-body-sm text-text-secondary">
+                Nenhum item da sua biblioteca corresponde aos filtros aplicados.
+              </Text>
+            </View>
+            {activeFilters ? (
+              <Pressable
+                onPress={handleResetFilters}
+                accessibilityRole="button"
+                accessibilityLabel="Limpar filtros"
+                testID="library-clear-filters-cta"
+                className="min-h-[44px] items-center justify-center rounded-pill bg-brand-amber px-6 py-3"
+              >
+                <Text className="font-headline-semibold text-title-md text-brand-navy">
+                  Limpar filtros
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : (
+          /* Estado 4: Grade de 2 colunas com capas 2:3 protagonistas */
+          <View testID="library-grid" className="gap-4">
+            {pairedRows.map(([left, right]) => (
+              <View
+                key={left.jornadaId}
+                className="flex-row items-stretch gap-4"
+              >
+                <LibraryCard entry={left} />
+                {right ? (
+                  <LibraryCard entry={right} />
+                ) : (
+                  <View className="flex-1" />
+                )}
+              </View>
+            ))}
+          </View>
+        )}
+      </ScrollView>
+    </View>
   );
 }

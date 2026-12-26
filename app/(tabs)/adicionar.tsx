@@ -1,56 +1,935 @@
-import React from 'react';
-import { Text, View } from 'react-native';
+import React, { useState } from 'react';
 import {
-  BookOpen,
-  Film,
-  Gamepad2,
-  GraduationCap,
-  Tv,
+  ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { router } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  AlertCircle,
+  ChevronDown,
+  ImagePlus,
+  Info,
+  Lock,
+  Trash2,
+  Upload,
+  X,
 } from 'lucide-react-native';
 
-import { ScreenShell } from '@/components/ScreenShell';
+import { MediaTypeIcon } from '@/components/MediaTypeIcon';
+import { RatingSelector } from '@/components/RatingSelector';
+import { StatusIcon } from '@/components/StatusIcon';
+import { ThemeToggleButton } from '@/components/ThemeToggleButton';
+import { useOptionalAuth } from '@/lib/auth';
+import { extractZodFieldErrors, type FieldErrors } from '@/lib/auth-schemas';
+import {
+  createItemWithJourney,
+  type SelectedCoverAsset,
+} from '@/lib/library';
+import {
+  DATA_PRECISAO_OPTIONS,
+  ITEM_TIPOS,
+  ITEM_TIPO_MAP,
+  UNIDADE_LABELS,
+  createItemFormSchema,
+  formatFileSizePtBr,
+  getAllowedUnitsForTipo,
+  isUnitCompatibleWithTipo,
+  validateCoverCandidate,
+  type CreateItemField,
+  type DataPrecisao,
+  type ItemTipo,
+  type ItemUnidade,
+} from '@/lib/library-schemas';
 import { useTheme } from '@/lib/theme';
+import { STATUS_LIST, type StatusKey } from '@/lib/theme-tokens';
 
-const MEDIA_TYPES = [
-  { key: 'livro', label: 'Livro', Icon: BookOpen },
-  { key: 'filme', label: 'Filme', Icon: Film },
-  { key: 'serie', label: 'Série', Icon: Tv },
-  { key: 'jogo', label: 'Jogo', Icon: Gamepad2 },
-  { key: 'curso', label: 'Curso', Icon: GraduationCap },
-] as const;
+type SaveStage = 'idle' | 'uploading' | 'saving';
 
 export default function AdicionarScreen() {
-  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { isDark, colors, brand } = useTheme();
+  const auth = useOptionalAuth();
+
+  const [tipo, setTipo] = useState<ItemTipo>('livro');
+  const [titulo, setTitulo] = useState('');
+  const [status, setStatus] = useState<StatusKey>('em_andamento');
+  const [cover, setCover] = useState<SelectedCoverAsset | null>(null);
+
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [totalText, setTotalText] = useState('');
+  const [unidade, setUnidade] = useState<ItemUnidade | null>('paginas');
+  const [inicioPrecisao, setInicioPrecisao] =
+    useState<DataPrecisao>('desconhecida');
+  const [inicioDia, setInicioDia] = useState('');
+  const [inicioMes, setInicioMes] = useState('');
+  const [inicioAno, setInicioAno] = useState('');
+  const [nota, setNota] = useState<number | null>(null);
+  const [privado, setPrivado] = useState(false);
+
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors<CreateItemField>>(
+    {}
+  );
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saveStage, setSaveStage] = useState<SaveStage>('idle');
+
+  const isBusy = saveStage !== 'idle';
+  const allowedUnits = getAllowedUnitsForTipo(tipo);
+  const activeUnit: ItemUnidade =
+    unidade && isUnitCompatibleWithTipo(tipo, unidade)
+      ? unidade
+      : ITEM_TIPO_MAP[tipo].defaultUnit;
+
+  const activeChipClass = isDark
+    ? 'bg-brand-amber border-brand-amber'
+    : 'bg-brand-navy border-brand-navy';
+  const activeChipTextClass = isDark
+    ? 'text-brand-navy'
+    : 'text-dark-text-primary';
+
+  const resetForm = () => {
+    setTipo('livro');
+    setTitulo('');
+    setStatus('em_andamento');
+    setCover(null);
+    setDetailsOpen(false);
+    setTotalText('');
+    setUnidade('paginas');
+    setInicioPrecisao('desconhecida');
+    setInicioDia('');
+    setInicioMes('');
+    setInicioAno('');
+    setNota(null);
+    setPrivado(false);
+    setFieldErrors({});
+    setFormError(null);
+  };
+
+  const handleSelectTipo = (nextTipo: ItemTipo) => {
+    setTipo(nextTipo);
+    const nextDefault = ITEM_TIPO_MAP[nextTipo].defaultUnit;
+    setUnidade(nextDefault);
+    if (nextTipo === 'filme') {
+      setTotalText('');
+    }
+    if (fieldErrors.unidade || fieldErrors.totalText) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        unidade: undefined,
+        totalText: undefined,
+      }));
+    }
+  };
+
+  const handlePickCover = async () => {
+    setFormError(null);
+    setFieldErrors((prev) => ({ ...prev, capa: undefined }));
+
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [2, 3],
+        quality: 0.9,
+      });
+
+      if (result.canceled || !result.assets || result.assets.length === 0) {
+        return;
+      }
+
+      const asset = result.assets[0];
+      if (!asset?.uri) {
+        return;
+      }
+
+      const webFile =
+        'file' in asset && asset.file instanceof File ? asset.file : null;
+      const candidateSize = webFile?.size ?? asset.fileSize ?? null;
+      const candidateMime = webFile?.type || asset.mimeType || null;
+      const candidateName =
+        webFile?.name || asset.fileName || `capa-${Date.now()}.jpg`;
+
+      const validation = validateCoverCandidate({
+        uri: asset.uri,
+        mimeType: candidateMime,
+        fileName: candidateName,
+        fileSize: candidateSize,
+      });
+
+      if (!validation.ok) {
+        setFieldErrors((prev) => ({ ...prev, capa: validation.error }));
+        return;
+      }
+
+      setCover({
+        uri: asset.uri,
+        mimeType: validation.mimeType,
+        extension: validation.extension,
+        fileName: candidateName,
+        fileSize: candidateSize,
+        webFile,
+      });
+    } catch {
+      setFieldErrors((prev) => ({
+        ...prev,
+        capa: 'Não foi possível abrir o seletor de imagem. Tente novamente.',
+      }));
+    }
+  };
+
+  const handleSubmit = async () => {
+    setFormError(null);
+
+    const parsed = createItemFormSchema.safeParse({
+      tipo,
+      titulo,
+      status,
+      totalText: tipo === 'filme' ? '' : totalText,
+      unidade:
+        tipo === 'filme'
+          ? 'visto'
+          : totalText.trim().length > 0 || detailsOpen
+            ? activeUnit
+            : null,
+      inicioPrecisao,
+      inicioDia,
+      inicioMes,
+      inicioAno,
+      nota,
+      privado,
+    });
+
+    if (!parsed.success) {
+      const errors = extractZodFieldErrors<CreateItemField>(parsed.error);
+      setFieldErrors(errors);
+      if (errors.totalText || errors.unidade || errors.inicioData || errors.nota) {
+        setDetailsOpen(true);
+      }
+      return;
+    }
+
+    const userId = auth?.user?.id;
+    if (!userId) {
+      setFormError('Sua sessão expirou. Entre novamente para salvar itens.');
+      return;
+    }
+
+    setFieldErrors({});
+    setSaveStage(cover ? 'uploading' : 'saving');
+    try {
+      const result = await createItemWithJourney({
+        userId,
+        payload: parsed.data,
+        cover,
+        onUploadProgress: (stage) => setSaveStage(stage),
+      });
+
+      if (!result.ok) {
+        setFormError(
+          result.error ??
+            'Não foi possível salvar o item. Verifique sua conexão e tente novamente.'
+        );
+        return;
+      }
+
+      resetForm();
+      router.navigate('/(tabs)/biblioteca');
+    } finally {
+      setSaveStage('idle');
+    }
+  };
 
   return (
-    <ScreenShell
-      title="Adicionar item"
-      subtitle="Cadastro manual com tipo, título e status obrigatórios."
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      className="flex-1 bg-background"
+      style={{ paddingTop: insets.top }}
     >
-      <View className="gap-4 rounded-card border border-border bg-surface p-4">
-        <Text className="font-headline-semibold text-title-md text-text-primary">
-          Tipos aceitos no Trilou
-        </Text>
+      {/* Cabeçalho fixo */}
+      <View className="border-b border-border bg-background">
+        <View className="mx-auto w-full max-w-2xl flex-row items-center justify-between gap-3 px-4 py-3">
+          <Pressable
+            onPress={() => router.navigate('/(tabs)/biblioteca')}
+            disabled={isBusy}
+            accessibilityRole="button"
+            accessibilityLabel="Fechar e voltar para Biblioteca"
+            testID="add-close-button"
+            className="min-h-[44px] min-w-[44px] items-center justify-center rounded-pill active:bg-surface-elevated"
+          >
+            <X size={20} color={colors.textPrimary} strokeWidth={2} />
+          </Pressable>
 
-        <View className="flex-row flex-wrap gap-2">
-          {MEDIA_TYPES.map(({ key, label, Icon }) => (
-            <View
-              key={key}
-              className="min-h-[44px] flex-row items-center gap-2 rounded-pill border border-border bg-surface-elevated px-4 py-2"
-            >
-              <Icon size={16} color={colors.textPrimary} strokeWidth={2} />
-              <Text className="font-body-medium text-label-md text-text-primary">
-                {label}
-              </Text>
-            </View>
-          ))}
+          <Text
+            accessibilityRole="header"
+            className="font-headline text-headline-md text-text-primary"
+          >
+            Adicionar item
+          </Text>
+
+          <ThemeToggleButton compact />
+        </View>
+      </View>
+
+      <ScrollView
+        className="flex-1 bg-background"
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="mx-auto w-full max-w-2xl gap-5 px-4 py-4 pb-8"
+      >
+        {/* Banner de erro no topo */}
+        {formError ? (
+          <View
+            accessibilityRole="alert"
+            testID="add-error-banner"
+            className="flex-row items-start gap-3 rounded-card border border-error bg-error/10 px-4 py-3"
+          >
+            <AlertCircle size={20} color={colors.error} strokeWidth={2} />
+            <Text className="flex-1 font-body-medium text-body-sm text-error">
+              {formError}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Indicação de campos obrigatórios */}
+        <View className="flex-row items-center gap-3 rounded-card border border-border bg-surface-elevated px-4 py-3">
+          <Info size={16} color={colors.textSecondary} strokeWidth={2} />
+          <Text className="flex-1 font-body text-body-sm text-text-secondary">
+            Apenas{' '}
+            <Text className="font-body-medium text-text-primary">Tipo</Text>,{' '}
+            <Text className="font-body-medium text-text-primary">Título</Text> e{' '}
+            <Text className="font-body-medium text-text-primary">Status</Text>{' '}
+            são obrigatórios.
+          </Text>
         </View>
 
-        <Text className="font-body text-body-sm text-text-secondary">
-          O formulário completo de cadastro e envio opcional de capa 2:3 será
-          implementado na Tarefa 4 da Entrega 1.
-        </Text>
+        {/* Bloco de capa opcional 2:3 */}
+        <View className="gap-2">
+          <View className="flex-row items-center gap-4 rounded-card border border-border bg-surface p-4">
+            <View className="aspect-[2/3] w-20 items-center justify-center overflow-hidden rounded-cover border border-dashed border-border bg-surface-elevated">
+              {saveStage === 'uploading' ? (
+                <ActivityIndicator size="small" color={colors.tabActive} />
+              ) : cover ? (
+                <Image
+                  source={{ uri: cover.uri }}
+                  accessibilityLabel="Pré-visualização da capa"
+                  resizeMode="cover"
+                  className="h-full w-full"
+                />
+              ) : (
+                <View className="items-center gap-1">
+                  <ImagePlus
+                    size={22}
+                    color={colors.textSecondary}
+                    strokeWidth={1.75}
+                  />
+                  <Text className="font-body text-label-sm text-text-secondary">
+                    2:3
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            <View className="flex-1 gap-2">
+              <Text className="font-body-medium text-label-md text-text-primary">
+                {saveStage === 'uploading'
+                  ? 'Enviando capa...'
+                  : 'Capa (opcional)'}
+              </Text>
+
+              {saveStage === 'uploading' && cover ? (
+                <View className="gap-2">
+                  <View className="h-2 w-full overflow-hidden rounded-pill bg-surface-elevated">
+                    <View className="h-full w-2/3 rounded-pill bg-tab-active" />
+                  </View>
+                  <Text
+                    numberOfLines={1}
+                    className="font-body text-label-sm text-text-secondary"
+                  >
+                    {cover.fileName}
+                    {cover.fileSize
+                      ? ` · ${formatFileSizePtBr(cover.fileSize)}`
+                      : ''}
+                  </Text>
+                </View>
+              ) : (
+                <>
+                  <View className="flex-row flex-wrap items-center gap-2">
+                    <Pressable
+                      onPress={() => void handlePickCover()}
+                      disabled={isBusy}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        cover ? 'Trocar imagem de capa' : 'Adicionar capa'
+                      }
+                      testID="add-cover-button"
+                      className="min-h-[44px] flex-row items-center gap-2 rounded-pill border border-border bg-surface-elevated px-4 py-2 active:opacity-80"
+                    >
+                      <Upload
+                        size={16}
+                        color={colors.textPrimary}
+                        strokeWidth={2}
+                      />
+                      <Text className="font-body-medium text-label-md text-text-primary">
+                        {cover ? 'Trocar capa' : 'Adicionar capa'}
+                      </Text>
+                    </Pressable>
+
+                    {cover ? (
+                      <Pressable
+                        onPress={() => {
+                          setCover(null);
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            capa: undefined,
+                          }));
+                        }}
+                        disabled={isBusy}
+                        accessibilityRole="button"
+                        accessibilityLabel="Remover capa selecionada"
+                        testID="remove-cover-button"
+                        className="min-h-[44px] min-w-[44px] items-center justify-center rounded-pill border border-border bg-surface"
+                      >
+                        <Trash2
+                          size={16}
+                          color={colors.error}
+                          strokeWidth={2}
+                        />
+                      </Pressable>
+                    ) : null}
+                  </View>
+
+                  <Text className="font-body text-label-sm text-text-secondary">
+                    {cover
+                      ? `${cover.fileName}${
+                          cover.fileSize
+                            ? ` · ${formatFileSizePtBr(cover.fileSize)}`
+                            : ''
+                        }`
+                      : 'JPG, PNG ou WebP · até 2 MB'}
+                  </Text>
+                </>
+              )}
+            </View>
+          </View>
+
+          {fieldErrors.capa ? (
+            <View
+              testID="add-cover-error"
+              className="flex-row items-center gap-2"
+            >
+              <AlertCircle size={16} color={colors.error} strokeWidth={2} />
+              <Text className="flex-1 font-body-medium text-label-sm text-error">
+                {fieldErrors.capa}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        {/* Seletor obrigatório de Tipo */}
+        <View className="gap-2">
+          <Text className="font-body-medium text-label-md text-text-primary">
+            Tipo <Text className="text-error">*</Text>
+          </Text>
+
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Tipo do item"
+            className="flex-row flex-wrap gap-2"
+          >
+            {ITEM_TIPOS.map((item) => {
+              const selected = tipo === item.key;
+              return (
+                <Pressable
+                  key={item.key}
+                  onPress={() => handleSelectTipo(item.key)}
+                  disabled={isBusy}
+                  accessibilityRole="radio"
+                  accessibilityLabel={item.label}
+                  accessibilityState={{
+                    checked: selected,
+                    selected,
+                    disabled: isBusy,
+                  }}
+                  aria-checked={selected}
+                  testID={`add-tipo-${item.key}`}
+                  className={`min-h-[44px] flex-row items-center gap-2 rounded-pill border px-4 py-2 ${
+                    selected ? activeChipClass : 'border-border bg-surface'
+                  }`}
+                >
+                  <MediaTypeIcon
+                    tipo={item.key}
+                    size={16}
+                    color={
+                      selected
+                        ? isDark
+                          ? brand.navy
+                          : colors.surface
+                        : colors.textSecondary
+                    }
+                  />
+                  <Text
+                    className={`font-body-medium text-label-md ${
+                      selected ? activeChipTextClass : 'text-text-primary'
+                    }`}
+                  >
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* Campo obrigatório Título */}
+        <View className="gap-2">
+          <Text className="font-body-medium text-label-md text-text-primary">
+            Título <Text className="text-error">*</Text>
+          </Text>
+          <TextInput
+            value={titulo}
+            onChangeText={(text) => {
+              setTitulo(text);
+              if (fieldErrors.titulo) {
+                setFieldErrors((prev) => ({ ...prev, titulo: undefined }));
+              }
+            }}
+            placeholder="Ex.: Duna, Ruptura, Hollow Knight..."
+            placeholderTextColor={colors.textSecondary}
+            editable={!isBusy}
+            onSubmitEditing={() => void handleSubmit()}
+            accessibilityLabel="Título"
+            aria-invalid={Boolean(fieldErrors.titulo)}
+            testID="add-titulo-input"
+            className={`min-h-[44px] w-full rounded-card bg-surface px-4 py-3 font-body text-body-md text-text-primary ${
+              fieldErrors.titulo
+                ? 'border-2 border-error'
+                : 'border border-border'
+            }`}
+          />
+          {fieldErrors.titulo ? (
+            <View
+              testID="add-titulo-error"
+              className="flex-row items-center gap-2"
+            >
+              <AlertCircle size={16} color={colors.error} strokeWidth={2} />
+              <Text className="flex-1 font-body-medium text-body-sm text-error">
+                {fieldErrors.titulo}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        {/* Seletor obrigatório de Status (sempre ícone + nome) */}
+        <View className="gap-2">
+          <Text className="font-body-medium text-label-md text-text-primary">
+            Status <Text className="text-error">*</Text>
+          </Text>
+
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Status da jornada"
+            className="flex-row flex-wrap gap-2"
+          >
+            {STATUS_LIST.map((st) => {
+              const selected = status === st.key;
+              return (
+                <Pressable
+                  key={st.key}
+                  onPress={() => setStatus(st.key)}
+                  disabled={isBusy}
+                  accessibilityRole="radio"
+                  accessibilityLabel={st.label}
+                  accessibilityState={{
+                    checked: selected,
+                    selected,
+                    disabled: isBusy,
+                  }}
+                  aria-checked={selected}
+                  testID={`add-status-${st.key}`}
+                  className={`min-h-[44px] flex-row items-center gap-2 rounded-pill px-4 py-2 ${
+                    st.bgClassName
+                  } ${selected ? 'border-2 border-text-primary' : 'opacity-85'}`}
+                >
+                  <StatusIcon name={st.iconName} size={16} color={st.textColor} />
+                  <Text
+                    className={`font-body-medium text-label-md ${st.textClassName}`}
+                  >
+                    {st.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* Cartão recolhível Mais detalhes (opcional) */}
+        <View className="overflow-hidden rounded-card border border-border bg-surface">
+          <Pressable
+            onPress={() => setDetailsOpen((prev) => !prev)}
+            disabled={isBusy}
+            accessibilityRole="button"
+            accessibilityLabel="Mais detalhes opcionais"
+            accessibilityState={{ expanded: detailsOpen, disabled: isBusy }}
+            aria-expanded={detailsOpen}
+            testID="add-details-toggle"
+            className="min-h-[44px] flex-row items-center justify-between gap-3 px-4 py-3 active:bg-surface-elevated"
+          >
+            <View className="flex-1 gap-1">
+              <Text className="font-headline-semibold text-title-md text-text-primary">
+                Mais detalhes (opcional)
+              </Text>
+              <Text className="font-body text-label-sm text-text-secondary">
+                Total e unidade, data de início, nota (0,5 a 5) e privacidade
+              </Text>
+            </View>
+            <View
+              style={{
+                transform: [{ rotate: detailsOpen ? '180deg' : '0deg' }],
+              }}
+            >
+              <ChevronDown
+                size={20}
+                color={colors.textSecondary}
+                strokeWidth={2}
+              />
+            </View>
+          </Pressable>
+
+          {detailsOpen ? (
+            <View
+              testID="add-details-panel"
+              className="gap-4 border-t border-border px-4 pb-4 pt-4"
+            >
+              {/* Total e Unidade compatível com Tipo */}
+              {tipo === 'filme' ? (
+                <View className="rounded-card border border-border bg-background px-4 py-3">
+                  <Text className="font-body text-body-sm text-text-secondary">
+                    Filmes usam marcação simples (visto) e não precisam de total
+                    numérico.
+                  </Text>
+                </View>
+              ) : (
+                <View className="gap-3">
+                  <View className="flex-row gap-3">
+                    <View className="flex-1 gap-2">
+                      <Text className="font-body-medium text-label-sm text-text-secondary">
+                        Total
+                      </Text>
+                      <TextInput
+                        value={totalText}
+                        onChangeText={(text) => {
+                          setTotalText(text);
+                          if (fieldErrors.totalText) {
+                            setFieldErrors((prev) => ({
+                              ...prev,
+                              totalText: undefined,
+                            }));
+                          }
+                        }}
+                        placeholder={UNIDADE_LABELS[activeUnit].placeholder}
+                        placeholderTextColor={colors.textSecondary}
+                        keyboardType="numeric"
+                        editable={!isBusy}
+                        accessibilityLabel="Total"
+                        aria-invalid={Boolean(fieldErrors.totalText)}
+                        testID="add-total-input"
+                        className={`min-h-[44px] w-full rounded-card bg-background px-3 py-2 font-body text-body-md text-text-primary ${
+                          fieldErrors.totalText
+                            ? 'border-2 border-error'
+                            : 'border border-border'
+                        }`}
+                      />
+                    </View>
+
+                    <View className="flex-1 gap-2">
+                      <Text className="font-body-medium text-label-sm text-text-secondary">
+                        Unidade
+                      </Text>
+                      <View className="flex-row flex-wrap gap-2">
+                        {allowedUnits.map((u) => {
+                          const selected = activeUnit === u;
+                          return (
+                            <Pressable
+                              key={u}
+                              onPress={() => setUnidade(u)}
+                              disabled={isBusy}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected, disabled: isBusy }}
+                              testID={`add-unidade-${u}`}
+                              className={`min-h-[44px] flex-1 items-center justify-center rounded-pill border px-3 py-2 ${
+                                selected
+                                  ? activeChipClass
+                                  : 'border-border bg-background'
+                              }`}
+                            >
+                              <Text
+                                className={`font-body-medium text-label-sm ${
+                                  selected
+                                    ? activeChipTextClass
+                                    : 'text-text-primary'
+                                }`}
+                              >
+                                {UNIDADE_LABELS[u].label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  </View>
+
+                  {fieldErrors.totalText ? (
+                    <Text
+                      testID="add-total-error"
+                      className="font-body-medium text-label-sm text-error"
+                    >
+                      {fieldErrors.totalText}
+                    </Text>
+                  ) : null}
+                </View>
+              )}
+
+              {/* Data de início com precisão */}
+              <View className="gap-2">
+                <Text className="font-body-medium text-label-sm text-text-secondary">
+                  Data de início (precisão)
+                </Text>
+
+                <View
+                  accessibilityRole="radiogroup"
+                  accessibilityLabel="Precisão da data de início"
+                  className="flex-row gap-1 rounded-pill border border-border bg-surface-elevated p-1"
+                >
+                  {DATA_PRECISAO_OPTIONS.map((opt) => {
+                    const selected = inicioPrecisao === opt.key;
+                    return (
+                      <Pressable
+                        key={opt.key}
+                        onPress={() => {
+                          setInicioPrecisao(opt.key);
+                          if (fieldErrors.inicioData) {
+                            setFieldErrors((prev) => ({
+                              ...prev,
+                              inicioData: undefined,
+                            }));
+                          }
+                        }}
+                        disabled={isBusy}
+                        accessibilityRole="radio"
+                        accessibilityLabel={opt.label}
+                        accessibilityState={{
+                          checked: selected,
+                          selected,
+                          disabled: isBusy,
+                        }}
+                        aria-checked={selected}
+                        testID={`add-precisao-${opt.key}`}
+                        className={`min-h-[44px] flex-1 items-center justify-center rounded-pill px-2 ${
+                          selected
+                            ? 'border border-border bg-surface'
+                            : ''
+                        }`}
+                      >
+                        <Text
+                          className={`font-body-medium text-label-sm ${
+                            selected
+                              ? 'text-text-primary'
+                              : 'text-text-secondary'
+                          }`}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {inicioPrecisao !== 'desconhecida' ? (
+                  <View className="flex-row gap-2">
+                    {inicioPrecisao === 'dia' ? (
+                      <View className="flex-1 gap-1">
+                        <Text className="font-body text-label-sm text-text-secondary">
+                          Dia
+                        </Text>
+                        <TextInput
+                          value={inicioDia}
+                          onChangeText={(text) => {
+                            setInicioDia(text.replace(/[^0-9]/g, '').slice(0, 2));
+                            if (fieldErrors.inicioData) {
+                              setFieldErrors((prev) => ({
+                                ...prev,
+                                inicioData: undefined,
+                              }));
+                            }
+                          }}
+                          placeholder="DD"
+                          placeholderTextColor={colors.textSecondary}
+                          keyboardType="number-pad"
+                          editable={!isBusy}
+                          accessibilityLabel="Dia de início"
+                          testID="add-inicio-dia-input"
+                          className="min-h-[44px] rounded-card border border-border bg-background px-3 py-2 font-body text-body-md text-text-primary"
+                        />
+                      </View>
+                    ) : null}
+
+                    {inicioPrecisao === 'dia' || inicioPrecisao === 'mes' ? (
+                      <View className="flex-1 gap-1">
+                        <Text className="font-body text-label-sm text-text-secondary">
+                          Mês
+                        </Text>
+                        <TextInput
+                          value={inicioMes}
+                          onChangeText={(text) => {
+                            setInicioMes(text.replace(/[^0-9]/g, '').slice(0, 2));
+                            if (fieldErrors.inicioData) {
+                              setFieldErrors((prev) => ({
+                                ...prev,
+                                inicioData: undefined,
+                              }));
+                            }
+                          }}
+                          placeholder="MM"
+                          placeholderTextColor={colors.textSecondary}
+                          keyboardType="number-pad"
+                          editable={!isBusy}
+                          accessibilityLabel="Mês de início"
+                          testID="add-inicio-mes-input"
+                          className="min-h-[44px] rounded-card border border-border bg-background px-3 py-2 font-body text-body-md text-text-primary"
+                        />
+                      </View>
+                    ) : null}
+
+                    <View className="flex-1 gap-1">
+                      <Text className="font-body text-label-sm text-text-secondary">
+                        Ano
+                      </Text>
+                      <TextInput
+                        value={inicioAno}
+                        onChangeText={(text) => {
+                          setInicioAno(text.replace(/[^0-9]/g, '').slice(0, 4));
+                          if (fieldErrors.inicioData) {
+                            setFieldErrors((prev) => ({
+                              ...prev,
+                              inicioData: undefined,
+                            }));
+                          }
+                        }}
+                        placeholder="AAAA"
+                        placeholderTextColor={colors.textSecondary}
+                        keyboardType="number-pad"
+                        editable={!isBusy}
+                        accessibilityLabel="Ano de início"
+                        testID="add-inicio-ano-input"
+                        className="min-h-[44px] rounded-card border border-border bg-background px-3 py-2 font-body text-body-md text-text-primary"
+                      />
+                    </View>
+                  </View>
+                ) : null}
+
+                {fieldErrors.inicioData ? (
+                  <Text
+                    testID="add-inicio-data-error"
+                    className="font-body-medium text-label-sm text-error"
+                  >
+                    {fieldErrors.inicioData}
+                  </Text>
+                ) : null}
+              </View>
+
+              {/* Nota opcional 0,5 a 5 */}
+              <RatingSelector
+                value={nota}
+                onChange={setNota}
+                disabled={isBusy}
+              />
+
+              {/* Switch Privacidade da jornada */}
+              <View className="flex-row items-center justify-between gap-3 border-t border-border pt-3">
+                <View className="flex-1 flex-row items-center gap-2">
+                  <Lock size={16} color={colors.textSecondary} strokeWidth={2} />
+                  <Text className="flex-1 font-body text-label-md text-text-primary">
+                    Manter jornada privada
+                  </Text>
+                </View>
+
+                <Pressable
+                  onPress={() => setPrivado((prev) => !prev)}
+                  disabled={isBusy}
+                  accessibilityRole="switch"
+                  accessibilityLabel="Manter jornada privada"
+                  accessibilityState={{ checked: privado, disabled: isBusy }}
+                  aria-checked={privado}
+                  testID="add-privado-switch"
+                  className="min-h-[44px] min-w-[48px] items-end justify-center"
+                >
+                  <View
+                    className={`h-7 w-12 flex-row items-center rounded-pill border p-1 ${
+                      privado
+                        ? isDark
+                          ? 'justify-end border-brand-amber bg-brand-amber'
+                          : 'justify-end border-brand-navy bg-brand-navy'
+                        : 'justify-start border-border bg-surface-elevated'
+                    }`}
+                  >
+                    <View
+                      className={`h-5 w-5 rounded-pill ${
+                        privado
+                          ? isDark
+                            ? 'bg-brand-navy'
+                            : 'bg-surface'
+                          : 'bg-text-secondary'
+                      }`}
+                    />
+                  </View>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+        </View>
+      </ScrollView>
+
+      {/* Rodapé fixo com botão Salvar item */}
+      <View className="border-t border-border bg-background px-4 py-3">
+        <View className="mx-auto w-full max-w-2xl">
+          <Pressable
+            onPress={() => void handleSubmit()}
+            disabled={isBusy}
+            accessibilityRole="button"
+            accessibilityLabel={
+              saveStage === 'uploading'
+                ? 'Enviando capa'
+                : saveStage === 'saving'
+                  ? 'Salvando item'
+                  : 'Salvar item'
+            }
+            accessibilityState={{ disabled: isBusy, busy: isBusy }}
+            aria-busy={isBusy}
+            testID="add-submit-button"
+            className={`min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3 ${
+              isBusy ? 'opacity-75' : ''
+            }`}
+          >
+            {isBusy ? (
+              <ActivityIndicator size="small" color={brand.navy} />
+            ) : null}
+            <Text className="font-headline-semibold text-title-md text-brand-navy">
+              {saveStage === 'uploading'
+                ? 'Enviando capa...'
+                : saveStage === 'saving'
+                  ? 'Salvando...'
+                  : 'Salvar item'}
+            </Text>
+          </Pressable>
+        </View>
       </View>
-    </ScreenShell>
+    </KeyboardAvoidingView>
   );
 }
