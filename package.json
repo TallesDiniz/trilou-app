@@ -9,11 +9,13 @@
     "export:web": "expo export --platform web",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "jest"
+    "test": "jest",
+    "test:rls": "node --env-file-if-exists=.env ./node_modules/jest/bin/jest.js --config jest.rls.config.js --runInBand"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.3",
     "@expo-google-fonts/sora": "^0.4.2",
+    "@supabase/supabase-js": "^2.121.0",
     "expo": "~58.1.5",
     "expo-constants": "~58.0.16",
     "expo-font": "~58.0.12",
