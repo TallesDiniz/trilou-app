@@ -43,6 +43,16 @@ export const BRAND_COLORS = {
   gray: '#5F6675',
 } as const;
 
+/**
+ * Cores oficiais da marca Google usadas apenas no ícone vetorial do botão "Continuar com Google".
+ */
+export const GOOGLE_BRAND_COLORS = {
+  blue: '#4285F4',
+  green: '#34A853',
+  yellow: '#FBBC05',
+  red: '#EA4335',
+} as const;
+
 export const THEME_COLORS: Record<ThemeMode, SemanticColorPalette> = {
   light: {
     background: '#F7F5F0',
