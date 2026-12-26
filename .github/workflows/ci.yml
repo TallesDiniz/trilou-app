@@ -1,0 +1,129 @@
+name: CI — Trilou
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Qualidade, Testes e Build Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Auditoria de segurança (.env e segredos)
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then
+            echo "::error::Arquivo .env não pode ser versionado no repositório."
+            exit 1
+          fi
+
+          if grep -rnE 'EXPO_PUBLIC_[A-Z0-9_]*SERVICE[_]ROLE' app components lib .env.example 2>/dev/null; then
+            echo "::error::Chave privada detectada em variável EXPO_PUBLIC_*."
+            exit 1
+          fi
+
+          if grep -rnE '\b(SUPABASE_SERVICE[_]ROLE_KEY|service[_]role)\b' app components lib 2>/dev/null; then
+            echo "::error::Chave privada do Supabase não pode ser referenciada no código do app."
+            exit 1
+          fi
+
+      - name: Configurar Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Verificar alinhamento de pacotes Expo SDK
+        run: npx expo install --check
+
+      - name: TypeScript (strict)
+        run: npx tsc --noEmit
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Testes unitários (Jest)
+        run: npm test -- --ci
+
+      - name: Exportação Web (Expo)
+        run: npx expo export --platform web
+
+      - name: Enviar artefato do build web (dist)
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist-${{ github.run_id }}
+          path: dist
+          retention-days: 7
+          if-no-files-found: error
+
+  rls:
+    name: Testes RLS (Supabase Dev)
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Verificar pré-requisitos de RLS
+        id: rls_check
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+
+          HAS_SCRIPT=$(node -e "const pkg = require('./package.json'); console.log(Boolean(pkg.scripts && pkg.scripts['test:rls']));")
+          if [ "$HAS_SCRIPT" != "true" ]; then
+            echo "::notice::Script npm run test:rls ainda não configurado em package.json; job RLS ignorado."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::notice::Secrets EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY não configurados; job RLS ignorado."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - name: Configurar Node.js 24
+        if: steps.rls_check.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependências
+        if: steps.rls_check.outputs.run == 'true'
+        run: npm ci
+
+      - name: Executar testes de acesso negado (RLS)
+        if: steps.rls_check.outputs.run == 'true'
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: npm run test:rls
