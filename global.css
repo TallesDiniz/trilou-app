@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-background: 247 245 240;
+  --color-surface: 255 255 255;
+  --color-surface-elevated: 239 236 228;
+  --color-text-primary: 20 33 61;
+  --color-text-secondary: 95 102 117;
+  --color-border: 221 216 206;
+  --color-error: 180 35 24;
+  --color-tab-active: 20 33 61;
+}
+
+.dark:root,
+.dark {
+  --color-background: 12 19 36;
+  --color-surface: 21 32 56;
+  --color-surface-elevated: 30 44 74;
+  --color-text-primary: 247 245 240;
+  --color-text-secondary: 167 176 194;
+  --color-border: 38 53 84;
+  --color-error: 249 112 102;
+  --color-tab-active: 242 181 58;
+}
