@@ -35,7 +35,7 @@ export function StatusBadge({ status }: StatusBadgeProps) {
     <View
       accessibilityRole="text"
       accessibilityLabel={`Status: ${token.label}`}
-      className={`flex-row items-center gap-1.5 rounded-pill px-3 py-1.5 ${token.bgClassName}`}
+      className={`flex-row items-center gap-2 rounded-pill px-3 py-1 ${token.bgClassName}`}
     >
       {renderStatusIcon(token.iconName, token.textColor)}
       <Text className={`font-body-medium text-label-sm ${token.textClassName}`}>

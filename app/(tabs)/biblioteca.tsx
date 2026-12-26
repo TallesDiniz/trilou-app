@@ -21,7 +21,7 @@ export default function BibliotecaScreen() {
           <BookOpen size={28} color={colors.textSecondary} strokeWidth={1.8} />
         </View>
 
-        <View className="items-center gap-1.5">
+        <View className="items-center gap-2">
           <Text className="text-center font-headline text-headline-md text-text-primary">
             Sua biblioteca está pronta
           </Text>
@@ -35,7 +35,7 @@ export default function BibliotecaScreen() {
           onPress={() => router.navigate('/adicionar')}
           accessibilityRole="button"
           accessibilityLabel="Ir para adicionar primeiro item"
-          className="min-h-[44px] flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-5 py-2.5"
+          className="min-h-[44px] flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-5 py-3"
         >
           <Plus size={18} color={brand.navy} strokeWidth={2.2} />
           <Text className="font-body-medium text-label-md text-brand-navy">

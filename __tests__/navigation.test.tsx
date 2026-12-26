@@ -61,7 +61,7 @@ describe('Navegação principal com 5 abas (TrilouTabBar)', () => {
     });
   });
 
-  it('renderiza as 5 abas, acessibilidade no botão Adicionar e navega ao tocar', async () => {
+  it('renderiza as 5 abas, estado selecionado de acessibilidade e navega ao tocar', async () => {
     const { props, navigateToTab, emit } = buildTabBarProps(0);
     const { getByTestId, getByLabelText, getByText } = await render(
       <ThemeProvider initialPreference="light">
@@ -74,6 +74,16 @@ describe('Navegação principal com 5 abas (TrilouTabBar)', () => {
     expect(getByLabelText('Adicionar item')).toBeTruthy();
     expect(getByText('Resumo')).toBeTruthy();
     expect(getByText('Perfil')).toBeTruthy();
+
+    expect(getByTestId('tab-index').props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    expect(getByTestId('tab-biblioteca').props.accessibilityState).toMatchObject({
+      selected: false,
+    });
+    expect(getByTestId('tab-adicionar').props.accessibilityState).toMatchObject({
+      selected: false,
+    });
 
     await fireEvent.press(getByTestId('tab-biblioteca'));
     expect(emit).toHaveBeenCalledWith({
@@ -88,5 +98,22 @@ describe('Navegação principal com 5 abas (TrilouTabBar)', () => {
 
     await fireEvent.press(getByTestId('tab-perfil'));
     expect(navigateToTab).toHaveBeenCalledWith('perfil-key');
+  });
+
+  it('destaca a borda da aba Adicionar focada com border-text-primary para manter contraste no tema escuro', async () => {
+    const { props } = buildTabBarProps(2);
+    const { getByTestId } = await render(
+      <ThemeProvider initialPreference="dark">
+        <TrilouTabBar {...props} />
+      </ThemeProvider>
+    );
+
+    expect(getByTestId('tab-adicionar').props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    const pillClassName = String(getByTestId('tab-adicionar-pill').props.className ?? '');
+    expect(pillClassName).toContain('bg-brand-amber');
+    expect(pillClassName).toContain('border-text-primary');
+    expect(pillClassName).not.toContain('border-tab-active');
   });
 });
