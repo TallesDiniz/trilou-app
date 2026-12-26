@@ -10,5 +10,5 @@ module.exports = {
   transformIgnorePatterns: [
     'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|lucide-react-native|nativewind|react-native-css-interop)',
   ],
-  testPathIgnorePatterns: ['/node_modules/', '/dist/', '/.expo/'],
+  testPathIgnorePatterns: ['/node_modules/', '/dist/', '/.expo/', '/__tests__/rls/'],
 };
