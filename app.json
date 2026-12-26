@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Trilou",
+    "slug": "trilou",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "trilou",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

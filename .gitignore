@@ -1,0 +1,37 @@
+# Dependências
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Variáveis de ambiente (nunca versionar .env; manter apenas .env.example)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Native builds
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+/ios
+/android
+
+# Metro e caches
+.metro-health-check*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+coverage/
+
+# SO e editores
+.DS_Store
+Thumbs.db
+*.pem
+*.tsbuildinfo
