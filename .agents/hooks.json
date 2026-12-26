@@ -1,0 +1,16 @@
+{
+  "trilou-guardrails": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|edit_file|write_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./scripts/pre-tool-guard.js",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
