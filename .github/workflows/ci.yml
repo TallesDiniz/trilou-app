@@ -93,6 +93,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
           RLS_PASSWORD: ${{ secrets.RLS_TEST_PASSWORD }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           set -euo pipefail
 
@@ -104,9 +105,13 @@ jobs:
           fi
 
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ] || [ -z "$RLS_PASSWORD" ]; then
-            echo "::notice::Secrets EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY / RLS_TEST_PASSWORD não configurados; job RLS ignorado."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ] && [ "${PR_HEAD_REPO:-}" != "${GITHUB_REPOSITORY:-}" ]; then
+              echo "::notice::PR de fork sem acesso aos secrets de dev; job RLS ignorado."
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::Secrets obrigatórios (EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY e RLS_TEST_PASSWORD) ausentes para rodar npm run test:rls."
+            exit 1
           fi
 
           echo "run=true" >> "$GITHUB_OUTPUT"
