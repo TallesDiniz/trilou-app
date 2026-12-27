@@ -279,6 +279,36 @@ interface JornadaWithItemRow {
     readonly total: number | null;
     readonly unidade: string | null;
   } | null;
+  readonly registros?:
+    | {
+        readonly valor_atual: number | null;
+        readonly temporada: number | null;
+        readonly episodio: number | null;
+        readonly data: string;
+        readonly created_at: string;
+      }[]
+    | null;
+}
+
+function pickLatestProgress(
+  registros: JornadaWithItemRow['registros']
+): LibraryEntry['latestProgress'] {
+  if (!registros || registros.length === 0) return null;
+  let latest = registros[0]!;
+  for (let i = 1; i < registros.length; i += 1) {
+    const candidate = registros[i]!;
+    const latestKey = `${latest.data}|${latest.created_at}`;
+    const candidateKey = `${candidate.data}|${candidate.created_at}`;
+    if (candidateKey > latestKey) {
+      latest = candidate;
+    }
+  }
+  return {
+    valorAtual: latest.valor_atual,
+    temporada: latest.temporada,
+    episodio: latest.episodio,
+    data: latest.data,
+  };
 }
 
 export async function fetchUserLibrary(
@@ -297,7 +327,7 @@ export async function fetchUserLibrary(
   const { data, error } = await supabase
     .from('jornadas')
     .select(
-      'id, item_id, status, nota, privado, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade)'
+      'id, item_id, status, nota, privado, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade), registros(valor_atual, temporada, episodio, data, created_at)'
     )
     .eq('usuario_id', userId)
     .order('updated_at', { ascending: false });
@@ -358,6 +388,7 @@ export async function fetchUserLibrary(
     fimPrecisao: row.fim_precisao as DataPrecisao,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    latestProgress: pickLatestProgress(row.registros),
   }));
 
   return {

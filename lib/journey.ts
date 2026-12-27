@@ -1,0 +1,465 @@
+import {
+  formatTodayIsoDate,
+  type JourneyDetail,
+  type ProgressRecord,
+  type ValidatedProgressRecord,
+} from './journey-schemas';
+import { notifyLibraryChanged } from './library';
+import type {
+  DataPrecisao,
+  ItemTipo,
+  ItemUnidade,
+} from './library-schemas';
+import { getSupabaseClient } from './supabase';
+import type { StatusKey } from './theme-tokens';
+
+export interface JourneyActionResult {
+  readonly ok: boolean;
+  readonly error?: string;
+}
+
+export interface FetchJourneyDetailResult {
+  readonly ok: boolean;
+  readonly detail: JourneyDetail | null;
+  readonly notFound?: boolean;
+  readonly error?: string;
+}
+
+interface RawJourneyRow {
+  readonly id: string;
+  readonly usuario_id: string;
+  readonly item_id: string;
+  readonly status: string;
+  readonly nota: number | null;
+  readonly privado: boolean;
+  readonly comentario_publico: boolean;
+  readonly inicio: string | null;
+  readonly inicio_precisao: string;
+  readonly fim: string | null;
+  readonly fim_precisao: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly item: {
+    readonly id: string;
+    readonly tipo: string;
+    readonly titulo: string;
+    readonly capa: string | null;
+    readonly total: number | null;
+    readonly unidade: string | null;
+  } | null;
+}
+
+interface RawRecordRow {
+  readonly id: string;
+  readonly jornada_id: string;
+  readonly data: string;
+  readonly valor_atual: number | null;
+  readonly avanco: number | null;
+  readonly temporada: number | null;
+  readonly episodio: number | null;
+  readonly created_at: string;
+}
+
+function mapJourneyError(
+  error: { message?: string; code?: string } | null | undefined,
+  fallback: string
+): string {
+  const message = (error?.message ?? '').toLowerCase();
+  const code = (error?.code ?? '').toLowerCase();
+
+  if (
+    message.includes('network') ||
+    message.includes('failed to fetch') ||
+    message.includes('fetch')
+  ) {
+    return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
+  }
+
+  if (code === '42501' || message.includes('row-level security')) {
+    return 'Sem permissão para alterar esta jornada. Entre novamente na sua conta.';
+  }
+
+  return fallback;
+}
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function fetchJourneyDetail(
+  userId: string,
+  jornadaId: string
+): Promise<FetchJourneyDetailResult> {
+  if (!UUID_REGEX.test(jornadaId)) {
+    return {
+      ok: false,
+      detail: null,
+      notFound: true,
+      error: 'Jornada não encontrada.',
+    };
+  }
+
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      detail: null,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const [jornadaRes, comentarioRes, registrosRes] = await Promise.all([
+    supabase
+      .from('jornadas')
+      .select(
+        'id, usuario_id, item_id, status, nota, privado, comentario_publico, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade)'
+      )
+      .eq('id', jornadaId)
+      .eq('usuario_id', userId)
+      .maybeSingle(),
+    supabase
+      .from('comentarios')
+      .select('jornada_id, texto')
+      .eq('jornada_id', jornadaId)
+      .maybeSingle(),
+    supabase
+      .from('registros')
+      .select(
+        'id, jornada_id, data, valor_atual, avanco, temporada, episodio, created_at'
+      )
+      .eq('jornada_id', jornadaId)
+      .order('data', { ascending: false })
+      .order('created_at', { ascending: false }),
+  ]);
+
+  if (jornadaRes.error) {
+    return {
+      ok: false,
+      detail: null,
+      error: mapJourneyError(
+        jornadaRes.error,
+        'Não foi possível carregar os detalhes da jornada.'
+      ),
+    };
+  }
+
+  const row = jornadaRes.data as unknown as RawJourneyRow | null;
+  if (!row || !row.item) {
+    return {
+      ok: false,
+      detail: null,
+      notFound: true,
+      error: 'Jornada não encontrada.',
+    };
+  }
+
+  if (comentarioRes.error || registrosRes.error) {
+    return {
+      ok: false,
+      detail: null,
+      error: mapJourneyError(
+        comentarioRes.error ?? registrosRes.error,
+        'Não foi possível carregar o histórico desta jornada.'
+      ),
+    };
+  }
+
+  let coverUrl: string | null = null;
+  if (row.item.capa) {
+    const { data: signed } = await supabase.storage
+      .from('capas')
+      .createSignedUrl(row.item.capa, 3600);
+    coverUrl = signed?.signedUrl ?? null;
+  }
+
+  const rawRecords = (registrosRes.data ?? []) as RawRecordRow[];
+  const registros: ProgressRecord[] = rawRecords.map((rec) => ({
+    id: rec.id,
+    jornadaId: rec.jornada_id,
+    data: rec.data,
+    valorAtual: rec.valor_atual,
+    avanco: rec.avanco,
+    temporada: rec.temporada,
+    episodio: rec.episodio,
+    createdAt: rec.created_at,
+  }));
+
+  return {
+    ok: true,
+    detail: {
+      jornadaId: row.id,
+      itemId: row.item.id,
+      tipo: row.item.tipo as ItemTipo,
+      titulo: row.item.titulo,
+      capaPath: row.item.capa,
+      coverUrl,
+      total: row.item.total,
+      unidade: (row.item.unidade as ItemUnidade | null) ?? null,
+      status: row.status as StatusKey,
+      nota: row.nota,
+      privado: row.privado,
+      comentarioPublico: row.comentario_publico,
+      inicio: row.inicio,
+      inicioPrecisao: row.inicio_precisao as DataPrecisao,
+      fim: row.fim,
+      fimPrecisao: row.fim_precisao as DataPrecisao,
+      comentarioTexto: comentarioRes.data?.texto ?? '',
+      registros,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    },
+  };
+}
+
+export async function addProgressRecord(params: {
+  readonly detail: JourneyDetail;
+  readonly record: ValidatedProgressRecord;
+}): Promise<JourneyActionResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { error: insertError } = await supabase.from('registros').insert({
+    jornada_id: params.detail.jornadaId,
+    data: params.record.data,
+    valor_atual: params.record.valorAtual,
+    avanco: params.record.avanco,
+    temporada: params.record.temporada,
+    episodio: params.record.episodio,
+  });
+
+  if (insertError) {
+    return {
+      ok: false,
+      error: mapJourneyError(
+        insertError,
+        'Não foi possível registrar o progresso. Tente novamente.'
+      ),
+    };
+  }
+
+  // Atualiza updated_at da jornada e ajusta status automaticamente quando aplicável
+  const updates: {
+    status?: StatusKey;
+    fim?: string;
+    fim_precisao?: DataPrecisao;
+    updated_at: string;
+  } = {
+    updated_at: new Date().toISOString(),
+  };
+
+  if (params.detail.tipo === 'filme' && params.detail.status !== 'concluido') {
+    updates.status = 'concluido';
+    if (!params.detail.fim) {
+      updates.fim = formatTodayIsoDate();
+      updates.fim_precisao = 'dia';
+    }
+  } else if (
+    params.detail.status === 'quero_consumir' ||
+    params.detail.status === 'pausado'
+  ) {
+    updates.status = 'em_andamento';
+  }
+
+  await supabase
+    .from('jornadas')
+    .update(updates)
+    .eq('id', params.detail.jornadaId);
+
+  notifyLibraryChanged();
+  return { ok: true };
+}
+
+export async function deleteProgressRecord(
+  recordId: string
+): Promise<JourneyActionResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { error } = await supabase
+    .from('registros')
+    .delete()
+    .eq('id', recordId);
+
+  if (error) {
+    return {
+      ok: false,
+      error: mapJourneyError(
+        error,
+        'Não foi possível remover o registro. Tente novamente.'
+      ),
+    };
+  }
+
+  notifyLibraryChanged();
+  return { ok: true };
+}
+
+export async function updateJourneyStatusAndEndDate(params: {
+  readonly jornadaId: string;
+  readonly status: StatusKey;
+  readonly fim?: string | null;
+  readonly fimPrecisao?: DataPrecisao;
+}): Promise<JourneyActionResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const payload: {
+    status: StatusKey;
+    fim?: string | null;
+    fim_precisao?: DataPrecisao;
+  } = {
+    status: params.status,
+  };
+
+  if (params.fimPrecisao !== undefined) {
+    payload.fim = params.fim ?? null;
+    payload.fim_precisao = params.fimPrecisao;
+  }
+
+  const { error } = await supabase
+    .from('jornadas')
+    .update(payload)
+    .eq('id', params.jornadaId);
+
+  if (error) {
+    return {
+      ok: false,
+      error: mapJourneyError(
+        error,
+        'Não foi possível atualizar o status da jornada.'
+      ),
+    };
+  }
+
+  notifyLibraryChanged();
+  return { ok: true };
+}
+
+export async function saveJourneyReviewAndVisibility(params: {
+  readonly jornadaId: string;
+  readonly nota: number | null;
+  readonly privado: boolean;
+  readonly comentarioPublico: boolean;
+  readonly comentarioTexto: string;
+}): Promise<JourneyActionResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { error: jornadaError } = await supabase
+    .from('jornadas')
+    .update({
+      nota: params.nota,
+      privado: params.privado,
+      comentario_publico: params.comentarioPublico,
+    })
+    .eq('id', params.jornadaId);
+
+  if (jornadaError) {
+    return {
+      ok: false,
+      error: mapJourneyError(
+        jornadaError,
+        'Não foi possível salvar a avaliação e a visibilidade.'
+      ),
+    };
+  }
+
+  const trimmedComment = params.comentarioTexto.trim();
+  if (trimmedComment.length > 0) {
+    const { error: commentError } = await supabase.from('comentarios').upsert(
+      {
+        jornada_id: params.jornadaId,
+        texto: trimmedComment,
+      },
+      { onConflict: 'jornada_id' }
+    );
+
+    if (commentError) {
+      return {
+        ok: false,
+        error: mapJourneyError(
+          commentError,
+          'Não foi possível salvar seu comentário. Tente novamente.'
+        ),
+      };
+    }
+  } else {
+    const { error: deleteCommentError } = await supabase
+      .from('comentarios')
+      .delete()
+      .eq('jornada_id', params.jornadaId);
+
+    if (deleteCommentError) {
+      return {
+        ok: false,
+        error: mapJourneyError(
+          deleteCommentError,
+          'Não foi possível atualizar seu comentário. Tente novamente.'
+        ),
+      };
+    }
+  }
+
+  notifyLibraryChanged();
+  return { ok: true };
+}
+
+export async function updateJourneyVisibility(params: {
+  readonly jornadaId: string;
+  readonly privado: boolean;
+  readonly comentarioPublico: boolean;
+}): Promise<JourneyActionResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { error } = await supabase
+    .from('jornadas')
+    .update({
+      privado: params.privado,
+      comentario_publico: params.comentarioPublico,
+    })
+    .eq('id', params.jornadaId);
+
+  if (error) {
+    return {
+      ok: false,
+      error: mapJourneyError(
+        error,
+        'Não foi possível atualizar a visibilidade da jornada.'
+      ),
+    };
+  }
+
+  notifyLibraryChanged();
+  return { ok: true };
+}

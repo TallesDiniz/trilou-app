@@ -1,15 +1,135 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { Globe, Lock, LogOut, Moon, Shield, Sun } from 'lucide-react-native';
+import {
+  AlertCircle,
+  Check,
+  Download,
+  Globe,
+  Lock,
+  LogOut,
+  Moon,
+  Smartphone,
+  Sun,
+  Trash2,
+} from 'lucide-react-native';
 
+import { DeleteAccountModal } from '@/components/DeleteAccountModal';
 import { ScreenShell } from '@/components/ScreenShell';
+import {
+  deleteUserAccount,
+  exportUserDataJson,
+  updateProfilePrivacy,
+  updateProfileTheme,
+} from '@/lib/account';
 import { useOptionalAuth } from '@/lib/auth';
+import { getUserInitials } from '@/lib/journey-schemas';
 import { useTheme } from '@/lib/theme';
+import type { ThemePreference } from '@/lib/theme-tokens';
 
 export default function PerfilScreen() {
-  const { theme, isDark, colors, brand, setThemePreference } = useTheme();
+  const { theme, preference, isDark, colors, brand, setThemePreference } =
+    useTheme();
   const auth = useOptionalAuth();
+
   const [signingOut, setSigningOut] = useState(false);
+  const [savingPrivacy, setSavingPrivacy] = useState(false);
+  const [exportingData, setExportingData] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
+  const themeRequestIdRef = useRef(0);
+
+  const userId = auth?.user?.id ?? null;
+  const userEmail = auth?.user?.email ?? null;
+  const profile = auth?.profile ?? null;
+  const isPublic = profile?.publico ?? false;
+
+  const handleSelectTheme = async (nextPreference: ThemePreference) => {
+    setFeedbackError(null);
+    setThemePreference(nextPreference);
+    if (!userId) return;
+
+    const requestId = ++themeRequestIdRef.current;
+    const result = await updateProfileTheme(userId, nextPreference);
+    if (requestId !== themeRequestIdRef.current) return;
+    if (!result.ok) {
+      setFeedbackError(
+        result.error ?? 'Não foi possível salvar sua preferência de tema.'
+      );
+    }
+  };
+
+  const handleTogglePrivacy = async () => {
+    if (!userId || !profile || savingPrivacy) return;
+    setFeedbackError(null);
+    setFeedbackSuccess(null);
+    setSavingPrivacy(true);
+
+    try {
+      const nextPublico = !profile.publico;
+      const result = await updateProfilePrivacy(userId, nextPublico);
+      if (!result.ok) {
+        setFeedbackError(
+          result.error ?? 'Não foi possível atualizar a privacidade do perfil.'
+        );
+        return;
+      }
+      await auth?.refreshProfile();
+      setFeedbackSuccess(
+        nextPublico
+          ? 'Seu perfil agora é público.'
+          : 'Seu perfil agora é privado.'
+      );
+    } finally {
+      setSavingPrivacy(false);
+    }
+  };
+
+  const handleExportData = async () => {
+    if (!userId || exportingData) return;
+    setFeedbackError(null);
+    setFeedbackSuccess(null);
+    setExportingData(true);
+
+    try {
+      const result = await exportUserDataJson(userId, userEmail);
+      if (!result.ok) {
+        setFeedbackError(
+          result.error ?? 'Não foi possível exportar seus dados.'
+        );
+        return;
+      }
+      setFeedbackSuccess(
+        result.fileName
+          ? `Dados exportados em ${result.fileName}.`
+          : 'Seus dados foram exportados em JSON.'
+      );
+    } finally {
+      setExportingData(false);
+    }
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (!userId || deletingAccount) return;
+    setDeleteError(null);
+    setDeletingAccount(true);
+
+    try {
+      const result = await deleteUserAccount();
+      if (!result.ok) {
+        setDeleteError(
+          result.error ?? 'Não foi possível excluir sua conta. Tente novamente.'
+        );
+        return;
+      }
+      setDeleteModalOpen(false);
+      await auth?.signOut();
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
 
   const handleSignOut = async () => {
     if (!auth) return;
@@ -21,133 +141,205 @@ export default function PerfilScreen() {
     }
   };
 
+  const isLightSelected = preference === 'light';
+  const isDarkSelected = preference === 'dark';
+  const isSystemSelected = preference === 'system';
+
   return (
     <ScreenShell
       title="Perfil"
-      subtitle="Aparência, privacidade e preferências da sua conta."
+      subtitle="Aparência, privacidade e controle dos seus dados (LGPD)."
       showThemeToggle={false}
     >
-      {auth?.profile ? (
+      {feedbackError ? (
         <View
-          testID="perfil-account-card"
-          className="gap-4 rounded-card border border-border bg-surface p-4"
+          accessibilityRole="alert"
+          testID="perfil-error-banner"
+          className="flex-row items-start gap-3 rounded-card border border-error bg-error/10 px-4 py-3"
         >
-          <View className="flex-row items-start justify-between gap-3">
-            <View className="flex-1 gap-1">
-              <Text
-                testID="perfil-user-name"
-                className="font-headline-semibold text-headline-md text-text-primary"
-              >
-                {auth.profile.nome}
-              </Text>
-              <Text
-                testID="perfil-user-username"
-                className="font-body text-body-sm text-text-secondary"
-              >
-                @{auth.profile.username}
-              </Text>
-            </View>
-
-            <View className="flex-row items-center gap-2 rounded-pill border border-border bg-surface-elevated px-3 py-1">
-              {auth.profile.publico ? (
-                <Globe size={14} color={colors.textPrimary} strokeWidth={2} />
-              ) : (
-                <Lock size={14} color={colors.textPrimary} strokeWidth={2} />
-              )}
-              <Text className="font-body-medium text-label-sm text-text-primary">
-                {auth.profile.publico ? 'Público' : 'Privado'}
-              </Text>
-            </View>
-          </View>
-
-          <Pressable
-            onPress={handleSignOut}
-            disabled={signingOut}
-            accessibilityRole="button"
-            accessibilityLabel="Sair da conta"
-            accessibilityState={{ disabled: signingOut, busy: signingOut }}
-            aria-busy={signingOut}
-            testID="sign-out-button"
-            className="min-h-[44px] flex-row items-center justify-center gap-2 self-start rounded-pill border border-border bg-surface-elevated px-4 py-3"
-          >
-            {signingOut ? (
-              <ActivityIndicator size="small" color={colors.textPrimary} />
-            ) : (
-              <LogOut size={16} color={colors.textPrimary} strokeWidth={2} />
-            )}
-            <Text className="font-body-medium text-label-md text-text-primary">
-              {signingOut ? 'Saindo...' : 'Sair'}
-            </Text>
-          </Pressable>
+          <AlertCircle size={18} color={colors.error} strokeWidth={2} />
+          <Text className="flex-1 font-body-medium text-body-sm text-error">
+            {feedbackError}
+          </Text>
         </View>
       ) : null}
 
-      <View className="gap-4 rounded-card border border-border bg-surface p-4">
-        <View className="gap-1">
-          <Text className="font-headline-semibold text-title-md text-text-primary">
-            Aparência
-          </Text>
-          <Text className="font-body text-body-sm text-text-secondary">
-            Escolha entre o tema claro e o tema escuro do Trilou.
+      {feedbackSuccess ? (
+        <View
+          accessibilityRole="alert"
+          testID="perfil-success-banner"
+          className="flex-row items-center gap-3 rounded-card border border-status-done bg-surface px-4 py-3"
+        >
+          <Check size={18} color={colors.tabActive} strokeWidth={2.2} />
+          <Text className="flex-1 font-body-medium text-body-sm text-text-primary">
+            {feedbackSuccess}
           </Text>
         </View>
+      ) : null}
+
+      {/* Cartão da conta (Stitch PerfilClaro / PerfilEscuro) */}
+      {profile ? (
+        <View
+          testID="perfil-account-card"
+          className="flex-row items-center gap-4 rounded-card border border-border bg-surface p-4"
+        >
+          <View
+            className={`h-14 w-14 items-center justify-center rounded-pill ${
+              isDark ? 'bg-brand-amber' : 'bg-brand-navy'
+            }`}
+          >
+            <Text
+              className={`font-headline-semibold text-title-md ${
+                isDark ? 'text-brand-navy' : 'text-dark-text-primary'
+              }`}
+            >
+              {getUserInitials(profile.nome)}
+            </Text>
+          </View>
+
+          <View className="flex-1 gap-1">
+            <Text
+              testID="perfil-user-name"
+              numberOfLines={1}
+              className="font-headline-semibold text-title-md text-text-primary"
+            >
+              {profile.nome}
+            </Text>
+            <Text
+              testID="perfil-user-username"
+              numberOfLines={1}
+              className="font-body text-body-sm text-text-secondary"
+            >
+              @{profile.username}
+              {userEmail ? ` · ${userEmail}` : ''}
+            </Text>
+            <View className="self-start pt-1">
+              <View
+                testID="perfil-privacy-badge"
+                className="flex-row items-center gap-1 rounded-pill border border-border bg-surface-elevated px-3 py-1"
+              >
+                {isPublic ? (
+                  <Globe size={14} color={colors.tabActive} strokeWidth={2} />
+                ) : (
+                  <Lock size={14} color={colors.tabActive} strokeWidth={2} />
+                )}
+                <Text className="font-body-medium text-label-sm text-text-primary">
+                  {isPublic ? 'Perfil público' : 'Perfil privado'}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+      ) : null}
+
+      {/* Cartão Tema (Claro / Escuro / Sistema) */}
+      <View className="gap-3 rounded-card border border-border bg-surface p-4">
+        <Text className="font-headline-semibold text-title-md text-text-primary">
+          Tema
+        </Text>
 
         <View
           accessibilityRole="radiogroup"
-          accessibilityLabel="Seleção de tema"
-          className="flex-row gap-3"
+          accessibilityLabel="Tema do aplicativo"
+          className="flex-row gap-2 rounded-pill border border-border bg-surface-elevated p-1"
         >
           <Pressable
-            onPress={() => setThemePreference('light')}
+            onPress={() => handleSelectTheme('light')}
             accessibilityRole="radio"
-            accessibilityState={{ checked: !isDark, selected: !isDark }}
-            aria-checked={!isDark}
+            accessibilityState={{
+              checked: isLightSelected,
+              selected: isLightSelected,
+            }}
+            aria-checked={isLightSelected}
             accessibilityLabel="Ativar tema claro"
             testID="theme-option-light"
-            className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill border px-4 py-3 ${
-              !isDark
-                ? 'border-brand-navy bg-brand-navy'
-                : 'border-border bg-surface-elevated'
+            className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill px-3 py-2 ${
+              isLightSelected ? 'bg-brand-navy' : ''
             }`}
           >
             <Sun
-              size={18}
-              color={!isDark ? brand.amber : colors.textPrimary}
+              size={16}
+              color={isLightSelected ? brand.amber : colors.textSecondary}
               strokeWidth={2}
             />
             <Text
-              className={`font-body-medium text-label-md ${
-                !isDark ? 'text-dark-text-primary' : 'text-text-primary'
+              className={`font-body-medium text-label-sm ${
+                isLightSelected
+                  ? 'text-dark-text-primary'
+                  : 'text-text-secondary'
               }`}
             >
-              Tema claro
+              Claro
             </Text>
           </Pressable>
 
           <Pressable
-            onPress={() => setThemePreference('dark')}
+            onPress={() => handleSelectTheme('dark')}
             accessibilityRole="radio"
-            accessibilityState={{ checked: isDark, selected: isDark }}
-            aria-checked={isDark}
+            accessibilityState={{
+              checked: isDarkSelected,
+              selected: isDarkSelected,
+            }}
+            aria-checked={isDarkSelected}
             accessibilityLabel="Ativar tema escuro"
             testID="theme-option-dark"
-            className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill border px-4 py-3 ${
-              isDark
-                ? 'border-brand-amber bg-brand-amber'
-                : 'border-border bg-surface-elevated'
+            className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill px-3 py-2 ${
+              isDarkSelected ? 'bg-brand-amber' : ''
             }`}
           >
             <Moon
-              size={18}
-              color={isDark ? brand.navy : colors.textPrimary}
+              size={16}
+              color={isDarkSelected ? brand.navy : colors.textSecondary}
               strokeWidth={2}
             />
             <Text
-              className={`font-body-medium text-label-md ${
-                isDark ? 'text-brand-navy' : 'text-text-primary'
+              className={`font-body-medium text-label-sm ${
+                isDarkSelected ? 'text-brand-navy' : 'text-text-secondary'
               }`}
             >
-              Tema escuro
+              Escuro
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => handleSelectTheme('system')}
+            accessibilityRole="radio"
+            accessibilityState={{
+              checked: isSystemSelected,
+              selected: isSystemSelected,
+            }}
+            aria-checked={isSystemSelected}
+            accessibilityLabel="Usar tema do sistema"
+            testID="theme-option-system"
+            className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill px-3 py-2 ${
+              isSystemSelected
+                ? isDark
+                  ? 'bg-brand-amber'
+                  : 'bg-brand-navy'
+                : ''
+            }`}
+          >
+            <Smartphone
+              size={16}
+              color={
+                isSystemSelected
+                  ? isDark
+                    ? brand.navy
+                    : brand.amber
+                  : colors.textSecondary
+              }
+              strokeWidth={2}
+            />
+            <Text
+              className={`font-body-medium text-label-sm ${
+                isSystemSelected
+                  ? isDark
+                    ? 'text-brand-navy'
+                    : 'text-dark-text-primary'
+                  : 'text-text-secondary'
+              }`}
+            >
+              Sistema
             </Text>
           </Pressable>
         </View>
@@ -162,18 +354,162 @@ export default function PerfilScreen() {
         </View>
       </View>
 
-      <View className="gap-2 rounded-card border border-border bg-surface p-4">
-        <View className="flex-row items-center gap-2">
-          <Shield size={18} color={colors.tabActive} strokeWidth={2} />
-          <Text className="font-headline-semibold text-title-md text-text-primary">
-            Privacidade e LGPD
+      {/* Cartão Privacidade (Público / Privado) */}
+      {profile ? (
+        <View className="gap-3 rounded-card border border-border bg-surface p-4">
+          <View className="min-h-[44px] flex-row items-center justify-between gap-3">
+            <View className="flex-1 flex-row items-center gap-3">
+              <Globe size={20} color={colors.tabActive} strokeWidth={2} />
+              <Text className="font-headline-semibold text-title-md text-text-primary">
+                Perfil público
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={() => void handleTogglePrivacy()}
+              disabled={savingPrivacy}
+              accessibilityRole="switch"
+              accessibilityLabel="Perfil público"
+              accessibilityState={{
+                checked: isPublic,
+                disabled: savingPrivacy,
+                busy: savingPrivacy,
+              }}
+              aria-checked={isPublic}
+              aria-busy={savingPrivacy}
+              testID="perfil-privacy-switch"
+              className="min-h-[44px] min-w-[48px] items-end justify-center"
+            >
+              {savingPrivacy ? (
+                <ActivityIndicator size="small" color={colors.tabActive} />
+              ) : (
+                <View
+                  className={`h-7 w-12 flex-row items-center rounded-pill border p-1 ${
+                    isPublic
+                      ? isDark
+                        ? 'justify-end border-brand-amber bg-brand-amber'
+                        : 'justify-end border-brand-navy bg-brand-navy'
+                      : 'justify-start border-border bg-surface-elevated'
+                  }`}
+                >
+                  <View
+                    className={`h-5 w-5 rounded-pill ${
+                      isPublic
+                        ? isDark
+                          ? 'bg-brand-navy'
+                          : 'bg-brand-amber'
+                        : 'bg-text-secondary'
+                    }`}
+                  />
+                </View>
+              )}
+            </Pressable>
+          </View>
+
+          <Text className="font-body text-body-sm text-text-secondary">
+            {isPublic
+              ? 'Perfil público: qualquer pessoa autenticada no Trilou pode ver suas jornadas não privadas. Ao voltar para privado, seguidores atuais continuam e novos precisam de aprovação.'
+              : 'Perfil privado: só seguidores aprovados veem suas jornadas. Ao mudar de público para privado, seguidores atuais continuam e novos precisam de aprovação.'}
           </Text>
         </View>
-        <Text className="font-body text-body-sm text-text-secondary">
-          Controle de perfil público ou privado, exportação de dados e exclusão
-          de conta serão conectados na Tarefa 5 da Entrega 1.
-        </Text>
-      </View>
+      ) : null}
+
+      {/* Cartão Dados e privacidade (LGPD) */}
+      {profile ? (
+        <View className="gap-3 rounded-card border border-border bg-surface p-4">
+          <Text className="font-headline-semibold text-title-md text-text-primary">
+            Dados e privacidade (LGPD)
+          </Text>
+
+          <Pressable
+            onPress={() => void handleExportData()}
+            disabled={exportingData}
+            accessibilityRole="button"
+            accessibilityLabel="Exportar dados em JSON"
+            accessibilityState={{
+              disabled: exportingData,
+              busy: exportingData,
+            }}
+            aria-busy={exportingData}
+            testID="perfil-export-button"
+            className="min-h-[44px] flex-row items-start gap-3 rounded-card py-2 active:bg-surface-elevated"
+          >
+            {exportingData ? (
+              <ActivityIndicator size="small" color={colors.tabActive} />
+            ) : (
+              <Download size={20} color={colors.tabActive} strokeWidth={2} />
+            )}
+            <View className="flex-1 gap-1">
+              <Text className="font-body-medium text-label-md text-text-primary">
+                {exportingData
+                  ? 'Preparando exportação...'
+                  : 'Exportar dados (JSON)'}
+              </Text>
+              <Text className="font-body text-body-sm text-text-secondary">
+                Baixe um arquivo JSON com seu perfil, itens, jornadas, registros
+                e comentários.
+              </Text>
+            </View>
+          </Pressable>
+
+          <View className="h-px bg-border" />
+
+          <Pressable
+            onPress={() => {
+              setDeleteError(null);
+              setDeleteModalOpen(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Excluir conta permanentemente"
+            testID="perfil-delete-button"
+            className="min-h-[44px] flex-row items-start gap-3 rounded-card py-2 active:bg-surface-elevated"
+          >
+            <Trash2 size={20} color={colors.error} strokeWidth={2} />
+            <View className="flex-1 gap-1">
+              <Text className="font-body-medium text-label-md text-error">
+                Excluir conta
+              </Text>
+              <Text className="font-body text-body-sm text-text-secondary">
+                Remove permanentemente sua conta e todos os seus dados (LGPD).
+              </Text>
+            </View>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {/* Botão Sair da conta */}
+      {profile ? (
+        <Pressable
+          onPress={() => void handleSignOut()}
+          disabled={signingOut}
+          accessibilityRole="button"
+          accessibilityLabel="Sair da conta"
+          accessibilityState={{ disabled: signingOut, busy: signingOut }}
+          aria-busy={signingOut}
+          testID="sign-out-button"
+          className="min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill border border-border bg-surface px-4 py-3 active:bg-surface-elevated"
+        >
+          {signingOut ? (
+            <ActivityIndicator size="small" color={colors.textPrimary} />
+          ) : (
+            <LogOut size={16} color={colors.textPrimary} strokeWidth={2} />
+          )}
+          <Text className="font-body-medium text-label-md text-text-primary">
+            {signingOut ? 'Saindo...' : 'Sair da conta'}
+          </Text>
+        </Pressable>
+      ) : null}
+
+      <DeleteAccountModal
+        visible={deleteModalOpen}
+        deleting={deletingAccount}
+        errorMessage={deleteError}
+        onCancel={() => {
+          setDeleteModalOpen(false);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void handleConfirmDeleteAccount()}
+      />
     </ScreenShell>
   );
 }

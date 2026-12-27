@@ -1,0 +1,143 @@
+import { Share } from 'react-native';
+
+import {
+  buildUserDataExport,
+  deleteUserAccount,
+  exportUserDataJson,
+  mapDbTemaToThemePreference,
+  mapThemePreferenceToDb,
+  updateProfilePrivacy,
+  updateProfileTheme,
+} from '@/lib/account';
+
+const mockUpdateEq = jest.fn();
+const mockFunctionsInvoke = jest.fn();
+const mockTableResponses: Record<string, { data: unknown; error: unknown }> = {};
+
+const mockSupabaseClient = {
+  from: jest.fn((table: string) => {
+    const response = mockTableResponses[table] ?? { data: [], error: null };
+    return {
+      update: () => ({
+        eq: (...args: unknown[]) => mockUpdateEq(...args),
+      }),
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => response,
+          order: async () => response,
+          then: (resolve: (val: unknown) => void) =>
+            Promise.resolve(response).then(resolve),
+        }),
+        or: async () => response,
+        in: () => ({
+          order: async () => response,
+          then: (resolve: (val: unknown) => void) =>
+            Promise.resolve(response).then(resolve),
+        }),
+      }),
+    };
+  }),
+  functions: {
+    invoke: (...args: unknown[]) => mockFunctionsInvoke(...args),
+  },
+};
+
+jest.mock('@/lib/supabase', () => ({
+  getSupabaseClient: () => mockSupabaseClient,
+}));
+
+describe('lib/account — privacidade, tema, exportação JSON e exclusão LGPD', () => {
+  const shareSpy = jest
+    .spyOn(Share, 'share')
+    .mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUpdateEq.mockResolvedValue({ error: null });
+    for (const key of Object.keys(mockTableResponses)) {
+      delete mockTableResponses[key];
+    }
+  });
+
+  afterAll(() => {
+    shareSpy.mockRestore();
+  });
+
+  it('mapeia corretamente preferências de tema e persiste privacidade e tema em perfis', async () => {
+    expect(mapThemePreferenceToDb('light')).toBe('claro');
+    expect(mapThemePreferenceToDb('dark')).toBe('escuro');
+    expect(mapThemePreferenceToDb('system')).toBe('sistema');
+    expect(mapDbTemaToThemePreference('escuro')).toBe('dark');
+
+    const privRes = await updateProfilePrivacy('user-1', true);
+    expect(privRes).toEqual({ ok: true });
+    expect(mockUpdateEq).toHaveBeenCalledWith('id', 'user-1');
+
+    const themeRes = await updateProfileTheme('user-1', 'dark');
+    expect(themeRes).toEqual({ ok: true });
+  });
+
+  it('monta payload JSON completo com todas as tabelas do usuário e exporta via Share/download', async () => {
+    mockTableResponses.perfis = {
+      data: { id: 'user-1', nome: 'Camila', username: 'camila', publico: false },
+      error: null,
+    };
+    mockTableResponses.itens = {
+      data: [{ id: 'item-1', tipo: 'livro', titulo: 'Torto Arado' }],
+      error: null,
+    };
+    mockTableResponses.jornadas = {
+      data: [{ id: 'jornada-1', item_id: 'item-1', status: 'em_andamento' }],
+      error: null,
+    };
+    mockTableResponses.comentarios = {
+      data: [{ jornada_id: 'jornada-1', texto: 'Ótimo livro.' }],
+      error: null,
+    };
+    mockTableResponses.registros = {
+      data: [{ id: 'reg-1', jornada_id: 'jornada-1', valor_atual: 100 }],
+      error: null,
+    };
+    mockTableResponses.seguimentos = { data: [], error: null };
+    mockTableResponses.bloqueios = { data: [], error: null };
+    mockTableResponses.reacoes = { data: [], error: null };
+
+    const built = await buildUserDataExport('user-1', 'camila@trilou.app');
+    expect(built.ok).toBe(true);
+    if (built.ok) {
+      expect(built.payload.versao).toBe(1);
+      expect(built.payload.conta).toEqual({
+        id: 'user-1',
+        email: 'camila@trilou.app',
+      });
+      expect(built.payload.itens).toHaveLength(1);
+      expect(built.payload.comentarios).toHaveLength(1);
+      expect(built.payload.registros).toHaveLength(1);
+    }
+
+    const exported = await exportUserDataJson('user-1', 'camila@trilou.app');
+    expect(exported.ok).toBe(true);
+    expect(exported.fileName).toMatch(/^trilou-dados-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(exported.json).toContain('Torto Arado');
+  });
+
+  it('invoca a Edge Function excluir-conta na exclusão LGPD e propaga erros do servidor', async () => {
+    mockFunctionsInvoke.mockResolvedValueOnce({
+      data: { ok: true },
+      error: null,
+    });
+    expect(await deleteUserAccount()).toEqual({ ok: true });
+    expect(mockFunctionsInvoke).toHaveBeenCalledWith('excluir-conta', {
+      method: 'POST',
+    });
+
+    mockFunctionsInvoke.mockResolvedValueOnce({
+      data: { error: 'Sessão expirada.' },
+      error: { message: 'FunctionsHttpError' },
+    });
+    expect(await deleteUserAccount()).toEqual({
+      ok: false,
+      error: 'Sessão expirada.',
+    });
+  });
+});

@@ -471,6 +471,13 @@ export type CreateItemField =
   | 'nota'
   | 'capa';
 
+export interface LatestProgressSummary {
+  readonly valorAtual: number | null;
+  readonly temporada: number | null;
+  readonly episodio: number | null;
+  readonly data: string;
+}
+
 export interface LibraryEntry {
   readonly jornadaId: string;
   readonly itemId: string;
@@ -489,6 +496,7 @@ export interface LibraryEntry {
   readonly fimPrecisao: DataPrecisao;
   readonly createdAt: string;
   readonly updatedAt: string;
+  readonly latestProgress?: LatestProgressSummary | null;
 }
 
 export interface LibraryFilters {
