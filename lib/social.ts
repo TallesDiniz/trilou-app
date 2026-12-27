@@ -1,0 +1,897 @@
+import { Platform, Share } from 'react-native';
+
+import type { ItemTipo, ItemUnidade } from './library-schemas';
+import {
+  buildInviteLink,
+  sanitizePostgrestIlikeTerm,
+  socialSearchSchema,
+  usernameParamSchema,
+  type BlockedUserEntry,
+  type FollowRelationStatus,
+  type FollowRequestEntry,
+  type FollowerEntry,
+  type FollowingEntry,
+  type FriendActivityItem,
+  type FriendJourneyCard,
+  type FriendProfileDetail,
+  type SearchProfileResult,
+  type SocialOverviewData,
+  type SocialProfileSummary,
+} from './social-schemas';
+import { getSupabaseClient } from './supabase';
+import type { StatusKey } from './theme-tokens';
+
+export interface SocialActionResult {
+  readonly ok: boolean;
+  readonly error?: string;
+}
+
+export interface FollowActionResult extends SocialActionResult {
+  readonly estado?: 'pendente' | 'aceito';
+}
+
+export interface FetchSocialOverviewResult {
+  readonly ok: boolean;
+  readonly data: SocialOverviewData | null;
+  readonly error?: string;
+}
+
+export interface SearchProfilesResult {
+  readonly ok: boolean;
+  readonly results: SearchProfileResult[];
+  readonly error?: string;
+}
+
+export interface FetchBlockedUsersResult {
+  readonly ok: boolean;
+  readonly blocked: BlockedUserEntry[];
+  readonly error?: string;
+}
+
+export interface FetchFriendProfileResult {
+  readonly ok: boolean;
+  readonly detail: FriendProfileDetail | null;
+  readonly notFound?: boolean;
+  readonly error?: string;
+}
+
+export interface InviteShareResult extends SocialActionResult {
+  readonly mode?: 'copied' | 'shared';
+  readonly url?: string;
+}
+
+// Pub/sub leve para manter Perfil, Conexões, Bloqueados e /u/[username] sincronizados
+type SocialChangeListener = () => void;
+const socialListeners = new Set<SocialChangeListener>();
+
+export function subscribeSocialChanged(
+  listener: SocialChangeListener
+): () => void {
+  socialListeners.add(listener);
+  return () => {
+    socialListeners.delete(listener);
+  };
+}
+
+export function notifySocialChanged(): void {
+  for (const listener of socialListeners) {
+    listener();
+  }
+}
+
+function mapSocialError(
+  error: { message?: string; code?: string } | null | undefined,
+  fallback: string
+): string {
+  const message = (error?.message ?? '').toLowerCase();
+  const code = (error?.code ?? '').toLowerCase();
+
+  if (
+    message.includes('network') ||
+    message.includes('failed to fetch') ||
+    message.includes('fetch')
+  ) {
+    return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
+  }
+
+  if (code === '42501' || message.includes('row-level security')) {
+    return 'Ação não permitida para esta conta no momento.';
+  }
+
+  return fallback;
+}
+
+export async function fetchSocialOverview(
+  userId: string
+): Promise<FetchSocialOverviewResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      data: null,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const [seguimentosRes, bloqueiosRes] = await Promise.all([
+    supabase
+      .from('seguimentos')
+      .select('seguidor_id, seguido_id, estado, created_at')
+      .or(`seguidor_id.eq.${userId},seguido_id.eq.${userId}`)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('bloqueios')
+      .select('bloqueado_id', { count: 'exact', head: true })
+      .eq('bloqueador_id', userId),
+  ]);
+
+  if (seguimentosRes.error || bloqueiosRes.error) {
+    return {
+      ok: false,
+      data: null,
+      error: mapSocialError(
+        seguimentosRes.error ?? bloqueiosRes.error,
+        'Não foi possível atualizar suas conexões. Verifique sua conexão e tente novamente.'
+      ),
+    };
+  }
+
+  const rows = seguimentosRes.data ?? [];
+  const otherUserIds = Array.from(
+    new Set(
+      rows
+        .map((row) =>
+          row.seguidor_id === userId ? row.seguido_id : row.seguidor_id
+        )
+        .filter((id) => id !== userId)
+    )
+  );
+
+  const profileMap = new Map<string, SocialProfileSummary>();
+  if (otherUserIds.length > 0) {
+    const { data: profilesData, error: profilesError } = await supabase
+      .from('perfis')
+      .select('id, nome, username, publico')
+      .in('id', otherUserIds);
+
+    if (profilesError) {
+      return {
+        ok: false,
+        data: null,
+        error: mapSocialError(
+          profilesError,
+          'Não foi possível carregar os perfis das suas conexões.'
+        ),
+      };
+    }
+
+    for (const p of profilesData ?? []) {
+      profileMap.set(p.id, {
+        id: p.id,
+        nome: p.nome,
+        username: p.username,
+        publico: p.publico,
+      });
+    }
+  }
+
+  const requests: FollowRequestEntry[] = [];
+  const followers: FollowerEntry[] = [];
+  const following: FollowingEntry[] = [];
+
+  for (const row of rows) {
+    if (row.seguido_id === userId) {
+      const profile = profileMap.get(row.seguidor_id);
+      if (!profile) continue;
+      if (row.estado === 'pendente') {
+        requests.push({ ...profile, createdAt: row.created_at });
+      } else if (row.estado === 'aceito') {
+        followers.push({ ...profile, createdAt: row.created_at });
+      }
+    } else if (row.seguidor_id === userId) {
+      const profile = profileMap.get(row.seguido_id);
+      if (!profile) continue;
+      if (row.estado === 'pendente' || row.estado === 'aceito') {
+        following.push({
+          ...profile,
+          estado: row.estado,
+          createdAt: row.created_at,
+        });
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      requests,
+      followers,
+      following,
+      blockedCount: bloqueiosRes.count ?? 0,
+    },
+  };
+}
+
+export async function searchSocialProfiles(
+  userId: string,
+  rawQuery: string
+): Promise<SearchProfilesResult> {
+  const parsed = socialSearchSchema.safeParse(rawQuery);
+  if (!parsed.success) {
+    return {
+      ok: true,
+      results: [],
+    };
+  }
+
+  const sanitized = sanitizePostgrestIlikeTerm(parsed.data);
+  if (sanitized.length < 2) {
+    return {
+      ok: true,
+      results: [],
+    };
+  }
+
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      results: [],
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { data: profilesData, error: profilesError } = await supabase
+    .from('perfis')
+    .select('id, nome, username, publico')
+    .neq('id', userId)
+    .or(`nome.ilike.%${sanitized}%,username.ilike.%${sanitized}%`)
+    .order('nome', { ascending: true })
+    .limit(20);
+
+  if (profilesError) {
+    return {
+      ok: false,
+      results: [],
+      error: mapSocialError(
+        profilesError,
+        'Não foi possível buscar perfis agora. Tente novamente.'
+      ),
+    };
+  }
+
+  const foundProfiles = profilesData ?? [];
+  if (foundProfiles.length === 0) {
+    return { ok: true, results: [] };
+  }
+
+  const targetIds = foundProfiles.map((p) => p.id);
+  const [outgoingRes, incomingRes] = await Promise.all([
+    supabase
+      .from('seguimentos')
+      .select('seguido_id, estado')
+      .eq('seguidor_id', userId)
+      .in('seguido_id', targetIds),
+    supabase
+      .from('seguimentos')
+      .select('seguidor_id, estado')
+      .eq('seguido_id', userId)
+      .eq('estado', 'pendente')
+      .in('seguidor_id', targetIds),
+  ]);
+
+  const outgoingMap = new Map<string, string>();
+  for (const row of outgoingRes.data ?? []) {
+    outgoingMap.set(row.seguido_id, row.estado);
+  }
+  const incomingPendingSet = new Set<string>(
+    (incomingRes.data ?? []).map((row) => row.seguidor_id)
+  );
+
+  const results: SearchProfileResult[] = foundProfiles.map((p) => {
+    const estado = outgoingMap.get(p.id);
+    const relation: FollowRelationStatus =
+      estado === 'aceito'
+        ? 'following'
+        : estado === 'pendente'
+          ? 'pending_outgoing'
+          : 'none';
+    return {
+      id: p.id,
+      nome: p.nome,
+      username: p.username,
+      publico: p.publico,
+      relation,
+      incomingPending: incomingPendingSet.has(p.id),
+    };
+  });
+
+  return { ok: true, results };
+}
+
+export async function followUser(
+  userId: string,
+  target: Pick<SocialProfileSummary, 'id' | 'publico'>
+): Promise<FollowActionResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const desiredEstado: 'aceito' | 'pendente' = target.publico
+    ? 'aceito'
+    : 'pendente';
+
+  const { error } = await supabase.from('seguimentos').insert({
+    seguidor_id: userId,
+    seguido_id: target.id,
+    estado: desiredEstado,
+  });
+
+  if (error) {
+    // Se o perfil acabou de mudar de público para privado, cai para 'pendente'
+    if (desiredEstado === 'aceito' && error.code === '42501') {
+      const retry = await supabase.from('seguimentos').insert({
+        seguidor_id: userId,
+        seguido_id: target.id,
+        estado: 'pendente',
+      });
+      if (!retry.error) {
+        notifySocialChanged();
+        return { ok: true, estado: 'pendente' };
+      }
+      return {
+        ok: false,
+        error: mapSocialError(
+          retry.error,
+          'Não foi possível enviar a solicitação para seguir.'
+        ),
+      };
+    }
+
+    // Duplicata idempotente (já existe linha de seguimento)
+    if (error.code === '23505') {
+      notifySocialChanged();
+      return { ok: true, estado: desiredEstado };
+    }
+
+    return {
+      ok: false,
+      error: mapSocialError(
+        error,
+        'Não foi possível seguir este usuário agora.'
+      ),
+    };
+  }
+
+  notifySocialChanged();
+  return { ok: true, estado: desiredEstado };
+}
+
+export async function cancelOrUnfollowUser(
+  userId: string,
+  targetId: string
+): Promise<SocialActionResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { error } = await supabase
+    .from('seguimentos')
+    .delete()
+    .eq('seguidor_id', userId)
+    .eq('seguido_id', targetId);
+
+  if (error) {
+    return {
+      ok: false,
+      error: mapSocialError(
+        error,
+        'Não foi possível atualizar o seguimento agora.'
+      ),
+    };
+  }
+
+  notifySocialChanged();
+  return { ok: true };
+}
+
+export async function acceptFollowRequest(
+  userId: string,
+  seguidorId: string
+): Promise<SocialActionResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { error } = await supabase
+    .from('seguimentos')
+    .update({ estado: 'aceito' })
+    .eq('seguido_id', userId)
+    .eq('seguidor_id', seguidorId)
+    .eq('estado', 'pendente');
+
+  if (error) {
+    return {
+      ok: false,
+      error: mapSocialError(
+        error,
+        'Não foi possível aceitar esta solicitação.'
+      ),
+    };
+  }
+
+  notifySocialChanged();
+  return { ok: true };
+}
+
+export async function declineOrRemoveFollower(
+  userId: string,
+  seguidorId: string
+): Promise<SocialActionResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { error } = await supabase
+    .from('seguimentos')
+    .delete()
+    .eq('seguido_id', userId)
+    .eq('seguidor_id', seguidorId);
+
+  if (error) {
+    return {
+      ok: false,
+      error: mapSocialError(
+        error,
+        'Não foi possível remover este seguidor agora.'
+      ),
+    };
+  }
+
+  notifySocialChanged();
+  return { ok: true };
+}
+
+export async function blockUser(
+  userId: string,
+  targetId: string
+): Promise<SocialActionResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { error } = await supabase.from('bloqueios').insert({
+    bloqueador_id: userId,
+    bloqueado_id: targetId,
+  });
+
+  if (error && error.code !== '23505') {
+    return {
+      ok: false,
+      error: mapSocialError(
+        error,
+        'Não foi possível bloquear esta conta agora.'
+      ),
+    };
+  }
+
+  notifySocialChanged();
+  return { ok: true };
+}
+
+export async function unblockUser(
+  userId: string,
+  targetId: string
+): Promise<SocialActionResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { error } = await supabase
+    .from('bloqueios')
+    .delete()
+    .eq('bloqueador_id', userId)
+    .eq('bloqueado_id', targetId);
+
+  if (error) {
+    return {
+      ok: false,
+      error: mapSocialError(
+        error,
+        'Não foi possível desbloquear esta conta agora.'
+      ),
+    };
+  }
+
+  notifySocialChanged();
+  return { ok: true };
+}
+
+export async function fetchBlockedUsers(): Promise<FetchBlockedUsersResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      blocked: [],
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { data, error } = await supabase.rpc('listar_meus_bloqueios');
+  if (error) {
+    return {
+      ok: false,
+      blocked: [],
+      error: mapSocialError(
+        error,
+        'Não foi possível carregar suas contas bloqueadas.'
+      ),
+    };
+  }
+
+  const blocked: BlockedUserEntry[] = (data ?? []).map((row) => ({
+    bloqueadoId: row.bloqueado_id,
+    nome: row.nome,
+    username: row.username,
+    createdAt: row.created_at,
+  }));
+
+  return { ok: true, blocked };
+}
+
+interface RawFriendJourneyRow {
+  readonly id: string;
+  readonly status: string;
+  readonly nota: number | null;
+  readonly updated_at: string;
+  readonly item: {
+    readonly id: string;
+    readonly tipo: string;
+    readonly titulo: string;
+    readonly capa: string | null;
+    readonly total: number | null;
+    readonly unidade: string | null;
+  } | null;
+}
+
+export async function fetchFriendProfileByUsername(
+  meId: string,
+  rawUsername: string
+): Promise<FetchFriendProfileResult> {
+  const parsed = usernameParamSchema.safeParse(rawUsername);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      detail: null,
+      notFound: true,
+      error:
+        'Não foi possível carregar este perfil. A conta pode estar indisponível ou bloqueada.',
+    };
+  }
+
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      detail: null,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { data: profileRow, error: profileError } = await supabase
+    .from('perfis')
+    .select('id, nome, username, publico')
+    .eq('username', parsed.data)
+    .maybeSingle();
+
+  if (profileError) {
+    return {
+      ok: false,
+      detail: null,
+      error: mapSocialError(
+        profileError,
+        'Não foi possível carregar este perfil. Tente novamente.'
+      ),
+    };
+  }
+
+  if (!profileRow) {
+    return {
+      ok: false,
+      detail: null,
+      notFound: true,
+      error:
+        'Não foi possível carregar este perfil. A conta pode estar indisponível ou bloqueada.',
+    };
+  }
+
+  const profile: SocialProfileSummary = {
+    id: profileRow.id,
+    nome: profileRow.nome,
+    username: profileRow.username,
+    publico: profileRow.publico,
+  };
+  const isSelf = profile.id === meId;
+
+  let relation: FollowRelationStatus = 'none';
+  let incomingPending = false;
+
+  if (!isSelf) {
+    const [outgoingRes, incomingRes] = await Promise.all([
+      supabase
+        .from('seguimentos')
+        .select('estado')
+        .eq('seguidor_id', meId)
+        .eq('seguido_id', profile.id)
+        .maybeSingle(),
+      supabase
+        .from('seguimentos')
+        .select('estado')
+        .eq('seguidor_id', profile.id)
+        .eq('seguido_id', meId)
+        .eq('estado', 'pendente')
+        .maybeSingle(),
+    ]);
+
+    if (outgoingRes.error || incomingRes.error) {
+      return {
+        ok: false,
+        detail: null,
+        error: mapSocialError(
+          outgoingRes.error ?? incomingRes.error,
+          'Não foi possível verificar sua conexão com este perfil.'
+        ),
+      };
+    }
+
+    if (outgoingRes.data?.estado === 'aceito') {
+      relation = 'following';
+    } else if (outgoingRes.data?.estado === 'pendente') {
+      relation = 'pending_outgoing';
+    }
+    incomingPending = Boolean(incomingRes.data);
+  }
+
+  const canViewContent = isSelf || profile.publico || relation === 'following';
+
+  if (!canViewContent) {
+    return {
+      ok: true,
+      detail: {
+        profile,
+        isSelf,
+        relation,
+        incomingPending,
+        canViewContent: false,
+        journeys: [],
+        recentActivities: [],
+      },
+    };
+  }
+
+  // Conteúdo visível sempre filtrado pelo RLS no servidor
+  const { data: journeysData, error: journeysError } = await supabase
+    .from('jornadas')
+    .select(
+      'id, status, nota, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade)'
+    )
+    .eq('usuario_id', profile.id)
+    .order('updated_at', { ascending: false })
+    .limit(30);
+
+  if (journeysError) {
+    return {
+      ok: false,
+      detail: null,
+      error: mapSocialError(
+        journeysError,
+        'Não foi possível carregar as jornadas deste perfil.'
+      ),
+    };
+  }
+
+  const rawJourneys = (journeysData ?? []) as unknown as RawFriendJourneyRow[];
+  const validJourneys = rawJourneys.filter(
+    (
+      row
+    ): row is RawFriendJourneyRow & {
+      item: NonNullable<RawFriendJourneyRow['item']>;
+    } => row.item !== null
+  );
+
+  const uniqueCoverPaths = Array.from(
+    new Set(
+      validJourneys
+        .map((row) => row.item.capa)
+        .filter((p): p is string => typeof p === 'string' && p.length > 0)
+    )
+  );
+
+  const signedUrlMap = new Map<string, string>();
+  if (uniqueCoverPaths.length > 0) {
+    const { data: signedList } = await supabase.storage
+      .from('capas')
+      .createSignedUrls(uniqueCoverPaths, 3600);
+    for (const item of signedList ?? []) {
+      if (item.path && item.signedUrl) {
+        signedUrlMap.set(item.path, item.signedUrl);
+      }
+    }
+  }
+
+  const journeys: FriendJourneyCard[] = validJourneys.map((row) => ({
+    jornadaId: row.id,
+    itemId: row.item.id,
+    tipo: row.item.tipo as ItemTipo,
+    titulo: row.item.titulo,
+    coverUrl: row.item.capa ? (signedUrlMap.get(row.item.capa) ?? null) : null,
+    status: row.status as StatusKey,
+    nota: row.nota,
+    updatedAt: row.updated_at,
+  }));
+
+  const journeyIds = validJourneys.map((row) => row.id);
+  const journeyById = new Map(validJourneys.map((row) => [row.id, row]));
+  let recentActivities: FriendActivityItem[] = [];
+
+  if (journeyIds.length > 0) {
+    const [registrosRes, comentariosRes] = await Promise.all([
+      supabase
+        .from('registros')
+        .select(
+          'id, jornada_id, data, valor_atual, avanco, temporada, episodio, created_at'
+        )
+        .in('jornada_id', journeyIds)
+        .order('data', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(10),
+      supabase
+        .from('comentarios')
+        .select('jornada_id, texto')
+        .in('jornada_id', journeyIds),
+    ]);
+
+    const commentByJourneyId = new Map<string, string>();
+    for (const c of comentariosRes.data ?? []) {
+      if (c.texto) {
+        commentByJourneyId.set(c.jornada_id, c.texto);
+      }
+    }
+
+    recentActivities = (registrosRes.data ?? [])
+      .map((rec): FriendActivityItem | null => {
+        const j = journeyById.get(rec.jornada_id);
+        if (!j) return null;
+        return {
+          registroId: rec.id,
+          jornadaId: j.id,
+          tipo: j.item.tipo as ItemTipo,
+          titulo: j.item.titulo,
+          coverUrl: j.item.capa ? (signedUrlMap.get(j.item.capa) ?? null) : null,
+          status: j.status as StatusKey,
+          nota: j.nota,
+          valorAtual: rec.valor_atual,
+          avanco: rec.avanco,
+          temporada: rec.temporada,
+          episodio: rec.episodio,
+          total: j.item.total,
+          unidade: (j.item.unidade as ItemUnidade | null) ?? null,
+          data: rec.data,
+          comentarioTexto: commentByJourneyId.get(j.id) ?? null,
+        };
+      })
+      .filter((item): item is FriendActivityItem => item !== null);
+  }
+
+  return {
+    ok: true,
+    detail: {
+      profile,
+      isSelf,
+      relation,
+      incomingPending,
+      canViewContent: true,
+      journeys,
+      recentActivities,
+    },
+  };
+}
+
+export async function copyOrShareInviteLink(
+  username: string
+): Promise<InviteShareResult> {
+  const origin =
+    Platform.OS === 'web' && typeof window !== 'undefined'
+      ? window.location?.origin
+      : null;
+  const { url } = buildInviteLink(username, origin);
+
+  if (Platform.OS === 'web') {
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.clipboard &&
+      typeof navigator.clipboard.writeText === 'function'
+    ) {
+      try {
+        await navigator.clipboard.writeText(url);
+        return { ok: true, mode: 'copied', url };
+      } catch {
+        // Fallback para execCommand quando a permissão de Clipboard API é negada
+      }
+    }
+
+    if (typeof document !== 'undefined') {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = url;
+        textarea.setAttribute('readonly', 'true');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        textarea.style.pointerEvents = 'none';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        const copied = document.execCommand('copy');
+        document.body.removeChild(textarea);
+        if (copied) {
+          return { ok: true, mode: 'copied', url };
+        }
+      } catch {
+        // Continua para erro amigável
+      }
+    }
+
+    return {
+      ok: false,
+      error: 'Não foi possível copiar o link de convite automaticamente.',
+    };
+  }
+
+  try {
+    await Share.share({
+      title: 'Convite para o Trilou',
+      message: `Me acompanhe no Trilou: ${url}`,
+      url,
+    });
+    return { ok: true, mode: 'shared', url };
+  } catch {
+    return {
+      ok: false,
+      error: 'Não foi possível compartilhar seu link de convite.',
+    };
+  }
+}

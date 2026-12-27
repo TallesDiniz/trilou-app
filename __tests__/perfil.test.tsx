@@ -4,6 +4,14 @@ import { fireEvent, render } from '@testing-library/react-native';
 import PerfilScreen from '@/app/(tabs)/perfil';
 import { ThemeProvider } from '@/lib/theme';
 
+jest.mock('expo-router', () => ({
+  router: {
+    push: jest.fn(),
+    navigate: jest.fn(),
+    replace: jest.fn(),
+  },
+}));
+
 describe('Tela Perfil — seleção de tema claro e escuro', () => {
   it('permite alternar entre Tema claro e Tema escuro atualizando estado de acessibilidade', async () => {
     const { getByTestId } = await render(

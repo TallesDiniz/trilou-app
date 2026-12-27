@@ -103,6 +103,9 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="auth/callback" />
         <Stack.Screen name="jornada/[id]" />
+        <Stack.Screen name="social" />
+        <Stack.Screen name="bloqueados" />
+        <Stack.Screen name="u/[username]" />
       </Stack>
       {redirectTarget ? (
         <View className="absolute inset-0 z-50 bg-background">
