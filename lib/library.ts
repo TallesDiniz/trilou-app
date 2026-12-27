@@ -313,6 +313,8 @@ function pickLatestProgress(
 
 export interface FetchUserLibraryOptions {
   readonly status?: StatusKey;
+  readonly statuses?: readonly StatusKey[];
+  readonly includeProgress?: boolean;
 }
 
 export async function fetchUserLibrary(
@@ -329,15 +331,20 @@ export async function fetchUserLibrary(
     };
   }
 
+  const includeProgress = options?.includeProgress ?? true;
+  const selectColumns = includeProgress
+    ? 'id, item_id, status, nota, privado, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade), registros(valor_atual, temporada, episodio, data, created_at)'
+    : 'id, item_id, status, nota, privado, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade)';
+
   let query = supabase
     .from('jornadas')
-    .select(
-      'id, item_id, status, nota, privado, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade), registros(valor_atual, temporada, episodio, data, created_at)'
-    )
+    .select(selectColumns)
     .eq('usuario_id', userId);
 
   if (options?.status) {
     query = query.eq('status', options.status);
+  } else if (options?.statuses && options.statuses.length > 0) {
+    query = query.in('status', [...options.statuses]);
   }
 
   const { data, error } = await query.order('updated_at', { ascending: false });

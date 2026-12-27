@@ -12,6 +12,7 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 | Detalhe e Progresso | `projects/1827083875924496161` (`DetalheProgressoClaro/Escuro/Vazio/Carregando/Erro`) | aprovado | Atualização de progresso (`registros`), histórico, nota 0,5..5, comentário, encerramento com data/precisão e visibilidade |
 | Início | `projects/1827083875924496161` (`InicioClaro/Escuro/Vazio/Carregando/Erro`) | aprovado | Lista de itens em andamento com capas 2:3, barra de progresso âmbar e acesso rápido ao detalhe |
 | Perfil e Configurações | `projects/1827083875924496161` (`PerfilClaro/Escuro/ExcluirConta/Carregando/ErroVazio`) | aprovado | Tema claro/escuro/sistema, privacidade público/privado, exportar JSON e exclusão definitiva de conta (LGPD) |
+| Resumo (Entrega 2) | `projects/1827083875924496161` (`ResumoMesClaro`, `ResumoSemanaEscuro`, `ResumoAnoClaro`, `ResumoVazio`, `ResumoCarregando`, `ResumoErro`) | aprovado | Capas 2:3, concluídos, desistidos e notas por semana (segunda a domingo), mês e ano |
 
 ## Tarefas da Entrega 1
 | Tarefa | Status | Branch | Parecer do Revisor |
@@ -20,7 +21,12 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 | 2. Tabelas e RLS com testes de acesso negado | concluída | `feat/tarefa-2-tabelas-rls` (PR #4 mergeado) / `fix/revisao-tarefa-2-rls` (PR #5 mergeado) | ajustes da migração `20261226164222_fix_rls_bloqueios_reacoes_indices` aprovados e mergeados |
 | 3. Cadastro e login | concluída | `feat/tarefa-3-cadastro-login` (PR #6 mergeado em `main`) | ajustes da revisão aplicados, CI verde e mergeado |
 | 4. Adicionar e Biblioteca | concluída | `feat/tarefa-4-adicionar-biblioteca` (PR #7 mergeado em `main`) | ajustes da revisão aplicados, CI verde e mergeado |
-| 5. Progresso, encerramento, Início e Perfil/LGPD | em revisão | `feat/tarefa-5-progresso-inicio-perfil-lgpd` | pendente |
+| 5. Progresso, encerramento, Início e Perfil/LGPD | concluída | `feat/tarefa-5-progresso-inicio-perfil-lgpd` (PR #8 mergeado em `main`) | ajustes da revisão aplicados, CI verde e mergeado |
+
+## Tarefas da Entrega 2
+| Tarefa | Status | Branch | Parecer do Revisor |
+|---|---|---|---|
+| Resumos (semana, mês e ano) | em revisão | `feat/entrega-2-resumos` | pendente |
 
 ## Decisões técnicas
 - Testes unitários e de integração/RLS: **Jest** (`npm test` e `npm run test:rls`).
@@ -33,3 +39,4 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 - Autenticação e Perfis (Tarefa 3): cliente tipado em `lib/supabase.ts` (`flowType: 'pkce'`, `AsyncStorage` nativo e `localStorage` seguro para SSR web, apenas `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY`), validação Zod em `lib/auth-schemas.ts` (`publico: false` por padrão), trigger `on_auth_user_created_criar_perfil` em `app_private` (`20261226173143_trigger_criar_perfil_auth.sql` + `20261226185658_fix_username_normalizacao_30_chars.sql` preservando até 30 caracteres sem colisão), telas `app/(auth)/{entrar,cadastrar,completar-perfil}.tsx`, callback OAuth `app/auth/callback.tsx` (tratando `?search` e `#hash`), carregamento de perfil fora de `onAuthStateChange` com controle de sequência e guarda de rotas em `app/_layout.tsx`.
 - Adicionar e Biblioteca (Tarefa 4): `expo-image-picker` para seleção de capa 2:3 (`image/jpeg`, `image/png`, `image/webp`, limite 2 MB), validação Zod e filtros puros em `lib/library-schemas.ts`, persistência em `public.itens` + `public.jornadas` e upload/URLs assinadas em lote (`createSignedUrls`) no bucket privado `capas` via `lib/library.ts` com limpeza em caso de falha parcial e sincronização automática entre abas (`subscribeLibraryChanged`).
 - Progresso, Início e Perfil/LGPD (Tarefa 5): rota dinâmica `app/jornada/[id].tsx` com validação Zod em `lib/journey-schemas.ts` e CRUD em `lib/journey.ts` (`registros`, `jornadas` e tabela separada `comentarios`), listagem de itens `em_andamento` em `app/(tabs)/index.tsx` com progresso mais recente, exportação JSON via RLS + alternância `perfis.publico`/`perfis.tema` em `lib/account.ts` e exclusão definitiva de conta (LGPD) via Supabase Edge Function `supabase/functions/excluir-conta/index.ts` (`verify_jwt: true`, limpeza do bucket `capas` e `auth.admin.deleteUser` no servidor).
+- Resumos (Entrega 2): agregação pura em `lib/summary.ts` (semana segunda a domingo, mês e ano com respeito estrito a `fim` + `fim_precisao`, sem atribuir itens com `fim_precisao = 'ano'` a janeiro no gráfico mensal), consulta filtrada `statuses: ['concluido', 'desistido']` em `lib/library.ts`, componentes `components/SummaryPeriodPicker.tsx` e `components/SummaryCoverCard.tsx` e tela completa `app/(tabs)/resumo.tsx` sem novas dependências nem alterações de banco.
