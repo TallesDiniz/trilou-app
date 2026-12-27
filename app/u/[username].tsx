@@ -147,14 +147,20 @@ export default function FriendProfileScreen() {
       .then((res) => {
         if (requestId !== requestIdRef.current) return;
         if (!res.ok || !res.detail) {
-          setProfileState({
-            entityKey,
-            loadKey,
-            detail: null,
-            error:
-              res.error ??
-              'Não foi possível carregar este perfil. A conta pode estar indisponível ou bloqueada.',
-            notFound: Boolean(res.notFound),
+          const isNotFound = Boolean(res.notFound);
+          setProfileState((prev) => {
+            if (!isNotFound && prev.entityKey === entityKey && prev.detail) {
+              return { ...prev, loadKey };
+            }
+            return {
+              entityKey,
+              loadKey,
+              detail: null,
+              error:
+                res.error ??
+                'Não foi possível carregar este perfil. A conta pode estar indisponível ou bloqueada.',
+              notFound: isNotFound,
+            };
           });
           return;
         }
@@ -192,6 +198,12 @@ export default function FriendProfileScreen() {
     entityKey && profileState.entityKey === entityKey && !detail
       ? profileState.error
       : null;
+  const isNotFound = Boolean(
+    entityKey &&
+      profileState.entityKey === entityKey &&
+      profileState.notFound &&
+      !detail
+  );
 
   const journeyRows = useMemo(
     () => chunkIntoThree<FriendJourneyCard>(detail?.journeys ?? []),
@@ -465,17 +477,31 @@ export default function FriendProfileScreen() {
                   'Não foi possível carregar este perfil. A conta pode estar indisponível ou bloqueada.'}
               </Text>
             </View>
-            <Pressable
-              onPress={handleRetry}
-              accessibilityRole="button"
-              accessibilityLabel="Tentar novamente"
-              testID="friend-retry-button"
-              className="min-h-[44px] w-full items-center justify-center rounded-pill bg-brand-amber px-4 py-3"
-            >
-              <Text className="font-body-medium text-label-md text-brand-navy">
-                Tentar novamente
-              </Text>
-            </Pressable>
+            {isNotFound ? (
+              <Pressable
+                onPress={() => router.replace('/social')}
+                accessibilityRole="button"
+                accessibilityLabel="Voltar para Conexões"
+                testID="friend-back-to-social-button"
+                className="min-h-[44px] w-full items-center justify-center rounded-pill bg-brand-amber px-4 py-3"
+              >
+                <Text className="font-body-medium text-label-md text-brand-navy">
+                  Voltar para Conexões
+                </Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={handleRetry}
+                accessibilityRole="button"
+                accessibilityLabel="Tentar novamente"
+                testID="friend-retry-button"
+                className="min-h-[44px] w-full items-center justify-center rounded-pill bg-brand-amber px-4 py-3"
+              >
+                <Text className="font-body-medium text-label-md text-brand-navy">
+                  Tentar novamente
+                </Text>
+              </Pressable>
+            )}
           </View>
         ) : (
           <>
@@ -543,10 +569,20 @@ export default function FriendProfileScreen() {
               <View className="flex-row items-center gap-4">
                 <View
                   className={`h-14 w-14 shrink-0 items-center justify-center rounded-pill ${
-                    detail.canViewContent ? 'bg-brand-navy' : 'bg-brand-wine'
+                    !detail.canViewContent
+                      ? 'bg-brand-wine'
+                      : isDark
+                        ? 'border border-border bg-surface-elevated'
+                        : 'bg-brand-navy'
                   }`}
                 >
-                  <Text className="font-headline text-headline-md text-status-on-dark">
+                  <Text
+                    className={`font-headline text-headline-md ${
+                      !detail.canViewContent || !isDark
+                        ? 'text-status-on-dark'
+                        : 'text-text-primary'
+                    }`}
+                  >
                     {getUserInitials(detail.profile.nome)}
                   </Text>
                 </View>

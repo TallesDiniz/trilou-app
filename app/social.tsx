@@ -422,6 +422,8 @@ export default function SocialScreen() {
   const requests = overview?.requests ?? [];
   const followers = overview?.followers ?? [];
   const following = overview?.following ?? [];
+  const acceptedFollowing = following.filter((p) => p.estado === 'aceito');
+  const pendingOutgoing = following.filter((p) => p.estado === 'pendente');
   const hasValidSearch = socialSearchSchema.safeParse(searchText).success;
   const showShortSearchHint =
     searchText.trim().replace(/^@+/, '').length === 1;
@@ -604,7 +606,10 @@ export default function SocialScreen() {
                     Resultados da busca
                   </Text>
                   {searchState.loading ? (
-                    <ActivityIndicator size="small" color={brand.wine} />
+                    <ActivityIndicator
+                      size="small"
+                      color={isDark ? colors.tabActive : brand.wine}
+                    />
                   ) : null}
                 </View>
 
@@ -644,8 +649,20 @@ export default function SocialScreen() {
                             accessibilityLabel={`Abrir perfil de ${item.nome}`}
                             className="min-h-[44px] min-w-0 flex-1 flex-row items-center gap-3"
                           >
-                            <View className="h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-brand-navy">
-                              <Text className="font-headline-semibold text-label-sm text-status-on-dark">
+                            <View
+                              className={`h-10 w-10 shrink-0 items-center justify-center rounded-pill ${
+                                isDark
+                                  ? 'border border-border bg-surface-elevated'
+                                  : 'bg-brand-navy'
+                              }`}
+                            >
+                              <Text
+                                className={`font-headline-semibold text-label-sm ${
+                                  isDark
+                                    ? 'text-text-primary'
+                                    : 'text-status-on-dark'
+                                }`}
+                              >
                                 {getUserInitials(item.nome)}
                               </Text>
                             </View>
@@ -662,6 +679,17 @@ export default function SocialScreen() {
                               >
                                 @{item.username}
                               </Text>
+                              {item.incomingPending ? (
+                                <Text
+                                  testID={`social-search-incoming-${item.username}`}
+                                  numberOfLines={1}
+                                  className={`font-body-medium text-label-sm ${
+                                    isDark ? 'text-tab-active' : 'text-brand-wine'
+                                  }`}
+                                >
+                                  Pediu para seguir você
+                                </Text>
+                              ) : null}
                             </View>
                           </Pressable>
 
@@ -785,7 +813,7 @@ export default function SocialScreen() {
                     key: 'seguindo',
                     label: isLoading
                       ? 'Seguindo'
-                      : `Seguindo (${following.length})`,
+                      : `Seguindo (${acceptedFollowing.length})`,
                   },
                 ] as const
               ).map((tab) => {
@@ -886,10 +914,20 @@ export default function SocialScreen() {
                         >
                           <View
                             className={`h-11 w-11 shrink-0 items-center justify-center rounded-pill ${
-                              idx % 2 === 1 ? 'bg-brand-wine' : 'bg-brand-navy'
+                              idx % 2 === 1
+                                ? 'bg-brand-wine'
+                                : isDark
+                                  ? 'border border-border bg-surface-elevated'
+                                  : 'bg-brand-navy'
                             }`}
                           >
-                            <Text className="font-headline-semibold text-label-md text-status-on-dark">
+                            <Text
+                              className={`font-headline-semibold text-label-md ${
+                                idx % 2 === 1 || !isDark
+                                  ? 'text-status-on-dark'
+                                  : 'text-text-primary'
+                              }`}
+                            >
                               {getUserInitials(req.nome)}
                             </Text>
                           </View>
@@ -1170,126 +1208,163 @@ export default function SocialScreen() {
                 </Text>
               </View>
             ) : (
-              <View testID="social-following-list" className="gap-3">
-                {following.map((person) => {
-                  const isPending = person.estado === 'pendente';
-                  const confirmingUnfollow =
-                    confirmState?.kind === 'unfollow' &&
-                    confirmState.targetId === person.id;
-                  return (
-                    <View
-                      key={person.id}
-                      testID={`social-following-card-${person.username}`}
-                      className="gap-3 rounded-card border border-border bg-surface p-3"
-                    >
-                      <View className="flex-row items-center justify-between gap-2">
-                        <Pressable
-                          onPress={() => handleOpenFriend(person.username)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Abrir perfil de ${person.nome}`}
-                          className="min-h-[44px] min-w-0 flex-1 flex-row items-center gap-3"
-                        >
-                          <View className="h-10 w-10 shrink-0 items-center justify-center rounded-pill border border-border bg-surface-elevated">
-                            <Text className="font-headline-semibold text-label-sm text-text-primary">
-                              {getUserInitials(person.nome)}
-                            </Text>
-                          </View>
-                          <View className="min-w-0 flex-1">
-                            <Text
-                              numberOfLines={1}
-                              className="font-body-medium text-label-md text-text-primary"
-                            >
-                              {person.nome}
-                            </Text>
-                            <Text
-                              numberOfLines={1}
-                              className="font-body text-label-sm text-text-secondary"
-                            >
-                              @{person.username}
-                            </Text>
-                          </View>
-                        </Pressable>
-
-                        <Pressable
-                          onPress={() =>
-                            setConfirmState(
-                              confirmingUnfollow
-                                ? null
-                                : { kind: 'unfollow', targetId: person.id }
-                            )
-                          }
-                          disabled={Boolean(busyKey)}
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            isPending
-                              ? `Cancelar solicitação para ${person.nome}`
-                              : `Deixar de seguir ${person.nome}`
-                          }
-                          testID={`social-following-action-${person.username}`}
-                          className={`min-h-[44px] shrink-0 items-center justify-center rounded-pill px-4 py-2 ${
-                            isPending
-                              ? 'border border-border bg-surface-elevated'
-                              : 'bg-brand-wine'
-                          }`}
-                        >
-                          <Text
-                            className={`font-body-medium text-label-sm ${
-                              isPending
-                                ? 'text-text-secondary'
-                                : 'text-status-on-dark'
-                            }`}
-                          >
-                            {isPending ? 'Pendente' : 'Seguindo'}
-                          </Text>
-                        </Pressable>
-                      </View>
-
-                      {confirmingUnfollow ? (
+              <View testID="social-following-list" className="gap-4">
+                {[
+                  ...(pendingOutgoing.length > 0
+                    ? [
+                        {
+                          key: 'pending',
+                          title: `Solicitações enviadas (${pendingOutgoing.length})`,
+                          testId: 'social-pending-outgoing-section',
+                          items: pendingOutgoing,
+                        },
+                      ]
+                    : []),
+                  ...(acceptedFollowing.length > 0
+                    ? [
+                        {
+                          key: 'accepted',
+                          title:
+                            pendingOutgoing.length > 0
+                              ? `Seguindo (${acceptedFollowing.length})`
+                              : null,
+                          testId: 'social-accepted-following-section',
+                          items: acceptedFollowing,
+                        },
+                      ]
+                    : []),
+                ].map((group) => (
+                  <View
+                    key={group.key}
+                    testID={group.testId}
+                    className="gap-3"
+                  >
+                    {group.title ? (
+                      <Text className="font-body-medium text-label-sm text-text-secondary">
+                        {group.title}
+                      </Text>
+                    ) : null}
+                    {group.items.map((person) => {
+                      const isPending = person.estado === 'pendente';
+                      const confirmingUnfollow =
+                        confirmState?.kind === 'unfollow' &&
+                        confirmState.targetId === person.id;
+                      return (
                         <View
-                          testID={`social-unfollow-confirm-${person.username}`}
-                          className="flex-row items-center justify-between gap-2 rounded-card border border-border bg-surface-elevated px-3 py-2"
+                          key={person.id}
+                          testID={`social-following-card-${person.username}`}
+                          className="gap-3 rounded-card border border-border bg-surface p-3"
                         >
-                          <Text className="flex-1 font-body-medium text-label-sm text-text-primary">
-                            {isPending
-                              ? `Cancelar solicitação para @${person.username}?`
-                              : `Deixar de seguir @${person.username}?`}
-                          </Text>
-                          <View className="flex-row items-center gap-2">
+                          <View className="flex-row items-center justify-between gap-2">
                             <Pressable
-                              onPress={() => setConfirmState(null)}
-                              disabled={Boolean(busyKey)}
+                              onPress={() => handleOpenFriend(person.username)}
                               accessibilityRole="button"
-                              accessibilityLabel="Cancelar"
-                              className="min-h-[44px] items-center justify-center rounded-pill border border-border bg-surface px-3 py-2"
+                              accessibilityLabel={`Abrir perfil de ${person.nome}`}
+                              className="min-h-[44px] min-w-0 flex-1 flex-row items-center gap-3"
                             >
-                              <Text className="font-body-medium text-label-sm text-text-primary">
-                                Manter
-                              </Text>
+                              <View className="h-10 w-10 shrink-0 items-center justify-center rounded-pill border border-border bg-surface-elevated">
+                                <Text className="font-headline-semibold text-label-sm text-text-primary">
+                                  {getUserInitials(person.nome)}
+                                </Text>
+                              </View>
+                              <View className="min-w-0 flex-1">
+                                <Text
+                                  numberOfLines={1}
+                                  className="font-body-medium text-label-md text-text-primary"
+                                >
+                                  {person.nome}
+                                </Text>
+                                <Text
+                                  numberOfLines={1}
+                                  className="font-body text-label-sm text-text-secondary"
+                                >
+                                  @{person.username}
+                                </Text>
+                              </View>
                             </Pressable>
+
                             <Pressable
                               onPress={() =>
-                                void handleUnfollowOrCancel(
-                                  person.id,
-                                  person.username,
-                                  isPending
+                                setConfirmState(
+                                  confirmingUnfollow
+                                    ? null
+                                    : { kind: 'unfollow', targetId: person.id }
                                 )
                               }
                               disabled={Boolean(busyKey)}
                               accessibilityRole="button"
-                              accessibilityLabel="Confirmar"
-                              testID={`social-unfollow-confirm-btn-${person.username}`}
-                              className="min-h-[44px] items-center justify-center rounded-pill bg-brand-wine px-3 py-2"
+                              accessibilityLabel={
+                                isPending
+                                  ? `Cancelar solicitação para ${person.nome}`
+                                  : `Deixar de seguir ${person.nome}`
+                              }
+                              testID={`social-following-action-${person.username}`}
+                              className={`min-h-[44px] shrink-0 items-center justify-center rounded-pill px-4 py-2 ${
+                                isPending
+                                  ? 'border border-border bg-surface-elevated'
+                                  : 'bg-brand-wine'
+                              }`}
                             >
-                              <Text className="font-body-medium text-label-sm text-status-on-dark">
-                                Confirmar
+                              <Text
+                                className={`font-body-medium text-label-sm ${
+                                  isPending
+                                    ? 'text-text-secondary'
+                                    : 'text-status-on-dark'
+                                }`}
+                              >
+                                {isPending ? 'Pendente' : 'Seguindo'}
                               </Text>
                             </Pressable>
                           </View>
+
+                          {confirmingUnfollow ? (
+                            <View
+                              testID={`social-unfollow-confirm-${person.username}`}
+                              className="flex-row items-center justify-between gap-2 rounded-card border border-border bg-surface-elevated px-3 py-2"
+                            >
+                              <Text className="flex-1 font-body-medium text-label-sm text-text-primary">
+                                {isPending
+                                  ? `Cancelar solicitação para @${person.username}?`
+                                  : `Deixar de seguir @${person.username}?`}
+                              </Text>
+                              <View className="flex-row items-center gap-2">
+                                <Pressable
+                                  onPress={() => setConfirmState(null)}
+                                  disabled={Boolean(busyKey)}
+                                  accessibilityRole="button"
+                                  accessibilityLabel="Cancelar"
+                                  className="min-h-[44px] items-center justify-center rounded-pill border border-border bg-surface px-3 py-2"
+                                >
+                                  <Text className="font-body-medium text-label-sm text-text-primary">
+                                    Manter
+                                  </Text>
+                                </Pressable>
+                                <Pressable
+                                  onPress={() =>
+                                    void handleUnfollowOrCancel(
+                                      person.id,
+                                      person.username,
+                                      isPending
+                                    )
+                                  }
+                                  disabled={Boolean(busyKey)}
+                                  accessibilityRole="button"
+                                  accessibilityLabel="Confirmar"
+                                  testID={`social-unfollow-confirm-btn-${person.username}`}
+                                  className="min-h-[44px] items-center justify-center rounded-pill bg-brand-wine px-3 py-2"
+                                >
+                                  <Text className="font-body-medium text-label-sm text-status-on-dark">
+                                    Confirmar
+                                  </Text>
+                                </Pressable>
+                              </View>
+                            </View>
+                          ) : null}
                         </View>
-                      ) : null}
-                    </View>
-                  );
-                })}
+                      );
+                    })}
+                  </View>
+                ))}
               </View>
             )}
           </>

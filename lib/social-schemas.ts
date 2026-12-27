@@ -111,15 +111,28 @@ export const usernameParamSchema = z
   );
 
 /**
- * Escapa caracteres especiais de LIKE/PostgREST para busca segura em `.or(...)`.
+ * Remove curingas/delimitadores de PostgREST (`*`, `,`, `(`, `)`) e escapa
+ * caracteres especiais de LIKE (`\`, `%`, `_`) para busca segura em `.or(...)`.
  */
 export function sanitizePostgrestIlikeTerm(term: string): string {
-  return term
+  const cleaned = term
+    .replace(/[*]/g, '')
+    .replace(/[,()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return cleaned
     .replace(/\\/g, '\\\\')
     .replace(/%/g, '\\%')
-    .replace(/_/g, '\\_')
-    .replace(/[,()]/g, ' ')
-    .trim();
+    .replace(/_/g, '\\_');
+}
+
+/**
+ * Garante que o termo sanitizado tenha pelo menos 2 caracteres úteis
+ * (desconsiderando barras de escape) antes de disparar consulta no banco.
+ */
+export function hasMinimumSearchChars(sanitizedTerm: string): boolean {
+  return sanitizedTerm.replace(/\\(.)/g, '$1').trim().length >= 2;
 }
 
 export function buildInviteLink(

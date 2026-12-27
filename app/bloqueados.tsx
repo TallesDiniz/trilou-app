@@ -24,17 +24,19 @@ const SKELETON_ITEMS = [0, 1, 2] as const;
 
 export default function ContasBloqueadasScreen() {
   const insets = useSafeAreaInsets();
-  const { colors, brand } = useTheme();
+  const { colors, brand, isDark } = useTheme();
   const auth = useOptionalAuth();
   const userId = auth?.user?.id ?? null;
 
   const [state, setState] = useState<{
     readonly ownerId: string | null;
     readonly items: BlockedUserEntry[];
+    readonly hasLoaded: boolean;
     readonly error: string | null;
   }>({
     ownerId: null,
     items: [],
+    hasLoaded: false,
     error: null,
   });
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
@@ -60,7 +62,7 @@ export default function ContasBloqueadasScreen() {
     if (!userId || !loadKey) {
       void Promise.resolve().then(() => {
         if (requestId !== requestIdRef.current) return;
-        setState({ ownerId: null, items: [], error: null });
+        setState({ ownerId: null, items: [], hasLoaded: false, error: null });
         setLoadedKey(null);
       });
       return;
@@ -70,15 +72,17 @@ export default function ContasBloqueadasScreen() {
       .then((res) => {
         if (requestId !== requestIdRef.current) return;
         if (!res.ok) {
+          const message =
+            res.error ?? 'Não foi possível carregar suas contas bloqueadas.';
           setState((prev) => {
-            if (prev.ownerId === userId && prev.items.length > 0) {
+            if (prev.ownerId === userId && prev.hasLoaded) {
               return prev;
             }
             return {
               ownerId: userId,
               items: [],
-              error:
-                res.error ?? 'Não foi possível carregar suas contas bloqueadas.',
+              hasLoaded: false,
+              error: message,
             };
           });
           setLoadedKey(loadKey);
@@ -87,16 +91,23 @@ export default function ContasBloqueadasScreen() {
         setState({
           ownerId: userId,
           items: res.blocked,
+          hasLoaded: true,
           error: null,
         });
         setLoadedKey(loadKey);
       })
       .catch(() => {
         if (requestId !== requestIdRef.current) return;
-        setState({
-          ownerId: userId,
-          items: [],
-          error: 'Não foi possível carregar suas contas bloqueadas.',
+        setState((prev) => {
+          if (prev.ownerId === userId && prev.hasLoaded) {
+            return prev;
+          }
+          return {
+            ownerId: userId,
+            items: [],
+            hasLoaded: false,
+            error: 'Não foi possível carregar suas contas bloqueadas.',
+          };
         });
         setLoadedKey(loadKey);
       });
@@ -114,7 +125,7 @@ export default function ContasBloqueadasScreen() {
   };
 
   const handleRetry = useCallback(() => {
-    setState({ ownerId: null, items: [], error: null });
+    setState({ ownerId: null, items: [], hasLoaded: false, error: null });
     setLoadedKey(null);
     setReloadNonce((prev) => prev + 1);
   }, []);
@@ -301,10 +312,20 @@ export default function ContasBloqueadasScreen() {
                     <View className="min-w-0 flex-1 flex-row items-center gap-3">
                       <View
                         className={`h-10 w-10 shrink-0 items-center justify-center rounded-pill ${
-                          useWineAvatar ? 'bg-brand-wine' : 'bg-brand-navy'
+                          useWineAvatar
+                            ? 'bg-brand-wine'
+                            : isDark
+                              ? 'border border-border bg-surface-elevated'
+                              : 'bg-brand-navy'
                         }`}
                       >
-                        <Text className="font-headline-semibold text-label-sm text-status-on-dark">
+                        <Text
+                          className={`font-headline-semibold text-label-sm ${
+                            useWineAvatar || !isDark
+                              ? 'text-status-on-dark'
+                              : 'text-text-primary'
+                          }`}
+                        >
                           {getUserInitials(entry.nome)}
                         </Text>
                       </View>
@@ -338,7 +359,10 @@ export default function ContasBloqueadasScreen() {
                       className="min-h-[44px] shrink-0 flex-row items-center justify-center gap-2 rounded-pill border border-border bg-surface-elevated px-4 py-2 active:opacity-80"
                     >
                       {isBusy ? (
-                        <ActivityIndicator size="small" color={brand.wine} />
+                        <ActivityIndicator
+                          size="small"
+                          color={isDark ? colors.tabActive : brand.wine}
+                        />
                       ) : null}
                       <Text className="font-body-medium text-label-sm text-text-primary">
                         {isBusy ? 'Desbloqueando...' : 'Desbloquear'}

@@ -321,4 +321,89 @@ describe('Telas Social (Conexões), Contas Bloqueadas e Perfil de Amigo', () => 
     expect(getByTestId('friend-journey-card-j-1')).toBeTruthy();
     expect(getByTestId('friend-comment-r-1')).toBeTruthy();
   });
+
+  it('alinha contador de Seguindo (somente aceitos), separa pendentes enviados e sinaliza incomingPending na busca', async () => {
+    const overviewWithPending: SocialOverviewData = {
+      ...SAMPLE_OVERVIEW,
+      following: [
+        ...SAMPLE_OVERVIEW.following,
+        {
+          id: 'u-pedro',
+          nome: 'Pedro Souza',
+          username: 'pedrosouza',
+          publico: false,
+          estado: 'pendente',
+          createdAt: '2026-12-27T11:00:00Z',
+        },
+      ],
+    };
+    mockFetchSocialOverview.mockResolvedValueOnce({
+      ok: true,
+      data: overviewWithPending,
+    });
+    mockSearchSocialProfiles.mockResolvedValueOnce({
+      ok: true,
+      results: [
+        {
+          id: 'u-rafa',
+          nome: 'Rafael Costa',
+          username: 'rafacosta',
+          publico: false,
+          relation: 'none',
+          incomingPending: true,
+        },
+      ],
+    });
+
+    const { getByTestId, getByText } = await render(
+      <ThemeProvider initialPreference="dark">
+        <SocialScreen />
+      </ThemeProvider>
+    );
+
+    await waitFor(() => {
+      expect(getByTestId('social-tab-seguindo')).toBeTruthy();
+    });
+
+    // Contador na aba conta apenas aceitos (1), alinhado ao Perfil
+    expect(getByText('Seguindo (1)')).toBeTruthy();
+
+    // Na aba Seguindo, pendentes enviados ficam separados dos aceitos
+    await fireEvent.press(getByTestId('social-tab-seguindo'));
+    expect(getByTestId('social-pending-outgoing-section')).toBeTruthy();
+    expect(getByText('Solicitações enviadas (1)')).toBeTruthy();
+    expect(getByTestId('social-following-card-pedrosouza')).toBeTruthy();
+    expect(getByTestId('social-following-card-claranunes')).toBeTruthy();
+
+    // Busca exibe indicador "Pediu para seguir você" quando incomingPending === true
+    await fireEvent.changeText(getByTestId('social-search-input'), 'rafa');
+    await waitFor(() => {
+      expect(getByTestId('social-search-incoming-rafacosta')).toBeTruthy();
+    });
+  });
+
+  it('oferece Voltar para Conexões quando o perfil de amigo está indisponível ou bloqueado', async () => {
+    mockLocalParams.username = 'conta_bloqueada';
+    mockFetchFriendProfileByUsername.mockResolvedValueOnce({
+      ok: false,
+      detail: null,
+      notFound: true,
+      error:
+        'Não foi possível carregar este perfil. A conta pode estar indisponível ou bloqueada.',
+    });
+
+    const { getByTestId, queryByTestId } = await render(
+      <ThemeProvider initialPreference="dark">
+        <FriendProfileScreen />
+      </ThemeProvider>
+    );
+
+    await waitFor(() => {
+      expect(getByTestId('friend-back-to-social-button')).toBeTruthy();
+    });
+    expect(queryByTestId('friend-retry-button')).toBeNull();
+
+    await fireEvent.press(getByTestId('friend-back-to-social-button'));
+    expect(mockReplace).toHaveBeenCalledWith('/social');
+  });
 });

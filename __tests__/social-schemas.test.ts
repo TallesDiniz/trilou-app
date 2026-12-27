@@ -1,6 +1,7 @@
 import {
   buildInviteLink,
   formatFriendProgressSentence,
+  hasMinimumSearchChars,
   sanitizePostgrestIlikeTerm,
   socialSearchSchema,
   usernameParamSchema,
@@ -17,6 +18,14 @@ describe('lib/social-schemas — validação Zod, busca segura, link de convite 
 
     expect(sanitizePostgrestIlikeTerm('ana_100%,test(a)')).toBe(
       'ana\\_100\\% test a'
+    );
+    expect(sanitizePostgrestIlikeTerm('**')).toBe('');
+    expect(hasMinimumSearchChars(sanitizePostgrestIlikeTerm('**'))).toBe(false);
+    expect(hasMinimumSearchChars(sanitizePostgrestIlikeTerm('*a'))).toBe(false);
+    expect(hasMinimumSearchChars(sanitizePostgrestIlikeTerm('*%'))).toBe(false);
+    expect(sanitizePostgrestIlikeTerm('*camila*')).toBe('camila');
+    expect(hasMinimumSearchChars(sanitizePostgrestIlikeTerm('*camila*'))).toBe(
+      true
     );
   });
 

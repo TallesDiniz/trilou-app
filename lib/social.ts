@@ -3,6 +3,7 @@ import { Platform, Share } from 'react-native';
 import type { ItemTipo, ItemUnidade } from './library-schemas';
 import {
   buildInviteLink,
+  hasMinimumSearchChars,
   sanitizePostgrestIlikeTerm,
   socialSearchSchema,
   usernameParamSchema,
@@ -226,7 +227,7 @@ export async function searchSocialProfiles(
   }
 
   const sanitized = sanitizePostgrestIlikeTerm(parsed.data);
-  if (sanitized.length < 2) {
+  if (!hasMinimumSearchChars(sanitized)) {
     return {
       ok: true,
       results: [],
@@ -281,6 +282,17 @@ export async function searchSocialProfiles(
       .eq('estado', 'pendente')
       .in('seguidor_id', targetIds),
   ]);
+
+  if (outgoingRes.error || incomingRes.error) {
+    return {
+      ok: false,
+      results: [],
+      error: mapSocialError(
+        outgoingRes.error ?? incomingRes.error,
+        'Não foi possível verificar o status das suas conexões na busca. Tente novamente.'
+      ),
+    };
+  }
 
   const outgoingMap = new Map<string, string>();
   for (const row of outgoingRes.data ?? []) {
@@ -420,12 +432,14 @@ export async function acceptFollowRequest(
     };
   }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('seguimentos')
     .update({ estado: 'aceito' })
     .eq('seguido_id', userId)
     .eq('seguidor_id', seguidorId)
-    .eq('estado', 'pendente');
+    .eq('estado', 'pendente')
+    .select('seguidor_id')
+    .maybeSingle();
 
   if (error) {
     return {
@@ -434,6 +448,14 @@ export async function acceptFollowRequest(
         error,
         'Não foi possível aceitar esta solicitação.'
       ),
+    };
+  }
+
+  if (!data) {
+    notifySocialChanged();
+    return {
+      ok: false,
+      error: 'Esta solicitação não está mais pendente.',
     };
   }
 
@@ -785,6 +807,17 @@ export async function fetchFriendProfileByUsername(
         .in('jornada_id', journeyIds),
     ]);
 
+    if (registrosRes.error || comentariosRes.error) {
+      return {
+        ok: false,
+        detail: null,
+        error: mapSocialError(
+          registrosRes.error ?? comentariosRes.error,
+          'Não foi possível carregar as atividades recentes deste perfil.'
+        ),
+      };
+    }
+
     const commentByJourneyId = new Map<string, string>();
     for (const c of comentariosRes.data ?? []) {
       if (c.texto) {
@@ -792,10 +825,17 @@ export async function fetchFriendProfileByUsername(
       }
     }
 
+    const attachedCommentJourneys = new Set<string>();
     recentActivities = (registrosRes.data ?? [])
       .map((rec): FriendActivityItem | null => {
         const j = journeyById.get(rec.jornada_id);
         if (!j) return null;
+        const rawComment = commentByJourneyId.get(j.id) ?? null;
+        let comentarioTexto: string | null = null;
+        if (rawComment && !attachedCommentJourneys.has(j.id)) {
+          attachedCommentJourneys.add(j.id);
+          comentarioTexto = rawComment;
+        }
         return {
           registroId: rec.id,
           jornadaId: j.id,
@@ -811,7 +851,7 @@ export async function fetchFriendProfileByUsername(
           total: j.item.total,
           unidade: (j.item.unidade as ItemUnidade | null) ?? null,
           data: rec.data,
-          comentarioTexto: commentByJourneyId.get(j.id) ?? null,
+          comentarioTexto,
         };
       })
       .filter((item): item is FriendActivityItem => item !== null);
