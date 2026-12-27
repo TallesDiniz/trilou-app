@@ -26,7 +26,10 @@ const mockOnAuthStateChange = jest.fn((cb: AuthStateCallback) => {
   capturedAuthCallback = cb;
   return { data: { subscription: { unsubscribe: mockUnsubscribe } } };
 });
-const mockSignOut = jest.fn(async () => ({ error: null }));
+const mockSignOut = jest.fn<
+  Promise<{ error: { message: string } | null }>,
+  [unknown?]
+>(async () => ({ error: null }));
 const mockUpdateUser = jest.fn();
 const mockExchangeCodeForSession = jest.fn();
 const mockMaybeSingle = jest.fn();
@@ -37,7 +40,7 @@ const mockSupabaseClient = {
   auth: {
     getSession: (...args: unknown[]) => mockGetSession(...args),
     onAuthStateChange: (cb: AuthStateCallback) => mockOnAuthStateChange(cb),
-    signOut: () => mockSignOut(),
+    signOut: (...args: unknown[]) => mockSignOut(...args),
     updateUser: (...args: unknown[]) => mockUpdateUser(...args),
     exchangeCodeForSession: (...args: unknown[]) =>
       mockExchangeCodeForSession(...args),
@@ -264,5 +267,59 @@ describe('AuthProvider — integridade de sessão, completeProfile e descarte de
         configurable: true,
       });
     }
+  });
+
+  it('usa scope local em signOut({ localOnly: true }) e faz fallback local quando signOut global falha', async () => {
+    const session = buildSession('user-so');
+    const perfil = buildPerfil('user-so', 'ana_so');
+
+    mockGetSession.mockResolvedValue({ data: { session } });
+    mockMaybeSingle.mockResolvedValue({ data: perfil, error: null });
+
+    function Harness() {
+      const { status, signOut } = useAuth();
+      return (
+        <View>
+          <Text testID="so-status">{status}</Text>
+          <Pressable
+            testID="btn-local-signout"
+            onPress={() => void signOut({ localOnly: true })}
+          />
+          <Pressable
+            testID="btn-global-signout"
+            onPress={() => void signOut()}
+          />
+        </View>
+      );
+    }
+
+    const { getByTestId } = await render(
+      <AuthProvider>
+        <Harness />
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(getByTestId('so-status').props.children).toBe('authenticated');
+    });
+
+    // 1. Chamada localOnly (ex.: pós-exclusão LGPD) limpa localmente sem depender de logout remoto
+    mockSignOut.mockResolvedValueOnce({ error: null });
+    await fireEvent.press(getByTestId('btn-local-signout'));
+    await waitFor(() => {
+      expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
+      expect(getByTestId('so-status').props.children).toBe('unauthenticated');
+    });
+
+    // 2. Falha no logout global faz fallback automático para scope: 'local'
+    mockSignOut.mockClear();
+    mockSignOut
+      .mockResolvedValueOnce({ error: { message: 'Failed to fetch' } })
+      .mockResolvedValueOnce({ error: null });
+    await fireEvent.press(getByTestId('btn-global-signout'));
+    await waitFor(() => {
+      expect(mockSignOut).toHaveBeenNthCalledWith(1);
+      expect(mockSignOut).toHaveBeenNthCalledWith(2, { scope: 'local' });
+    });
   });
 });

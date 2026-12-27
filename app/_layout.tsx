@@ -1,6 +1,6 @@
 import '../global.css';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -10,20 +10,38 @@ import { Sora_600SemiBold, Sora_700Bold } from '@expo-google-fonts/sora';
 import { Inter_400Regular, Inter_500Medium } from '@expo-google-fonts/inter';
 
 import { SessionLoadingView } from '@/components/SessionLoadingView';
+import { mapDbTemaToThemePreference } from '@/lib/account';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { resolveAuthRedirect } from '@/lib/auth-schemas';
 import { ThemeProvider, useTheme } from '@/lib/theme';
 
 function RootNavigator() {
-  const { isDark } = useTheme();
+  const { isDark, setThemePreference } = useTheme();
   const segments = useSegments();
   const {
     status,
+    profile,
     needsProfileCompletion,
     profileError,
     refreshProfile,
     signOut,
   } = useAuth();
+  const syncedThemeUserIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (status === 'unauthenticated') {
+      syncedThemeUserIdRef.current = null;
+      return;
+    }
+    if (
+      status === 'authenticated' &&
+      profile?.id &&
+      syncedThemeUserIdRef.current !== profile.id
+    ) {
+      syncedThemeUserIdRef.current = profile.id;
+      setThemePreference(mapDbTemaToThemePreference(profile.tema));
+    }
+  }, [status, profile?.id, profile?.tema, setThemePreference]);
 
   const [fontsLoaded, fontError] = useFonts({
     Sora_600SemiBold,
@@ -84,6 +102,7 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="auth/callback" />
+        <Stack.Screen name="jornada/[id]" />
       </Stack>
       {redirectTarget ? (
         <View className="absolute inset-0 z-50 bg-background">

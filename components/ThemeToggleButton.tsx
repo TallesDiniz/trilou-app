@@ -2,20 +2,33 @@ import React from 'react';
 import { Pressable, Text } from 'react-native';
 import { Moon, Sun } from 'lucide-react-native';
 
+import { updateProfileTheme } from '@/lib/account';
+import { useOptionalAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
+import { getOppositeTheme } from '@/lib/theme-tokens';
 
 export interface ThemeToggleButtonProps {
   readonly compact?: boolean;
 }
 
 export function ThemeToggleButton({ compact = false }: ThemeToggleButtonProps) {
-  const { isDark, colors, toggleTheme } = useTheme();
+  const { theme, isDark, colors, toggleTheme } = useTheme();
+  const auth = useOptionalAuth();
   const nextLabel = isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro';
   const visibleLabel = isDark ? 'Claro' : 'Escuro';
 
+  const handlePress = () => {
+    const nextTheme = getOppositeTheme(theme);
+    toggleTheme();
+    const userId = auth?.user?.id;
+    if (userId) {
+      void updateProfileTheme(userId, nextTheme);
+    }
+  };
+
   return (
     <Pressable
-      onPress={toggleTheme}
+      onPress={handlePress}
       accessibilityRole="button"
       accessibilityLabel={nextLabel}
       testID="theme-toggle-button"

@@ -58,7 +58,7 @@ export interface AuthContextValue {
   readonly completeProfile: (
     input: CompleteProfileInput
   ) => Promise<AuthActionResult>;
-  readonly signOut: () => Promise<void>;
+  readonly signOut: (options?: { readonly localOnly?: boolean }) => Promise<void>;
   readonly refreshProfile: () => Promise<void>;
 }
 
@@ -475,18 +475,40 @@ export function AuthProvider({ children }: AuthProviderProps) {
     [session]
   );
 
-  const signOut = useCallback(async () => {
-    profileRequestIdRef.current += 1;
-    const supabase = getSupabaseClient();
-    if (supabase) {
-      await supabase.auth.signOut();
-    }
-    setSession(null);
-    setProfile(null);
-    setProfileError(null);
-    setProfileLoadedForUserId(null);
-    setAuthInitialized(true);
-  }, []);
+  const signOut = useCallback(
+    async (options?: { readonly localOnly?: boolean }) => {
+      profileRequestIdRef.current += 1;
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        if (options?.localOnly) {
+          try {
+            await supabase.auth.signOut({ scope: 'local' });
+          } catch {
+            // Estado em memória será limpo logo abaixo
+          }
+        } else {
+          try {
+            const { error } = await supabase.auth.signOut();
+            if (error) {
+              await supabase.auth.signOut({ scope: 'local' });
+            }
+          } catch {
+            try {
+              await supabase.auth.signOut({ scope: 'local' });
+            } catch {
+              // Garante limpeza mesmo em caso de falha de rede/storage
+            }
+          }
+        }
+      }
+      setSession(null);
+      setProfile(null);
+      setProfileError(null);
+      setProfileLoadedForUserId(null);
+      setAuthInitialized(true);
+    },
+    []
+  );
 
   const refreshProfile = useCallback(async () => {
     if (!userId) return;
