@@ -313,6 +313,7 @@ function pickLatestProgress(
 
 export interface FetchUserLibraryOptions {
   readonly status?: StatusKey;
+  readonly statuses?: readonly StatusKey[];
 }
 
 export async function fetchUserLibrary(
@@ -338,6 +339,8 @@ export async function fetchUserLibrary(
 
   if (options?.status) {
     query = query.eq('status', options.status);
+  } else if (options?.statuses && options.statuses.length > 0) {
+    query = query.in('status', [...options.statuses]);
   }
 
   const { data, error } = await query.order('updated_at', { ascending: false });
