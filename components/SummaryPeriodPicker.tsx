@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react-native';
 
 import {
   SUMMARY_GRANULARITY_OPTIONS,
+  SUMMARY_MIN_OFFSET,
   type SummaryGranularity,
   type SummaryPeriodWindow,
 } from '@/lib/summary';
@@ -47,6 +48,7 @@ export function SummaryPeriodPicker({
 }: SummaryPeriodPickerProps) {
   const { isDark, colors } = useTheme();
   const navLabels = getNavLabels(granularity);
+  const isAtMinLimit = window.offset <= SUMMARY_MIN_OFFSET;
 
   return (
     <View className="gap-3">
@@ -100,12 +102,20 @@ export function SummaryPeriodPicker({
           >
             <Pressable
               onPress={onPrevious}
+              disabled={isAtMinLimit}
               accessibilityRole="button"
               accessibilityLabel={navLabels.prev}
+              accessibilityState={{ disabled: isAtMinLimit }}
               testID="resumo-prev-period"
-              className="min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-pill active:bg-surface-elevated"
+              className={`min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-pill ${
+                isAtMinLimit ? 'opacity-40' : 'active:bg-surface-elevated'
+              }`}
             >
-              <ChevronLeft size={20} color={colors.textPrimary} strokeWidth={2} />
+              <ChevronLeft
+                size={20}
+                color={isAtMinLimit ? colors.textSecondary : colors.textPrimary}
+                strokeWidth={2}
+              />
             </Pressable>
 
             <View className="min-w-0 flex-1 items-center justify-center px-1">

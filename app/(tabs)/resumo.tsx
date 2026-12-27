@@ -20,6 +20,7 @@ import { useOptionalAuth } from '@/lib/auth';
 import { fetchUserLibrary, subscribeLibraryChanged } from '@/lib/library';
 import { ITEM_TIPO_MAP, type LibraryEntry } from '@/lib/library-schemas';
 import {
+  SUMMARY_MIN_OFFSET,
   SUMMARY_STATUS_FILTER_OPTIONS,
   buildPeriodSummary,
   formatRatingPtBr,
@@ -106,7 +107,10 @@ export default function ResumoScreen() {
       return;
     }
 
-    void fetchUserLibrary(userId, { statuses: ['concluido', 'desistido'] })
+    void fetchUserLibrary(userId, {
+      statuses: ['concluido', 'desistido'],
+      includeProgress: false,
+    })
       .then((result) => {
         if (requestId !== requestIdRef.current) return;
         if (!result.ok) {
@@ -177,20 +181,20 @@ export default function ResumoScreen() {
 
   const handlePreviousPeriod = useCallback(() => {
     setQueryState((prev) => {
-      const nextOffset = Math.max(-120, prev.offset - 1);
-      return { ...prev, offset: nextOffset };
+      const nextOffset = Math.max(SUMMARY_MIN_OFFSET, prev.offset - 1);
+      return { ...prev, offset: nextOffset, statusFilter: 'todos' };
     });
   }, []);
 
   const handleNextPeriod = useCallback(() => {
     setQueryState((prev) => {
       const nextOffset = Math.min(0, prev.offset + 1);
-      return { ...prev, offset: nextOffset };
+      return { ...prev, offset: nextOffset, statusFilter: 'todos' };
     });
   }, []);
 
   const handleResetToCurrent = useCallback(() => {
-    setQueryState((prev) => ({ ...prev, offset: 0 }));
+    setQueryState((prev) => ({ ...prev, offset: 0, statusFilter: 'todos' }));
   }, []);
 
   const handleSelectStatusFilter = useCallback(
@@ -213,15 +217,24 @@ export default function ResumoScreen() {
     });
   }, []);
 
+  const showStatusFilterChips =
+    validatedQuery.granularity !== 'semana' &&
+    summary.completedCount > 0 &&
+    summary.droppedCount > 0;
+
+  const effectiveStatusFilter: SummaryStatusFilter = showStatusFilterChips
+    ? validatedQuery.statusFilter
+    : 'todos';
+
   const visibleMuralEntries = useMemo(() => {
-    if (validatedQuery.statusFilter === 'concluido') {
+    if (effectiveStatusFilter === 'concluido') {
       return summary.completedEntries;
     }
-    if (validatedQuery.statusFilter === 'desistido') {
+    if (effectiveStatusFilter === 'desistido') {
       return summary.droppedEntries;
     }
     return summary.entries;
-  }, [validatedQuery.statusFilter, summary]);
+  }, [effectiveStatusFilter, summary]);
 
   const muralRows = useMemo(
     () => chunkIntoThree(visibleMuralEntries),
@@ -244,11 +257,6 @@ export default function ResumoScreen() {
       ),
     [summary.monthlyBuckets]
   );
-
-  const showStatusFilterChips =
-    validatedQuery.granularity !== 'semana' &&
-    summary.completedCount > 0 &&
-    summary.droppedCount > 0;
 
   const starStrokeColor = isDark ? brand.amber : brand.navy;
 
@@ -412,15 +420,27 @@ export default function ResumoScreen() {
             {summary.undatedClosedCount > 0 ? (
               <View
                 testID="resumo-undated-note"
-                className="mt-2 w-full rounded-card border border-border bg-surface p-4"
+                className="mt-2 w-full flex-row items-center justify-between gap-3 rounded-card border border-border bg-surface p-4"
               >
-                <Text className="text-center font-body text-label-sm text-text-secondary">
+                <Text className="min-w-0 flex-1 font-body text-label-sm text-text-secondary">
                   Você tem {summary.undatedClosedCount}{' '}
                   {summary.undatedClosedCount === 1
                     ? 'item encerrado sem data de fim'
                     : 'itens encerrados sem data de fim'}
                   . Defina uma data na Biblioteca para incluí-los no resumo.
                 </Text>
+                <Pressable
+                  onPress={() => router.navigate('/(tabs)/biblioteca')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Abrir biblioteca"
+                  testID="resumo-undated-library-button"
+                  className="min-h-[44px] shrink-0 flex-row items-center gap-1 rounded-pill border border-border bg-surface-elevated px-3 py-2"
+                >
+                  <Library size={14} color={colors.textPrimary} strokeWidth={2} />
+                  <Text className="font-body-medium text-label-sm text-text-primary">
+                    Biblioteca
+                  </Text>
+                </Pressable>
               </View>
             ) : null}
           </View>
@@ -619,7 +639,7 @@ export default function ResumoScreen() {
                     className="flex-row gap-2"
                   >
                     {SUMMARY_STATUS_FILTER_OPTIONS.map((opt) => {
-                      const active = validatedQuery.statusFilter === opt.key;
+                      const active = effectiveStatusFilter === opt.key;
                       return (
                         <Pressable
                           key={opt.key}
@@ -736,6 +756,17 @@ export default function ResumoScreen() {
                   })}
                 </View>
 
+                {/* Nota explicativa quando todos os itens do ano têm apenas precisão de ano */}
+                {summary.totalCount > 0 && maxMonthlyCount === 0 ? (
+                  <Text
+                    testID="resumo-annual-year-only-note"
+                    className="font-body text-label-sm text-text-secondary"
+                  >
+                    Os itens deste ano foram registrados apenas com o ano de
+                    encerramento, sem mês específico.
+                  </Text>
+                ) : null}
+
                 {/* Resumo por tipo em pílulas */}
                 {summary.typeCounts.length > 0 ? (
                   <View
@@ -748,7 +779,10 @@ export default function ResumoScreen() {
                         className="rounded-pill border border-border bg-surface-elevated px-3 py-1"
                       >
                         <Text className="font-body-medium text-label-sm text-text-primary">
-                          {item.labelPlural} {item.count}
+                          {item.count === 1
+                            ? item.labelSingular
+                            : item.labelPlural}{' '}
+                          {item.count}
                         </Text>
                       </View>
                     ))}

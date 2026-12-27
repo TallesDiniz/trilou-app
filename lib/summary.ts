@@ -27,9 +27,11 @@ export const SUMMARY_STATUS_FILTER_OPTIONS: readonly {
   { key: 'desistido', label: 'Desistidos' },
 ] as const;
 
+export const SUMMARY_MIN_OFFSET = -120;
+
 export const summaryPeriodQuerySchema = z.object({
   granularity: z.enum(['semana', 'mes', 'ano']).default('mes'),
-  offset: z.number().int().min(-120).max(0).default(0),
+  offset: z.number().int().min(SUMMARY_MIN_OFFSET).max(0).default(0),
   statusFilter: z.enum(['todos', 'concluido', 'desistido']).default('todos'),
 });
 
@@ -193,7 +195,7 @@ export function resolveSummaryPeriodWindow(
   offset = 0,
   referenceDate: Date = new Date()
 ): SummaryPeriodWindow {
-  const safeOffset = Math.min(0, Math.trunc(offset));
+  const safeOffset = Math.max(SUMMARY_MIN_OFFSET, Math.min(0, Math.trunc(offset)));
 
   if (granularity === 'semana') {
     const baseMonday = getMondayStartOfWeek(referenceDate);
