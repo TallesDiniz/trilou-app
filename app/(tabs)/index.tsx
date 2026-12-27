@@ -53,7 +53,7 @@ export default function InicioScreen() {
       return;
     }
 
-    void fetchUserLibrary(userId)
+    void fetchUserLibrary(userId, { status: 'em_andamento' })
       .then((result) => {
         if (requestId !== requestIdRef.current) return;
         if (!result.ok) {

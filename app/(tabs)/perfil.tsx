@@ -58,7 +58,9 @@ export default function PerfilScreen() {
       setFeedbackError(
         result.error ?? 'Não foi possível salvar sua preferência de tema.'
       );
+      return;
     }
+    void auth?.refreshProfile();
   };
 
   const handleTogglePrivacy = async () => {
@@ -125,7 +127,7 @@ export default function PerfilScreen() {
         return;
       }
       setDeleteModalOpen(false);
-      await auth?.signOut();
+      await auth?.signOut({ localOnly: true });
     } finally {
       setDeletingAccount(false);
     }

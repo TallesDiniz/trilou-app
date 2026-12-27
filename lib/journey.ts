@@ -1,5 +1,4 @@
 import {
-  formatTodayIsoDate,
   type JourneyDetail,
   type ProgressRecord,
   type ValidatedProgressRecord,
@@ -256,7 +255,7 @@ export async function addProgressRecord(params: {
   if (params.detail.tipo === 'filme' && params.detail.status !== 'concluido') {
     updates.status = 'concluido';
     if (!params.detail.fim) {
-      updates.fim = formatTodayIsoDate();
+      updates.fim = params.record.dateIso;
       updates.fim_precisao = 'dia';
     }
   } else if (
@@ -266,12 +265,23 @@ export async function addProgressRecord(params: {
     updates.status = 'em_andamento';
   }
 
-  await supabase
+  const { error: updateError } = await supabase
     .from('jornadas')
     .update(updates)
     .eq('id', params.detail.jornadaId);
 
   notifyLibraryChanged();
+
+  if (updateError) {
+    return {
+      ok: false,
+      error: mapJourneyError(
+        updateError,
+        'O registro foi salvo, mas não foi possível atualizar o status da jornada.'
+      ),
+    };
+  }
+
   return { ok: true };
 }
 

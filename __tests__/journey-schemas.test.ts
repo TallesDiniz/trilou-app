@@ -31,6 +31,7 @@ describe('Validação Zod — Progresso, encerramento e avaliação (lib/journey
     if (ok.success) {
       expect(ok.data.valorAtual).toBe(182);
       expect(ok.data.avanco).toBe(34);
+      expect(ok.data.dateIso).toBe('2026-12-26');
       expect(ok.data.temporada).toBeNull();
       expect(ok.data.episodio).toBeNull();
     }
@@ -64,6 +65,61 @@ describe('Validação Zod — Progresso, encerramento e avaliação (lib/journey
       expect(okSerie.data.episodio).toBe(5);
       expect(okSerie.data.valorAtual).toBe(5);
       expect(okSerie.data.avanco).toBe(1);
+    }
+
+    // Troca de temporada (T1 Ep. 10 -> T2 Ep. 1) acumula progresso sem queda negativa
+    const nextSeasonSchema = buildProgressRecordSchema({
+      tipo: 'serie',
+      unidade: 'episodios',
+      previousValorAtual: 10,
+      previousTemporada: 1,
+      previousEpisodio: 10,
+      now: fixedNow,
+    });
+    const t2Ep1 = nextSeasonSchema.safeParse({
+      temporadaText: '2',
+      episodioText: '1',
+      dataText: '27/12/2026',
+    });
+    expect(t2Ep1.success).toBe(true);
+    if (t2Ep1.success) {
+      expect(t2Ep1.data.temporada).toBe(2);
+      expect(t2Ep1.data.episodio).toBe(1);
+      expect(t2Ep1.data.valorAtual).toBe(11);
+      expect(t2Ep1.data.avanco).toBe(1);
+    }
+
+    // Avanço dentro da T2 (T2 Ep. 1 acumulado 11 -> T2 Ep. 4 acumulado 14, +3)
+    const sameT2Schema = buildProgressRecordSchema({
+      tipo: 'serie',
+      unidade: 'episodios',
+      previousValorAtual: 11,
+      previousTemporada: 2,
+      previousEpisodio: 1,
+      now: fixedNow,
+    });
+    const t2Ep4 = sameT2Schema.safeParse({
+      temporadaText: '2',
+      episodioText: '4',
+      dataText: '27/12/2026',
+    });
+    expect(t2Ep4.success).toBe(true);
+    if (t2Ep4.success) {
+      expect(t2Ep4.data.valorAtual).toBe(14);
+      expect(t2Ep4.data.avanco).toBe(3);
+    }
+
+    // Filme com data passada preserva dateIso exato
+    const movieSchema = buildProgressRecordSchema({
+      tipo: 'filme',
+      unidade: 'visto',
+      previousValorAtual: null,
+      now: fixedNow,
+    });
+    const movieOk = movieSchema.safeParse({ dataText: '10/12/2026' });
+    expect(movieOk.success).toBe(true);
+    if (movieOk.success) {
+      expect(movieOk.data.dateIso).toBe('2026-12-10');
     }
 
     const pctSchema = buildProgressRecordSchema({
@@ -115,6 +171,25 @@ describe('Validação Zod — Progresso, encerramento e avaliação (lib/journey
       percent: 50,
       currentValue: 5,
       label: 'T2 · Ep. 5 de 10 · 50%',
+    });
+
+    expect(
+      computeJourneyProgress({
+        tipo: 'serie',
+        total: 20,
+        unidade: 'episodios',
+        status: 'em_andamento',
+        latest: {
+          valorAtual: 11,
+          temporada: 2,
+          episodio: 1,
+          data: '2026-12-26T12:00:00Z',
+        },
+      })
+    ).toEqual({
+      percent: 55,
+      currentValue: 11,
+      label: 'T2 · Ep. 1 (11 de 20) · 55%',
     });
 
     expect(
@@ -191,5 +266,8 @@ describe('Validação Zod — Progresso, encerramento e avaliação (lib/journey
     };
     expect(formatRecordPrimaryLabel(rec, 'livro', 'paginas')).toBe('Página 182');
     expect(formatRecordDeltaLabel(rec, 'livro', 'paginas')).toBe('+34 páginas');
+    expect(
+      formatRecordDeltaLabel({ ...rec, avanco: 1 }, 'curso', 'modulos')
+    ).toBe('+1 mód.');
   });
 });

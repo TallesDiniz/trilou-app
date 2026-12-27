@@ -274,6 +274,50 @@ export async function exportUserDataJson(
   return { ok: true, fileName, json };
 }
 
+async function extractFunctionErrorMessage(
+  error: unknown,
+  data: { readonly error?: unknown } | null | undefined
+): Promise<string | null> {
+  if (typeof data?.error === 'string' && data.error.trim().length > 0) {
+    return data.error.trim();
+  }
+
+  if (error && typeof error === 'object' && 'context' in error) {
+    const context = (error as { readonly context?: unknown }).context;
+    if (context && typeof context === 'object') {
+      try {
+        const responseLike = context as {
+          readonly clone?: () => {
+            readonly json?: () => Promise<unknown>;
+          };
+          readonly json?: () => Promise<unknown>;
+        };
+        const target =
+          typeof responseLike.clone === 'function'
+            ? responseLike.clone()
+            : responseLike;
+
+        if (typeof target.json === 'function') {
+          const parsed = await target.json();
+          if (
+            parsed &&
+            typeof parsed === 'object' &&
+            'error' in parsed &&
+            typeof (parsed as { readonly error?: unknown }).error === 'string' &&
+            (parsed as { readonly error: string }).error.trim().length > 0
+          ) {
+            return (parsed as { readonly error: string }).error.trim();
+          }
+        }
+      } catch {
+        // Ignora corpo não-JSON ou já consumido e segue para o fallback
+      }
+    }
+  }
+
+  return null;
+}
+
 export async function deleteUserAccount(): Promise<AccountActionResult> {
   const supabase = getSupabaseClient();
   if (!supabase) {
@@ -292,10 +336,7 @@ export async function deleteUserAccount(): Promise<AccountActionResult> {
   });
 
   if (error || !data?.ok) {
-    const serverMessage =
-      typeof data?.error === 'string' && data.error.trim().length > 0
-        ? data.error
-        : null;
+    const serverMessage = await extractFunctionErrorMessage(error, data);
     return {
       ok: false,
       error:

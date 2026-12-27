@@ -65,6 +65,50 @@ import {
 import { useTheme } from '@/lib/theme';
 import { STATUS_LIST, STATUS_TOKENS, type StatusKey } from '@/lib/theme-tokens';
 
+interface JourneyFormDrafts {
+  readonly entityKey: string | null;
+  readonly valorAtualText: string;
+  readonly temporadaText: string;
+  readonly episodioText: string;
+  readonly dataRegistroText: string;
+  readonly progressErrors: FieldErrors<ProgressRecordField>;
+  readonly notaDraft: number | null | undefined;
+  readonly comentarioDraft: string | null;
+  readonly privadoDraft: boolean | null;
+  readonly comentarioPublicoDraft: boolean | null;
+  readonly fimPrecisaoDraft: DataPrecisao | null;
+  readonly fimDiaDraft: string | null;
+  readonly fimMesDraft: string | null;
+  readonly fimAnoDraft: string | null;
+  readonly reviewErrors: FieldErrors<JourneyReviewField>;
+  readonly actionError: string | null;
+  readonly actionSuccess: string | null;
+  readonly confirmDeleteRecordId: string | null;
+}
+
+function createEmptyDrafts(entityKey: string | null): JourneyFormDrafts {
+  return {
+    entityKey,
+    valorAtualText: '',
+    temporadaText: '',
+    episodioText: '',
+    dataRegistroText: formatTodayPtBr(),
+    progressErrors: {},
+    notaDraft: undefined,
+    comentarioDraft: null,
+    privadoDraft: null,
+    comentarioPublicoDraft: null,
+    fimPrecisaoDraft: null,
+    fimDiaDraft: null,
+    fimMesDraft: null,
+    fimAnoDraft: null,
+    reviewErrors: {},
+    actionError: null,
+    actionSuccess: null,
+    confirmDeleteRecordId: null,
+  };
+}
+
 export default function JornadaDetailScreen() {
   const insets = useSafeAreaInsets();
   const { isDark, colors, brand } = useTheme();
@@ -78,67 +122,62 @@ export default function JornadaDetailScreen() {
         ? (params.id[0] ?? '')
         : '';
   const userId = auth?.user?.id ?? null;
+  const entityKey = userId && jornadaId ? `${userId}:${jornadaId}` : null;
 
   const [detailState, setDetailState] = useState<{
-    readonly key: string | null;
+    readonly entityKey: string | null;
+    readonly loadKey: string | null;
     readonly detail: JourneyDetail | null;
     readonly error: string | null;
     readonly notFound: boolean;
   }>({
-    key: null,
+    entityKey: null,
+    loadKey: null,
     detail: null,
     error: null,
     notFound: false,
   });
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  // Formulário de progresso
-  const [valorAtualText, setValorAtualText] = useState('');
-  const [temporadaText, setTemporadaText] = useState('');
-  const [episodioText, setEpisodioText] = useState('');
-  const [dataRegistroText, setDataRegistroText] = useState(() =>
-    formatTodayPtBr()
+  // Rascunhos e feedbacks escopados por entityKey (zera automaticamente ao trocar de jornadaId)
+  const [rawDrafts, setRawDrafts] = useState<JourneyFormDrafts>(() =>
+    createEmptyDrafts(entityKey)
   );
-  const [progressErrors, setProgressErrors] = useState<
-    FieldErrors<ProgressRecordField>
-  >({});
+  const drafts =
+    rawDrafts.entityKey === entityKey ? rawDrafts : createEmptyDrafts(entityKey);
+
+  const updateDrafts = useCallback(
+    (updater: (current: JourneyFormDrafts) => JourneyFormDrafts) => {
+      setRawDrafts((prev) => {
+        const base =
+          prev.entityKey === entityKey ? prev : createEmptyDrafts(entityKey);
+        return updater(base);
+      });
+    },
+    [entityKey]
+  );
+
   const [savingProgress, setSavingProgress] = useState(false);
   const [deletingRecordId, setDeletingRecordId] = useState<string | null>(null);
-
-  // Rascunhos opcionais de avaliação, visibilidade e data de fim (null = usa valor carregado)
-  const [notaDraft, setNotaDraft] = useState<number | null | undefined>(
-    undefined
-  );
-  const [comentarioDraft, setComentarioDraft] = useState<string | null>(null);
-  const [privadoDraft, setPrivadoDraft] = useState<boolean | null>(null);
-  const [comentarioPublicoDraft, setComentarioPublicoDraft] = useState<
-    boolean | null
-  >(null);
-  const [fimPrecisaoDraft, setFimPrecisaoDraft] =
-    useState<DataPrecisao | null>(null);
-  const [fimDiaDraft, setFimDiaDraft] = useState<string | null>(null);
-  const [fimMesDraft, setFimMesDraft] = useState<string | null>(null);
-  const [fimAnoDraft, setFimAnoDraft] = useState<string | null>(null);
-
-  const [reviewErrors, setReviewErrors] = useState<
-    FieldErrors<JourneyReviewField>
-  >({});
   const [savingStatus, setSavingStatus] = useState(false);
   const [savingEndDate, setSavingEndDate] = useState(false);
   const [savingReview, setSavingReview] = useState(false);
   const [savingVisibility, setSavingVisibility] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   const requestIdRef = useRef(0);
-  const loadKey =
-    userId && jornadaId ? `${userId}:${jornadaId}:${reloadNonce}` : null;
-  const isLoading = Boolean(loadKey && detailState.key !== loadKey);
+  const loadKey = entityKey ? `${entityKey}:${reloadNonce}` : null;
+  const hasSameEntityDetail = Boolean(
+    entityKey && detailState.entityKey === entityKey && detailState.detail
+  );
+  // Mantém o conteúdo montado em recarregamentos do mesmo item (zero flash de skeleton)
+  const isLoading = Boolean(
+    loadKey && detailState.loadKey !== loadKey && !hasSameEntityDetail
+  );
 
   useEffect(() => {
     const requestId = ++requestIdRef.current;
 
-    if (!userId || !jornadaId || !loadKey) {
+    if (!userId || !jornadaId || !entityKey || !loadKey) {
       return;
     }
 
@@ -146,18 +185,33 @@ export default function JornadaDetailScreen() {
       .then((result) => {
         if (requestId !== requestIdRef.current) return;
         if (!result.ok || !result.detail) {
-          setDetailState({
-            key: loadKey,
-            detail: null,
-            error:
-              result.error ??
-              'Não foi possível carregar os detalhes desta jornada.',
-            notFound: Boolean(result.notFound),
+          setDetailState((prev) => {
+            // Se já estamos exibindo a mesma jornada e ocorreu erro transitório, preserva a tela
+            if (
+              prev.entityKey === entityKey &&
+              prev.detail &&
+              !result.notFound
+            ) {
+              return {
+                ...prev,
+                loadKey,
+              };
+            }
+            return {
+              entityKey,
+              loadKey,
+              detail: null,
+              error:
+                result.error ??
+                'Não foi possível carregar os detalhes desta jornada.',
+              notFound: Boolean(result.notFound),
+            };
           });
           return;
         }
         setDetailState({
-          key: loadKey,
+          entityKey,
+          loadKey,
           detail: result.detail,
           error: null,
           notFound: false,
@@ -165,18 +219,51 @@ export default function JornadaDetailScreen() {
       })
       .catch(() => {
         if (requestId !== requestIdRef.current) return;
-        setDetailState({
-          key: loadKey,
-          detail: null,
-          error:
-            'Não foi possível carregar os detalhes desta jornada. Verifique sua conexão e tente novamente.',
-          notFound: false,
+        setDetailState((prev) => {
+          if (prev.entityKey === entityKey && prev.detail) {
+            return { ...prev, loadKey };
+          }
+          return {
+            entityKey,
+            loadKey,
+            detail: null,
+            error:
+              'Não foi possível carregar os detalhes desta jornada. Verifique sua conexão e tente novamente.',
+            notFound: false,
+          };
         });
       });
-  }, [userId, jornadaId, loadKey]);
+  }, [userId, jornadaId, entityKey, loadKey]);
 
-  const detail = detailState.key === loadKey ? detailState.detail : null;
-  const loadError = detailState.key === loadKey ? detailState.error : null;
+  const detail =
+    entityKey && detailState.entityKey === entityKey ? detailState.detail : null;
+  const loadError =
+    entityKey && detailState.entityKey === entityKey && !detail
+      ? detailState.error
+      : null;
+  const isNotFound = Boolean(
+    entityKey && detailState.entityKey === entityKey && detailState.notFound
+  );
+
+  const {
+    valorAtualText,
+    temporadaText,
+    episodioText,
+    dataRegistroText,
+    progressErrors,
+    notaDraft,
+    comentarioDraft,
+    privadoDraft,
+    comentarioPublicoDraft,
+    fimPrecisaoDraft,
+    fimDiaDraft,
+    fimMesDraft,
+    fimAnoDraft,
+    reviewErrors,
+    actionError,
+    actionSuccess,
+    confirmDeleteRecordId,
+  } = drafts;
 
   const latestRecord = detail?.registros[0] ?? null;
   const progress = useMemo(() => {
@@ -226,8 +313,7 @@ export default function JornadaDetailScreen() {
 
   const handleSelectStatus = async (nextStatus: StatusKey) => {
     if (!detail || savingStatus || detail.status === nextStatus) return;
-    setActionError(null);
-    setActionSuccess(null);
+    updateDrafts((d) => ({ ...d, actionError: null, actionSuccess: null }));
     setSavingStatus(true);
 
     try {
@@ -245,19 +331,36 @@ export default function JornadaDetailScreen() {
       });
 
       if (!res.ok) {
-        setActionError(
-          res.error ?? 'Não foi possível atualizar o status da jornada.'
-        );
+        updateDrafts((d) => ({
+          ...d,
+          actionError:
+            res.error ?? 'Não foi possível atualizar o status da jornada.',
+        }));
         return;
       }
 
-      setFimPrecisaoDraft(null);
-      setFimDiaDraft(null);
-      setFimMesDraft(null);
-      setFimAnoDraft(null);
-      setActionSuccess(
-        `Status atualizado para ${STATUS_TOKENS[nextStatus].label}.`
+      setDetailState((prev) =>
+        prev.entityKey === entityKey && prev.detail
+          ? {
+              ...prev,
+              detail: {
+                ...prev.detail,
+                status: nextStatus,
+                ...(shouldSetDefaultEndDate
+                  ? { fim: todayIso, fimPrecisao: 'dia' as const }
+                  : {}),
+              },
+            }
+          : prev
       );
+      updateDrafts((d) => ({
+        ...d,
+        fimPrecisaoDraft: null,
+        fimDiaDraft: null,
+        fimMesDraft: null,
+        fimAnoDraft: null,
+        actionSuccess: `Status atualizado para ${STATUS_TOKENS[nextStatus].label}.`,
+      }));
       triggerReload();
     } finally {
       setSavingStatus(false);
@@ -266,9 +369,12 @@ export default function JornadaDetailScreen() {
 
   const handleSaveEndDate = async () => {
     if (!detail || savingEndDate) return;
-    setActionError(null);
-    setActionSuccess(null);
-    setReviewErrors((prev) => ({ ...prev, fimData: undefined }));
+    updateDrafts((d) => ({
+      ...d,
+      actionError: null,
+      actionSuccess: null,
+      reviewErrors: { ...d.reviewErrors, fimData: undefined },
+    }));
 
     const parsed = journeyEndDateSchema.safeParse({
       fimPrecisao,
@@ -278,9 +384,12 @@ export default function JornadaDetailScreen() {
     });
 
     if (!parsed.success) {
-      setReviewErrors((prev) => ({
-        ...prev,
-        ...extractZodFieldErrors<JourneyReviewField>(parsed.error),
+      updateDrafts((d) => ({
+        ...d,
+        reviewErrors: {
+          ...d.reviewErrors,
+          ...extractZodFieldErrors<JourneyReviewField>(parsed.error),
+        },
       }));
       return;
     }
@@ -295,17 +404,34 @@ export default function JornadaDetailScreen() {
       });
 
       if (!res.ok) {
-        setActionError(
-          res.error ?? 'Não foi possível salvar a data de encerramento.'
-        );
+        updateDrafts((d) => ({
+          ...d,
+          actionError:
+            res.error ?? 'Não foi possível salvar a data de encerramento.',
+        }));
         return;
       }
 
-      setFimPrecisaoDraft(null);
-      setFimDiaDraft(null);
-      setFimMesDraft(null);
-      setFimAnoDraft(null);
-      setActionSuccess('Data de encerramento salva.');
+      setDetailState((prev) =>
+        prev.entityKey === entityKey && prev.detail
+          ? {
+              ...prev,
+              detail: {
+                ...prev.detail,
+                fim: parsed.data.fim,
+                fimPrecisao: parsed.data.fimPrecisao,
+              },
+            }
+          : prev
+      );
+      updateDrafts((d) => ({
+        ...d,
+        fimPrecisaoDraft: null,
+        fimDiaDraft: null,
+        fimMesDraft: null,
+        fimAnoDraft: null,
+        actionSuccess: 'Data de encerramento salva.',
+      }));
       triggerReload();
     } finally {
       setSavingEndDate(false);
@@ -314,14 +440,15 @@ export default function JornadaDetailScreen() {
 
   const handleAddProgress = async () => {
     if (!detail || savingProgress) return;
-    setActionError(null);
-    setActionSuccess(null);
+    updateDrafts((d) => ({ ...d, actionError: null, actionSuccess: null }));
 
     const schema = buildProgressRecordSchema({
       tipo: detail.tipo,
       unidade: detail.unidade,
       previousValorAtual:
         latestRecord?.valorAtual ?? latestRecord?.episodio ?? null,
+      previousTemporada: latestRecord?.temporada ?? null,
+      previousEpisodio: latestRecord?.episodio ?? null,
     });
 
     const parsed = schema.safeParse({
@@ -332,13 +459,16 @@ export default function JornadaDetailScreen() {
     });
 
     if (!parsed.success) {
-      setProgressErrors(
-        extractZodFieldErrors<ProgressRecordField>(parsed.error)
-      );
+      updateDrafts((d) => ({
+        ...d,
+        progressErrors: extractZodFieldErrors<ProgressRecordField>(
+          parsed.error
+        ),
+      }));
       return;
     }
 
-    setProgressErrors({});
+    updateDrafts((d) => ({ ...d, progressErrors: {} }));
     setSavingProgress(true);
     try {
       const res = await addProgressRecord({
@@ -347,17 +477,23 @@ export default function JornadaDetailScreen() {
       });
 
       if (!res.ok) {
-        setActionError(
-          res.error ?? 'Não foi possível registrar seu progresso.'
-        );
+        updateDrafts((d) => ({
+          ...d,
+          actionError:
+            res.error ?? 'Não foi possível registrar seu progresso.',
+        }));
+        triggerReload();
         return;
       }
 
-      setValorAtualText('');
-      setTemporadaText('');
-      setEpisodioText('');
-      setDataRegistroText(formatTodayPtBr());
-      setActionSuccess('Progresso registrado com sucesso.');
+      updateDrafts((d) => ({
+        ...d,
+        valorAtualText: '',
+        temporadaText: '',
+        episodioText: '',
+        dataRegistroText: formatTodayPtBr(),
+        actionSuccess: 'Progresso registrado com sucesso.',
+      }));
       triggerReload();
     } finally {
       setSavingProgress(false);
@@ -366,17 +502,27 @@ export default function JornadaDetailScreen() {
 
   const handleDeleteRecord = async (recordId: string) => {
     if (deletingRecordId) return;
-    setActionError(null);
-    setActionSuccess(null);
+    updateDrafts((d) => ({
+      ...d,
+      actionError: null,
+      actionSuccess: null,
+      confirmDeleteRecordId: null,
+    }));
     setDeletingRecordId(recordId);
 
     try {
       const res = await deleteProgressRecord(recordId);
       if (!res.ok) {
-        setActionError(res.error ?? 'Não foi possível remover o registro.');
+        updateDrafts((d) => ({
+          ...d,
+          actionError: res.error ?? 'Não foi possível remover o registro.',
+        }));
         return;
       }
-      setActionSuccess('Registro removido do histórico.');
+      updateDrafts((d) => ({
+        ...d,
+        actionSuccess: 'Registro removido do histórico.',
+      }));
       triggerReload();
     } finally {
       setDeletingRecordId(null);
@@ -385,8 +531,7 @@ export default function JornadaDetailScreen() {
 
   const handleSaveReview = async () => {
     if (!detail || savingReview) return;
-    setActionError(null);
-    setActionSuccess(null);
+    updateDrafts((d) => ({ ...d, actionError: null, actionSuccess: null }));
 
     const parsed = journeyReviewSchema.safeParse({
       nota,
@@ -396,11 +541,14 @@ export default function JornadaDetailScreen() {
     });
 
     if (!parsed.success) {
-      setReviewErrors(extractZodFieldErrors<JourneyReviewField>(parsed.error));
+      updateDrafts((d) => ({
+        ...d,
+        reviewErrors: extractZodFieldErrors<JourneyReviewField>(parsed.error),
+      }));
       return;
     }
 
-    setReviewErrors({});
+    updateDrafts((d) => ({ ...d, reviewErrors: {} }));
     setSavingReview(true);
     try {
       const res = await saveJourneyReviewAndVisibility({
@@ -412,17 +560,36 @@ export default function JornadaDetailScreen() {
       });
 
       if (!res.ok) {
-        setActionError(
-          res.error ?? 'Não foi possível salvar avaliação e comentário.'
-        );
+        updateDrafts((d) => ({
+          ...d,
+          actionError:
+            res.error ?? 'Não foi possível salvar avaliação e comentário.',
+        }));
         return;
       }
 
-      setNotaDraft(undefined);
-      setComentarioDraft(null);
-      setPrivadoDraft(null);
-      setComentarioPublicoDraft(null);
-      setActionSuccess('Avaliação e comentário salvos.');
+      setDetailState((prev) =>
+        prev.entityKey === entityKey && prev.detail
+          ? {
+              ...prev,
+              detail: {
+                ...prev.detail,
+                nota: parsed.data.nota,
+                privado: parsed.data.privado,
+                comentarioPublico: parsed.data.comentarioPublico,
+                comentarioTexto: parsed.data.comentarioTexto,
+              },
+            }
+          : prev
+      );
+      updateDrafts((d) => ({
+        ...d,
+        notaDraft: undefined,
+        comentarioDraft: null,
+        privadoDraft: null,
+        comentarioPublicoDraft: null,
+        actionSuccess: 'Avaliação e comentário salvos.',
+      }));
       triggerReload();
     } finally {
       setSavingReview(false);
@@ -434,10 +601,13 @@ export default function JornadaDetailScreen() {
     nextComentarioPublico: boolean
   ) => {
     if (!detail || savingVisibility) return;
-    setActionError(null);
-    setActionSuccess(null);
-    setPrivadoDraft(nextPrivado);
-    setComentarioPublicoDraft(nextComentarioPublico);
+    updateDrafts((d) => ({
+      ...d,
+      actionError: null,
+      actionSuccess: null,
+      privadoDraft: nextPrivado,
+      comentarioPublicoDraft: nextComentarioPublico,
+    }));
     setSavingVisibility(true);
 
     try {
@@ -448,15 +618,34 @@ export default function JornadaDetailScreen() {
       });
 
       if (!res.ok) {
-        setPrivadoDraft(null);
-        setComentarioPublicoDraft(null);
-        setActionError(
-          res.error ?? 'Não foi possível atualizar a visibilidade.'
-        );
+        updateDrafts((d) => ({
+          ...d,
+          privadoDraft: null,
+          comentarioPublicoDraft: null,
+          actionError:
+            res.error ?? 'Não foi possível atualizar a visibilidade.',
+        }));
         return;
       }
 
-      setActionSuccess('Visibilidade atualizada.');
+      setDetailState((prev) =>
+        prev.entityKey === entityKey && prev.detail
+          ? {
+              ...prev,
+              detail: {
+                ...prev.detail,
+                privado: nextPrivado,
+                comentarioPublico: nextComentarioPublico,
+              },
+            }
+          : prev
+      );
+      updateDrafts((d) => ({
+        ...d,
+        privadoDraft: null,
+        comentarioPublicoDraft: null,
+        actionSuccess: 'Visibilidade atualizada.',
+      }));
       triggerReload();
     } finally {
       setSavingVisibility(false);
@@ -545,17 +734,19 @@ export default function JornadaDetailScreen() {
               </View>
               <View className="items-center gap-2">
                 <Text className="text-center font-headline-semibold text-headline-md text-text-primary">
-                  {detailState.notFound
+                  {isNotFound
                     ? 'Jornada não encontrada'
                     : 'Não foi possível carregar os detalhes'}
                 </Text>
                 <Text className="text-center font-body text-body-sm text-text-secondary">
-                  {loadError ??
-                    'Esta jornada pode ter sido removida ou não está disponível.'}
+                  {isNotFound
+                    ? 'Este item pode ter sido removido ou você não tem permissão para acessá-lo.'
+                    : (loadError ??
+                      'Esta jornada pode ter sido removida ou não está disponível.')}
                 </Text>
               </View>
               <View className="w-full max-w-xs gap-3">
-                {!detailState.notFound ? (
+                {!isNotFound ? (
                   <Pressable
                     onPress={triggerReload}
                     accessibilityRole="button"
@@ -694,7 +885,7 @@ export default function JornadaDetailScreen() {
                       <StatusIcon
                         name={st.iconName}
                         size={16}
-                        color={selected ? st.textColor : st.backgroundColor}
+                        color={selected ? st.textColor : colors.textSecondary}
                       />
                       <Text
                         className={`font-body-medium text-label-md ${
@@ -727,13 +918,16 @@ export default function JornadaDetailScreen() {
                       return (
                         <Pressable
                           key={opt.key}
-                          onPress={() => {
-                            setFimPrecisaoDraft(opt.key);
-                            setReviewErrors((prev) => ({
-                              ...prev,
-                              fimData: undefined,
-                            }));
-                          }}
+                          onPress={() =>
+                            updateDrafts((d) => ({
+                              ...d,
+                              fimPrecisaoDraft: opt.key,
+                              reviewErrors: {
+                                ...d.reviewErrors,
+                                fimData: undefined,
+                              },
+                            }))
+                          }
                           disabled={savingEndDate}
                           accessibilityRole="radio"
                           accessibilityState={{
@@ -770,14 +964,19 @@ export default function JornadaDetailScreen() {
                   {fimPrecisao !== 'desconhecida' ? (
                     <View className="flex-row gap-2">
                       {fimPrecisao === 'dia' ? (
-                        <View className="flex-1 gap-1">
+                        <View className="min-w-0 flex-1 gap-1">
                           <Text className="font-body text-label-sm text-text-secondary">
                             Dia
                           </Text>
                           <TextInput
                             value={fimDia}
                             onChangeText={(t) =>
-                              setFimDiaDraft(t.replace(/[^0-9]/g, '').slice(0, 2))
+                              updateDrafts((d) => ({
+                                ...d,
+                                fimDiaDraft: t
+                                  .replace(/[^0-9]/g, '')
+                                  .slice(0, 2),
+                              }))
                             }
                             placeholder="DD"
                             placeholderTextColor={colors.textSecondary}
@@ -785,20 +984,25 @@ export default function JornadaDetailScreen() {
                             editable={!savingEndDate}
                             accessibilityLabel="Dia de encerramento"
                             testID="detail-fim-dia-input"
-                            className="min-h-[44px] rounded-card border border-border bg-background px-3 py-2 font-body text-body-md text-text-primary"
+                            className="min-h-[44px] min-w-0 rounded-card border border-border bg-background px-3 py-2 font-body text-body-md text-text-primary"
                           />
                         </View>
                       ) : null}
 
                       {fimPrecisao === 'dia' || fimPrecisao === 'mes' ? (
-                        <View className="flex-1 gap-1">
+                        <View className="min-w-0 flex-1 gap-1">
                           <Text className="font-body text-label-sm text-text-secondary">
                             Mês
                           </Text>
                           <TextInput
                             value={fimMes}
                             onChangeText={(t) =>
-                              setFimMesDraft(t.replace(/[^0-9]/g, '').slice(0, 2))
+                              updateDrafts((d) => ({
+                                ...d,
+                                fimMesDraft: t
+                                  .replace(/[^0-9]/g, '')
+                                  .slice(0, 2),
+                              }))
                             }
                             placeholder="MM"
                             placeholderTextColor={colors.textSecondary}
@@ -806,19 +1010,24 @@ export default function JornadaDetailScreen() {
                             editable={!savingEndDate}
                             accessibilityLabel="Mês de encerramento"
                             testID="detail-fim-mes-input"
-                            className="min-h-[44px] rounded-card border border-border bg-background px-3 py-2 font-body text-body-md text-text-primary"
+                            className="min-h-[44px] min-w-0 rounded-card border border-border bg-background px-3 py-2 font-body text-body-md text-text-primary"
                           />
                         </View>
                       ) : null}
 
-                      <View className="flex-1 gap-1">
+                      <View className="min-w-0 flex-1 gap-1">
                         <Text className="font-body text-label-sm text-text-secondary">
                           Ano
                         </Text>
                         <TextInput
                           value={fimAno}
                           onChangeText={(t) =>
-                            setFimAnoDraft(t.replace(/[^0-9]/g, '').slice(0, 4))
+                            updateDrafts((d) => ({
+                              ...d,
+                              fimAnoDraft: t
+                                .replace(/[^0-9]/g, '')
+                                .slice(0, 4),
+                            }))
                           }
                           placeholder="AAAA"
                           placeholderTextColor={colors.textSecondary}
@@ -826,7 +1035,7 @@ export default function JornadaDetailScreen() {
                           editable={!savingEndDate}
                           accessibilityLabel="Ano de encerramento"
                           testID="detail-fim-ano-input"
-                          className="min-h-[44px] rounded-card border border-border bg-background px-3 py-2 font-body text-body-md text-text-primary"
+                          className="min-h-[44px] min-w-0 rounded-card border border-border bg-background px-3 py-2 font-body text-body-md text-text-primary"
                         />
                       </View>
                     </View>
@@ -911,28 +1120,28 @@ export default function JornadaDetailScreen() {
               {detail.tipo === 'serie' ? (
                 <View className="gap-3">
                   <View className="flex-row gap-3">
-                    <View className="flex-1 gap-2">
+                    <View className="min-w-0 flex-1 gap-2">
                       <Text className="font-body-medium text-label-sm text-text-primary">
                         Temporada
                       </Text>
                       <TextInput
                         value={temporadaText}
-                        onChangeText={(t) => {
-                          setTemporadaText(t.replace(/[^0-9]/g, ''));
-                          if (progressErrors.temporadaText) {
-                            setProgressErrors((p) => ({
-                              ...p,
-                              temporadaText: undefined,
-                            }));
-                          }
-                        }}
+                        onChangeText={(t) =>
+                          updateDrafts((d) => ({
+                            ...d,
+                            temporadaText: t.replace(/[^0-9]/g, ''),
+                            progressErrors: d.progressErrors.temporadaText
+                              ? { ...d.progressErrors, temporadaText: undefined }
+                              : d.progressErrors,
+                          }))
+                        }
                         placeholder="Ex.: 2"
                         placeholderTextColor={colors.textSecondary}
                         keyboardType="number-pad"
                         editable={!savingProgress}
                         accessibilityLabel="Temporada"
                         testID="detail-temporada-input"
-                        className={`min-h-[44px] rounded-card bg-background px-3 py-2 font-body text-body-md text-text-primary ${
+                        className={`min-h-[44px] min-w-0 rounded-card bg-background px-3 py-2 font-body text-body-md text-text-primary ${
                           progressErrors.temporadaText
                             ? 'border-2 border-error'
                             : 'border border-border'
@@ -945,28 +1154,28 @@ export default function JornadaDetailScreen() {
                       ) : null}
                     </View>
 
-                    <View className="flex-1 gap-2">
+                    <View className="min-w-0 flex-1 gap-2">
                       <Text className="font-body-medium text-label-sm text-text-primary">
                         Episódio
                       </Text>
                       <TextInput
                         value={episodioText}
-                        onChangeText={(t) => {
-                          setEpisodioText(t.replace(/[^0-9]/g, ''));
-                          if (progressErrors.episodioText) {
-                            setProgressErrors((p) => ({
-                              ...p,
-                              episodioText: undefined,
-                            }));
-                          }
-                        }}
+                        onChangeText={(t) =>
+                          updateDrafts((d) => ({
+                            ...d,
+                            episodioText: t.replace(/[^0-9]/g, ''),
+                            progressErrors: d.progressErrors.episodioText
+                              ? { ...d.progressErrors, episodioText: undefined }
+                              : d.progressErrors,
+                          }))
+                        }
                         placeholder="Ex.: 5"
                         placeholderTextColor={colors.textSecondary}
                         keyboardType="number-pad"
                         editable={!savingProgress}
                         accessibilityLabel="Episódio"
                         testID="detail-episodio-input"
-                        className={`min-h-[44px] rounded-card bg-background px-3 py-2 font-body text-body-md text-text-primary ${
+                        className={`min-h-[44px] min-w-0 rounded-card bg-background px-3 py-2 font-body text-body-md text-text-primary ${
                           progressErrors.episodioText
                             ? 'border-2 border-error'
                             : 'border border-border'
@@ -987,30 +1196,38 @@ export default function JornadaDetailScreen() {
                     <Text className="font-body-medium text-label-sm text-text-primary">
                       Data
                     </Text>
-                    <View className="flex-row items-center rounded-card border border-border bg-background px-3">
+                    <View
+                      className={`flex-row items-center gap-2 overflow-hidden rounded-card bg-background px-3 ${
+                        progressErrors.dataText
+                          ? 'border-2 border-error'
+                          : 'border border-border'
+                      }`}
+                    >
                       <TextInput
                         value={dataRegistroText}
-                        onChangeText={(t) => {
-                          setDataRegistroText(t);
-                          if (progressErrors.dataText) {
-                            setProgressErrors((p) => ({
-                              ...p,
-                              dataText: undefined,
-                            }));
-                          }
-                        }}
+                        onChangeText={(t) =>
+                          updateDrafts((d) => ({
+                            ...d,
+                            dataRegistroText: t,
+                            progressErrors: d.progressErrors.dataText
+                              ? { ...d.progressErrors, dataText: undefined }
+                              : d.progressErrors,
+                          }))
+                        }
                         placeholder="DD/MM/AAAA"
                         placeholderTextColor={colors.textSecondary}
                         editable={!savingProgress}
                         accessibilityLabel="Data do registro"
                         testID="detail-record-date-input"
-                        className="min-h-[44px] flex-1 py-2 font-body text-body-sm text-text-primary"
+                        className="min-h-[44px] min-w-0 flex-1 py-2 font-body text-body-sm text-text-primary"
                       />
-                      <Calendar
-                        size={16}
-                        color={colors.textSecondary}
-                        strokeWidth={2}
-                      />
+                      <View className="shrink-0">
+                        <Calendar
+                          size={16}
+                          color={colors.textSecondary}
+                          strokeWidth={2}
+                        />
+                      </View>
                     </View>
                     {progressErrors.dataText ? (
                       <Text
@@ -1027,30 +1244,38 @@ export default function JornadaDetailScreen() {
                   <Text className="font-body-medium text-label-sm text-text-primary">
                     Data em que assistiu
                   </Text>
-                  <View className="flex-row items-center rounded-card border border-border bg-background px-3">
+                  <View
+                    className={`flex-row items-center gap-2 overflow-hidden rounded-card bg-background px-3 ${
+                      progressErrors.dataText
+                        ? 'border-2 border-error'
+                        : 'border border-border'
+                    }`}
+                  >
                     <TextInput
                       value={dataRegistroText}
-                      onChangeText={(t) => {
-                        setDataRegistroText(t);
-                        if (progressErrors.dataText) {
-                          setProgressErrors((p) => ({
-                            ...p,
-                            dataText: undefined,
-                          }));
-                        }
-                      }}
+                      onChangeText={(t) =>
+                        updateDrafts((d) => ({
+                          ...d,
+                          dataRegistroText: t,
+                          progressErrors: d.progressErrors.dataText
+                            ? { ...d.progressErrors, dataText: undefined }
+                            : d.progressErrors,
+                        }))
+                      }
                       placeholder="DD/MM/AAAA"
                       placeholderTextColor={colors.textSecondary}
                       editable={!savingProgress}
                       accessibilityLabel="Data do registro"
                       testID="detail-record-date-input"
-                      className="min-h-[44px] flex-1 py-2 font-body text-body-sm text-text-primary"
+                      className="min-h-[44px] min-w-0 flex-1 py-2 font-body text-body-sm text-text-primary"
                     />
-                    <Calendar
-                      size={16}
-                      color={colors.textSecondary}
-                      strokeWidth={2}
-                    />
+                    <View className="shrink-0">
+                      <Calendar
+                        size={16}
+                        color={colors.textSecondary}
+                        strokeWidth={2}
+                      />
+                    </View>
                   </View>
                   {progressErrors.dataText ? (
                     <Text
@@ -1064,21 +1289,24 @@ export default function JornadaDetailScreen() {
               ) : (
                 <View className="gap-2">
                   <View className="flex-row gap-3">
-                    <View className="flex-1 gap-2">
+                    <View className="min-w-0 flex-1 gap-2">
                       <Text className="font-body-medium text-label-sm text-text-primary">
                         {fieldMeta?.label ?? 'Progresso atual'}
                       </Text>
                       <TextInput
                         value={valorAtualText}
-                        onChangeText={(t) => {
-                          setValorAtualText(t);
-                          if (progressErrors.valorAtualText) {
-                            setProgressErrors((p) => ({
-                              ...p,
-                              valorAtualText: undefined,
-                            }));
-                          }
-                        }}
+                        onChangeText={(t) =>
+                          updateDrafts((d) => ({
+                            ...d,
+                            valorAtualText: t,
+                            progressErrors: d.progressErrors.valorAtualText
+                              ? {
+                                  ...d.progressErrors,
+                                  valorAtualText: undefined,
+                                }
+                              : d.progressErrors,
+                          }))
+                        }
                         placeholder={fieldMeta?.placeholder ?? 'Ex.: 50'}
                         placeholderTextColor={colors.textSecondary}
                         keyboardType="numeric"
@@ -1088,7 +1316,7 @@ export default function JornadaDetailScreen() {
                         }
                         aria-invalid={Boolean(progressErrors.valorAtualText)}
                         testID="detail-progress-input"
-                        className={`min-h-[44px] rounded-card bg-background px-3 py-2 font-body text-body-md text-text-primary ${
+                        className={`min-h-[44px] min-w-0 rounded-card bg-background px-3 py-2 font-body text-body-md text-text-primary ${
                           progressErrors.valorAtualText
                             ? 'border-2 border-error'
                             : 'border border-border'
@@ -1096,12 +1324,12 @@ export default function JornadaDetailScreen() {
                       />
                     </View>
 
-                    <View className="flex-1 gap-2">
+                    <View className="min-w-0 flex-1 gap-2">
                       <Text className="font-body-medium text-label-sm text-text-primary">
                         Data
                       </Text>
                       <View
-                        className={`flex-row items-center rounded-card bg-background px-3 ${
+                        className={`flex-row items-center gap-2 overflow-hidden rounded-card bg-background px-3 ${
                           progressErrors.dataText
                             ? 'border-2 border-error'
                             : 'border border-border'
@@ -1109,27 +1337,29 @@ export default function JornadaDetailScreen() {
                       >
                         <TextInput
                           value={dataRegistroText}
-                          onChangeText={(t) => {
-                            setDataRegistroText(t);
-                            if (progressErrors.dataText) {
-                              setProgressErrors((p) => ({
-                                ...p,
-                                dataText: undefined,
-                              }));
-                            }
-                          }}
+                          onChangeText={(t) =>
+                            updateDrafts((d) => ({
+                              ...d,
+                              dataRegistroText: t,
+                              progressErrors: d.progressErrors.dataText
+                                ? { ...d.progressErrors, dataText: undefined }
+                                : d.progressErrors,
+                            }))
+                          }
                           placeholder="DD/MM/AAAA"
                           placeholderTextColor={colors.textSecondary}
                           editable={!savingProgress}
                           accessibilityLabel="Data do registro"
                           testID="detail-record-date-input"
-                          className="min-h-[44px] flex-1 py-2 font-body text-body-sm text-text-primary"
+                          className="min-h-[44px] min-w-0 flex-1 py-2 font-body text-body-sm text-text-primary"
                         />
-                        <Calendar
-                          size={16}
-                          color={colors.textSecondary}
-                          strokeWidth={2}
-                        />
+                        <View className="shrink-0">
+                          <Calendar
+                            size={16}
+                            color={colors.textSecondary}
+                            strokeWidth={2}
+                          />
+                        </View>
                       </View>
                     </View>
                   </View>
@@ -1196,7 +1426,9 @@ export default function JornadaDetailScreen() {
 
               <RatingSelector
                 value={nota}
-                onChange={setNotaDraft}
+                onChange={(nextNota) =>
+                  updateDrafts((d) => ({ ...d, notaDraft: nextNota }))
+                }
                 disabled={savingReview}
               />
 
@@ -1206,7 +1438,9 @@ export default function JornadaDetailScreen() {
                 </Text>
                 <TextInput
                   value={comentarioTexto}
-                  onChangeText={setComentarioDraft}
+                  onChangeText={(nextText) =>
+                    updateDrafts((d) => ({ ...d, comentarioDraft: nextText }))
+                  }
                   placeholder="Escreva suas impressões ou um resumo pessoal..."
                   placeholderTextColor={colors.textSecondary}
                   multiline
@@ -1403,55 +1637,123 @@ export default function JornadaDetailScreen() {
                     );
                     const dateFmt = formatTimestampToPtBrDate(rec.data);
                     const isDeleting = deletingRecordId === rec.id;
+                    const isConfirmingDelete =
+                      confirmDeleteRecordId === rec.id;
 
                     return (
                       <View
                         key={rec.id}
                         testID={`detail-record-${rec.id}`}
-                        className={`flex-row items-center justify-between gap-3 py-2 ${
+                        className={`gap-2 py-2 ${
                           index > 0 ? 'border-t border-border' : ''
                         }`}
                       >
-                        <View className="flex-1 gap-1">
-                          <Text className="font-body-medium text-label-md text-text-primary">
-                            {primary}
-                          </Text>
-                          <Text className="font-body text-label-sm text-text-secondary">
-                            {dateFmt}
-                          </Text>
+                        <View className="flex-row items-center justify-between gap-3">
+                          <View className="min-w-0 flex-1 gap-1">
+                            <Text className="font-body-medium text-label-md text-text-primary">
+                              {primary}
+                            </Text>
+                            <Text className="font-body text-label-sm text-text-secondary">
+                              {dateFmt}
+                            </Text>
+                          </View>
+
+                          <View className="flex-row items-center gap-2">
+                            {delta ? (
+                              <View className="rounded-pill border border-border bg-surface-elevated px-3 py-1">
+                                <Text className="font-body-medium text-label-sm text-text-primary">
+                                  {delta}
+                                </Text>
+                              </View>
+                            ) : null}
+
+                            <Pressable
+                              onPress={() =>
+                                updateDrafts((d) => ({
+                                  ...d,
+                                  confirmDeleteRecordId:
+                                    d.confirmDeleteRecordId === rec.id
+                                      ? null
+                                      : rec.id,
+                                }))
+                              }
+                              disabled={Boolean(deletingRecordId)}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Remover registro ${primary}`}
+                              accessibilityState={{
+                                expanded: isConfirmingDelete,
+                                disabled: Boolean(deletingRecordId),
+                              }}
+                              testID={`detail-delete-record-${rec.id}`}
+                              className="min-h-[44px] min-w-[44px] items-center justify-center rounded-pill active:bg-surface-elevated"
+                            >
+                              {isDeleting ? (
+                                <ActivityIndicator
+                                  size="small"
+                                  color={colors.error}
+                                />
+                              ) : (
+                                <Trash2
+                                  size={16}
+                                  color={
+                                    isConfirmingDelete
+                                      ? colors.error
+                                      : colors.textSecondary
+                                  }
+                                  strokeWidth={2}
+                                />
+                              )}
+                            </Pressable>
+                          </View>
                         </View>
 
-                        <View className="flex-row items-center gap-2">
-                          {delta ? (
-                            <View className="rounded-pill border border-border bg-surface-elevated px-3 py-1">
-                              <Text className="font-body-medium text-label-sm text-text-primary">
-                                {delta}
-                              </Text>
-                            </View>
-                          ) : null}
-
-                          <Pressable
-                            onPress={() => void handleDeleteRecord(rec.id)}
-                            disabled={Boolean(deletingRecordId)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Remover registro ${primary}`}
-                            testID={`detail-delete-record-${rec.id}`}
-                            className="min-h-[44px] min-w-[44px] items-center justify-center rounded-pill active:bg-surface-elevated"
+                        {isConfirmingDelete ? (
+                          <View
+                            testID={`detail-delete-confirm-bar-${rec.id}`}
+                            className="flex-row items-center justify-between gap-2 rounded-card border border-error bg-error/10 px-3 py-2"
                           >
-                            {isDeleting ? (
-                              <ActivityIndicator
-                                size="small"
-                                color={colors.error}
-                              />
-                            ) : (
-                              <Trash2
-                                size={16}
-                                color={colors.textSecondary}
-                                strokeWidth={2}
-                              />
-                            )}
-                          </Pressable>
-                        </View>
+                            <Text className="flex-1 font-body-medium text-label-sm text-text-primary">
+                              Remover este registro?
+                            </Text>
+                            <View className="flex-row items-center gap-2">
+                              <Pressable
+                                onPress={() =>
+                                  updateDrafts((d) => ({
+                                    ...d,
+                                    confirmDeleteRecordId: null,
+                                  }))
+                                }
+                                disabled={Boolean(deletingRecordId)}
+                                accessibilityRole="button"
+                                accessibilityLabel="Cancelar remoção do registro"
+                                testID={`detail-cancel-delete-record-${rec.id}`}
+                                className="min-h-[44px] items-center justify-center rounded-pill border border-border bg-surface px-3 py-2"
+                              >
+                                <Text className="font-body-medium text-label-sm text-text-primary">
+                                  Cancelar
+                                </Text>
+                              </Pressable>
+                              <Pressable
+                                onPress={() => void handleDeleteRecord(rec.id)}
+                                disabled={Boolean(deletingRecordId)}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Confirmar remoção de ${primary}`}
+                                testID={`detail-confirm-delete-record-${rec.id}`}
+                                className="min-h-[44px] items-center justify-center rounded-pill bg-error px-3 py-2"
+                              >
+                                <Text
+                                  className={`font-body-medium text-label-sm ${
+                                    isDark
+                                      ? 'text-brand-navy'
+                                      : 'text-status-on-dark'
+                                  }`}
+                                >
+                                  Confirmar
+                                </Text>
+                              </Pressable>
+                            </View>
+                          </View>
+                        ) : null}
                       </View>
                     );
                   })}

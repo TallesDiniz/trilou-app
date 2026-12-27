@@ -121,7 +121,7 @@ describe('lib/account — privacidade, tema, exportação JSON e exclusão LGPD'
     expect(exported.json).toContain('Torto Arado');
   });
 
-  it('invoca a Edge Function excluir-conta na exclusão LGPD e propaga erros do servidor', async () => {
+  it('invoca a Edge Function excluir-conta na exclusão LGPD e extrai erro real de FunctionsHttpError (error.context)', async () => {
     mockFunctionsInvoke.mockResolvedValueOnce({
       data: { ok: true },
       error: null,
@@ -131,13 +131,41 @@ describe('lib/account — privacidade, tema, exportação JSON e exclusão LGPD'
       method: 'POST',
     });
 
+    // Contrato real do @supabase/functions-js em respostas 4xx/5xx:
+    // data === null e Response em error.context
     mockFunctionsInvoke.mockResolvedValueOnce({
-      data: { error: 'Sessão expirada.' },
-      error: { message: 'FunctionsHttpError' },
+      data: null,
+      error: {
+        name: 'FunctionsHttpError',
+        message: 'Edge Function returned a non-2xx status code',
+        context: {
+          clone: () => ({
+            json: async () => ({ error: 'Sessão expirada.' }),
+          }),
+        },
+      },
     });
     expect(await deleteUserAccount()).toEqual({
       ok: false,
       error: 'Sessão expirada.',
+    });
+
+    // Fallback seguro quando o corpo não é JSON
+    mockFunctionsInvoke.mockResolvedValueOnce({
+      data: null,
+      error: {
+        name: 'FunctionsHttpError',
+        message: 'Edge Function returned a non-2xx status code',
+        context: {
+          json: async () => {
+            throw new SyntaxError('Unexpected token');
+          },
+        },
+      },
+    });
+    expect(await deleteUserAccount()).toEqual({
+      ok: false,
+      error: 'Não foi possível excluir sua conta agora. Tente novamente.',
     });
   });
 });

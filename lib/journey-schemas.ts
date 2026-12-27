@@ -181,10 +181,20 @@ export function getUserInitials(nome?: string | null): string {
 export function parsePtBrRecordDate(
   raw: string,
   now: Date = new Date()
-): { readonly ok: true; readonly isoTimestamp: string } | { readonly ok: false; readonly error: string } {
+):
+  | {
+      readonly ok: true;
+      readonly isoTimestamp: string;
+      readonly isoDate: string;
+    }
+  | { readonly ok: false; readonly error: string } {
   const trimmed = raw.trim();
   if (!trimmed) {
-    return { ok: true, isoTimestamp: now.toISOString() };
+    return {
+      ok: true,
+      isoTimestamp: now.toISOString(),
+      isoDate: formatTodayIsoDate(now),
+    };
   }
 
   let year: number;
@@ -222,7 +232,11 @@ export function parsePtBrRecordDate(
     return { ok: false, error: 'Informe uma data válida no calendário.' };
   }
 
-  return { ok: true, isoTimestamp: check.toISOString() };
+  return {
+    ok: true,
+    isoTimestamp: check.toISOString(),
+    isoDate: `${String(year).padStart(4, '0')}-${pad2(month)}-${pad2(day)}`,
+  };
 }
 
 export function getProgressFieldLabel(
@@ -302,8 +316,9 @@ export function computeJourneyProgress(params: {
 
   if (tipo === 'serie') {
     const ep = latest?.episodio ?? latest?.valorAtual ?? null;
+    const progressVal = latest?.valorAtual ?? latest?.episodio ?? null;
     const temp = latest?.temporada ?? null;
-    if (ep === null) {
+    if (ep === null || progressVal === null) {
       if (status === 'concluido' && total && total > 0) {
         return {
           percent: 100,
@@ -321,16 +336,25 @@ export function computeJourneyProgress(params: {
       };
     }
 
-    const prefix = temp ? `T${temp} · Ep. ${formatNumberPtBr(ep)}` : `Ep. ${formatNumberPtBr(ep)}`;
+    const prefix = temp
+      ? `T${temp} · Ep. ${formatNumberPtBr(ep)}`
+      : `Ep. ${formatNumberPtBr(ep)}`;
     if (total && total > 0) {
-      const pct = Math.max(0, Math.min(100, Math.round((ep / total) * 100)));
+      const pct = Math.max(
+        0,
+        Math.min(100, Math.round((progressVal / total) * 100))
+      );
+      const countText =
+        progressVal !== ep
+          ? `${prefix} (${formatNumberPtBr(progressVal)} de ${formatNumberPtBr(total)})`
+          : `${prefix} de ${formatNumberPtBr(total)}`;
       return {
         percent: pct,
-        currentValue: ep,
-        label: `${prefix} de ${formatNumberPtBr(total)} · ${pct}%`,
+        currentValue: progressVal,
+        label: `${countText} · ${pct}%`,
       };
     }
-    return { percent: null, currentValue: ep, label: prefix };
+    return { percent: null, currentValue: progressVal, label: prefix };
   }
 
   const currentVal = latest?.valorAtual ?? null;
@@ -421,7 +445,7 @@ export function formatRecordDeltaLabel(
     case 'jogo':
       return `+${formatted} h`;
     case 'curso':
-      return `+${formatted} ${record.avanco === 1 ? 'mód.' : 'mód.'}`;
+      return `+${formatted} mód.`;
   }
 }
 
@@ -438,6 +462,7 @@ export interface ProgressRecordFormInput {
 
 export interface ValidatedProgressRecord {
   readonly data: string;
+  readonly dateIso: string;
   readonly valorAtual: number | null;
   readonly avanco: number | null;
   readonly temporada: number | null;
@@ -454,6 +479,8 @@ export function buildProgressRecordSchema(context: {
   readonly tipo: ItemTipo;
   readonly unidade: ItemUnidade | null;
   readonly previousValorAtual: number | null;
+  readonly previousTemporada?: number | null;
+  readonly previousEpisodio?: number | null;
   readonly now?: Date;
 }) {
   return z
@@ -551,13 +578,17 @@ export function buildProgressRecordSchema(context: {
     })
     .transform((data): ValidatedProgressRecord => {
       const parsedDate = parsePtBrRecordDate(data.dataText, context.now);
-      const isoDate = parsedDate.ok
+      const isoTimestamp = parsedDate.ok
         ? parsedDate.isoTimestamp
         : (context.now ?? new Date()).toISOString();
+      const dateIso = parsedDate.ok
+        ? parsedDate.isoDate
+        : formatTodayIsoDate(context.now);
 
       if (context.tipo === 'filme') {
         return {
-          data: isoDate,
+          data: isoTimestamp,
+          dateIso,
           valorAtual: 1,
           avanco: 1,
           temporada: null,
@@ -569,28 +600,56 @@ export function buildProgressRecordSchema(context: {
         const tempTrim = data.temporadaText.trim();
         const temporada = tempTrim.length > 0 ? Number(tempTrim) : null;
         const episodio = Number(data.episodioText.trim());
-        const avanco =
-          context.previousValorAtual !== null
-            ? Math.max(0, round2(episodio - context.previousValorAtual))
-            : episodio;
+        const prevTotal = context.previousValorAtual;
+        const prevTemp = context.previousTemporada ?? null;
+        const prevEp = context.previousEpisodio ?? null;
+
+        let valorAtual: number;
+        let avanco: number;
+
+        if (prevTotal !== null && temporada !== null && prevTemp !== null) {
+          if (temporada > prevTemp) {
+            // Avanço para nova temporada: acumula episódios assistidos no total da série
+            avanco = episodio;
+            valorAtual = round2(prevTotal + episodio);
+          } else if (temporada === prevTemp) {
+            const baseEp = prevEp ?? prevTotal;
+            const delta = round2(episodio - baseEp);
+            avanco = Math.max(0, delta);
+            valorAtual = Math.max(0, round2(prevTotal + delta));
+          } else {
+            avanco = 0;
+            valorAtual = episodio;
+          }
+        } else {
+          avanco =
+            prevTotal !== null
+              ? Math.max(0, round2(episodio - prevTotal))
+              : episodio;
+          valorAtual = episodio;
+        }
 
         return {
-          data: isoDate,
-          valorAtual: episodio,
+          data: isoTimestamp,
+          dateIso,
+          valorAtual,
           avanco,
           temporada,
           episodio,
         };
       }
 
-      const valorAtual = round2(Number(data.valorAtualText.trim().replace(',', '.')));
+      const valorAtual = round2(
+        Number(data.valorAtualText.trim().replace(',', '.'))
+      );
       const avanco =
         context.previousValorAtual !== null
           ? Math.max(0, round2(valorAtual - context.previousValorAtual))
           : valorAtual;
 
       return {
-        data: isoDate,
+        data: isoTimestamp,
+        dateIso,
         valorAtual,
         avanco,
         temporada: null,

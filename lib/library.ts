@@ -311,8 +311,13 @@ function pickLatestProgress(
   };
 }
 
+export interface FetchUserLibraryOptions {
+  readonly status?: StatusKey;
+}
+
 export async function fetchUserLibrary(
-  userId: string
+  userId: string,
+  options?: FetchUserLibraryOptions
 ): Promise<FetchLibraryResult> {
   const supabase = getSupabaseClient();
   if (!supabase) {
@@ -324,13 +329,18 @@ export async function fetchUserLibrary(
     };
   }
 
-  const { data, error } = await supabase
+  let query = supabase
     .from('jornadas')
     .select(
       'id, item_id, status, nota, privado, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade), registros(valor_atual, temporada, episodio, data, created_at)'
     )
-    .eq('usuario_id', userId)
-    .order('updated_at', { ascending: false });
+    .eq('usuario_id', userId);
+
+  if (options?.status) {
+    query = query.eq('status', options.status);
+  }
+
+  const { data, error } = await query.order('updated_at', { ascending: false });
 
   if (error) {
     return {

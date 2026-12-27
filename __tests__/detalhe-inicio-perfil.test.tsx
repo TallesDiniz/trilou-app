@@ -190,6 +190,10 @@ describe('Tela Início — listagem de itens em andamento e acesso rápido ao de
       expect(getByTestId('inicio-list')).toBeTruthy();
     });
 
+    expect(mockFetchUserLibrary).toHaveBeenCalledWith('user-1', {
+      status: 'em_andamento',
+    });
+
     expect(
       getByTestId('inicio-card-11111111-1111-1111-1111-111111111111')
     ).toBeTruthy();
@@ -249,8 +253,10 @@ describe('Tela Detalhe e Progresso — registros, histórico, avaliação e visi
     mockUpdateJourneyStatusAndEndDate.mockResolvedValue({ ok: true });
   });
 
-  it('exibe progresso, histórico, valida novo registro com Zod e salva avaliação/visibilidade', async () => {
-    const { getByTestId } = await render(
+  it('exibe progresso, histórico, valida novo registro com Zod, exige confirmação para remover e não exibe flash de skeleton ao recarregar', async () => {
+    mockDeleteProgressRecord.mockResolvedValue({ ok: true });
+
+    const { getByTestId, queryByTestId } = await render(
       <ThemeProvider initialPreference="light">
         <JornadaDetailScreen />
       </ThemeProvider>
@@ -271,6 +277,17 @@ describe('Tela Detalhe e Progresso — registros, histórico, avaliação e visi
     expect(getByTestId('detail-progress-error')).toBeTruthy();
     expect(mockAddProgressRecord).not.toHaveBeenCalled();
 
+    // Mantém tela montada (zero flash de skeleton) durante reload disparado por ação
+    const deferred: { resolve: ((value: unknown) => void) | null } = {
+      resolve: null,
+    };
+    mockFetchJourneyDetail.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          deferred.resolve = resolve;
+        })
+    );
+
     // Preenche página 210 e registra progresso
     await fireEvent.changeText(getByTestId('detail-progress-input'), '210');
     await fireEvent.press(getByTestId('detail-add-progress-button'));
@@ -285,6 +302,10 @@ describe('Tela Detalhe e Progresso — registros, histórico, avaliação e visi
         })
       );
     });
+    expect(queryByTestId('detail-loading-state')).toBeNull();
+    expect(getByTestId('detail-title')).toBeTruthy();
+
+    deferred.resolve?.({ ok: true, detail: SAMPLE_DETAIL });
 
     // Edita comentário e salva avaliação
     await fireEvent.changeText(
@@ -312,6 +333,16 @@ describe('Tela Detalhe e Progresso — registros, histórico, avaliação e visi
         comentarioPublico: true,
       });
     });
+
+    // Excluir registro exige confirmação inline antes de chamar deleteProgressRecord
+    await fireEvent.press(getByTestId('detail-delete-record-reg-1'));
+    expect(mockDeleteProgressRecord).not.toHaveBeenCalled();
+    expect(getByTestId('detail-delete-confirm-bar-reg-1')).toBeTruthy();
+
+    await fireEvent.press(getByTestId('detail-confirm-delete-record-reg-1'));
+    await waitFor(() => {
+      expect(mockDeleteProgressRecord).toHaveBeenCalledWith('reg-1');
+    });
   });
 });
 
@@ -335,11 +366,17 @@ describe('Tela Perfil e Configurações — privacidade, exportar JSON e excluir
       </ThemeProvider>
     );
 
+    // Alternar tema sincroniza perfis.tema e chama refreshProfile
+    await fireEvent.press(getByTestId('theme-option-dark'));
+    await waitFor(() => {
+      expect(mockUpdateProfileTheme).toHaveBeenCalledWith('user-1', 'dark');
+      expect(mockRefreshProfile).toHaveBeenCalled();
+    });
+
     // Alternar privacidade do perfil
     await fireEvent.press(getByTestId('perfil-privacy-switch'));
     await waitFor(() => {
       expect(mockUpdateProfilePrivacy).toHaveBeenCalledWith('user-1', true);
-      expect(mockRefreshProfile).toHaveBeenCalled();
     });
 
     // Exportar dados JSON
@@ -370,7 +407,7 @@ describe('Tela Perfil e Configurações — privacidade, exportar JSON e excluir
     await fireEvent.press(getByTestId('delete-account-confirm-button'));
     await waitFor(() => {
       expect(mockDeleteUserAccount).toHaveBeenCalledTimes(1);
-      expect(mockSignOut).toHaveBeenCalledTimes(1);
+      expect(mockSignOut).toHaveBeenCalledWith({ localOnly: true });
     });
   });
 });
