@@ -451,6 +451,9 @@ describe('RLS e Storage do Trilou — validação real com anon key', () => {
           contentType: 'image/png',
         });
       expect(anonUpload.error).not.toBeNull();
+
+      const anonRpcBlocks = await anon.rpc('listar_meus_bloqueios');
+      expect(anonRpcBlocks.error).not.toBeNull();
     });
   });
 
@@ -864,12 +867,30 @@ describe('RLS e Storage do Trilou — validação real com anon key', () => {
         });
       expect(followWhileBlocked.error).not.toBeNull();
 
-      // Bidirecional: dono também não vê o perfil do usuário bloqueado
+      // Bidirecional: dono também não vê o perfil do usuário bloqueado via perfis
       const donoSeesBlocked = await dono.client
         .from('perfis')
         .select('id')
         .eq('id', bloqueadoPorDono.userId);
       expect(donoSeesBlocked.data).toHaveLength(0);
+
+      // RPC listar_meus_bloqueios: apenas o bloqueador vê nome/username de quem bloqueou;
+      // o usuário bloqueado recebe lista vazia (sem vazar quem o bloqueou)
+      const [donoBlocksRpc, blockedUserBlocksRpc] = await Promise.all([
+        dono.client.rpc('listar_meus_bloqueios'),
+        bloqueadoPorDono.client.rpc('listar_meus_bloqueios'),
+      ]);
+      expect(donoBlocksRpc.error).toBeNull();
+      expect(donoBlocksRpc.data).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            bloqueado_id: bloqueadoPorDono.userId,
+            username: bloqueadoPorDono.username,
+          }),
+        ])
+      );
+      expect(blockedUserBlocksRpc.error).toBeNull();
+      expect(blockedUserBlocksRpc.data ?? []).toHaveLength(0);
     });
 
     it('bloqueio limpa seguimento existente e desbloquear não restaura acesso ao perfil privado', async () => {

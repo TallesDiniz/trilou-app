@@ -13,6 +13,8 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 | Início | `projects/1827083875924496161` (`InicioClaro/Escuro/Vazio/Carregando/Erro`) | aprovado | Lista de itens em andamento com capas 2:3, barra de progresso âmbar e acesso rápido ao detalhe |
 | Perfil e Configurações | `projects/1827083875924496161` (`PerfilClaro/Escuro/ExcluirConta/Carregando/ErroVazio`) | aprovado | Tema claro/escuro/sistema, privacidade público/privado, exportar JSON e exclusão definitiva de conta (LGPD) |
 | Resumo (Entrega 2) | `projects/1827083875924496161` (`ResumoMesClaro`, `ResumoSemanaEscuro`, `ResumoAnoClaro`, `ResumoVazio`, `ResumoCarregando`, `ResumoErro`) | aprovado | Capas 2:3, concluídos, desistidos e notas por semana (segunda a domingo), mês e ano |
+| Social, Perfil de Amigo e Bloqueios (Entrega 3A) | `projects/1827083875924496161` (`SocialSolicitacoesClaro`, `SocialSeguidoresEscuro`, `SocialVazio/Carregando/Erro`, `PerfilAmigoPrivadoEscuro`, `PerfilAmigoVisivelClaro`, `ContasBloqueadasClaro/VazioEscuro`, `PerfilAmigoEstadosClaro`) | aprovado | Busca de pessoas, link de convite `/u/[username]`, solicitações, seguidores, seguindo e bloqueio bidirecional |
+| Atividade no Início e Reações (Entrega 3B) | `projects/1827083875924496161` (`InicioAtividadeClaro/Escuro/Vazio/Carregando/Erro`) | aprovado | Feed de atividade de amigos no Início e 4 reações (`curtir`, `aplaudir`, `surpresa`, `fogo`) |
 
 ## Tarefas da Entrega 1
 | Tarefa | Status | Branch | Parecer do Revisor |
@@ -26,7 +28,13 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 ## Tarefas da Entrega 2
 | Tarefa | Status | Branch | Parecer do Revisor |
 |---|---|---|---|
-| Resumos (semana, mês e ano) | em revisão | `feat/entrega-2-resumos` | pendente |
+| Resumos (semana, mês e ano) | concluída | `feat/entrega-2-resumos` (PR #9 mergeado em `main`) | ajuste de filtro e melhorias aplicados, CI verde e mergeado |
+
+## Tarefas da Entrega 3
+| Tarefa | Status | Branch | Parecer do Revisor |
+|---|---|---|---|
+| 6. Social: perfis, busca, convite, seguidores, solicitações e bloqueios | em revisão | `feat/entrega-3a-social-perfis-seguidores-bloqueios` | pendente |
+| 7. Social: atividade de amigos no Início e reações | pendente | — | pendente |
 
 ## Decisões técnicas
 - Testes unitários e de integração/RLS: **Jest** (`npm test` e `npm run test:rls`).
@@ -40,3 +48,4 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 - Adicionar e Biblioteca (Tarefa 4): `expo-image-picker` para seleção de capa 2:3 (`image/jpeg`, `image/png`, `image/webp`, limite 2 MB), validação Zod e filtros puros em `lib/library-schemas.ts`, persistência em `public.itens` + `public.jornadas` e upload/URLs assinadas em lote (`createSignedUrls`) no bucket privado `capas` via `lib/library.ts` com limpeza em caso de falha parcial e sincronização automática entre abas (`subscribeLibraryChanged`).
 - Progresso, Início e Perfil/LGPD (Tarefa 5): rota dinâmica `app/jornada/[id].tsx` com validação Zod em `lib/journey-schemas.ts` e CRUD em `lib/journey.ts` (`registros`, `jornadas` e tabela separada `comentarios`), listagem de itens `em_andamento` em `app/(tabs)/index.tsx` com progresso mais recente, exportação JSON via RLS + alternância `perfis.publico`/`perfis.tema` em `lib/account.ts` e exclusão definitiva de conta (LGPD) via Supabase Edge Function `supabase/functions/excluir-conta/index.ts` (`verify_jwt: true`, limpeza do bucket `capas` e `auth.admin.deleteUser` no servidor).
 - Resumos (Entrega 2): agregação pura em `lib/summary.ts` (semana segunda a domingo, mês e ano com respeito estrito a `fim` + `fim_precisao`, sem atribuir itens com `fim_precisao = 'ano'` a janeiro no gráfico mensal), consulta filtrada `statuses: ['concluido', 'desistido']` em `lib/library.ts`, componentes `components/SummaryPeriodPicker.tsx` e `components/SummaryCoverCard.tsx` e tela completa `app/(tabs)/resumo.tsx` sem novas dependências nem alterações de banco.
+- Social — Perfis, seguidores, solicitações e bloqueios (Tarefa 6 / Entrega 3A): migrações `20261227210021_rpc_listar_meus_bloqueios.sql` e `20261227210218_fix_listar_meus_bloqueios_invoker_wrapper.sql` (wrapper `SECURITY INVOKER` em `public.listar_meus_bloqueios()` delegando para `app_private.listar_meus_bloqueios()` com `set search_path = ''`, 0 alertas no Advisor e validado em `npm run test:rls`), validação Zod e serviços em `lib/social-schemas.ts` e `lib/social.ts`, rotas `app/social.tsx`, `app/bloqueados.tsx`, `app/u/[username].tsx` e atalhos de conexões/convite/bloqueados em `app/(tabs)/perfil.tsx`. Em hospedagem web estática (`output: "static"`), o link direto `/u/[username]` requer regra de rewrite `/u/* -> /u/[username].html` (análogo a `/jornada/[id]`).

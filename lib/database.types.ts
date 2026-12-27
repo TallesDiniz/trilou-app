@@ -342,7 +342,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      listar_meus_bloqueios: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          bloqueado_id: string
+          created_at: string
+          nome: string
+          username: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
@@ -475,4 +483,3 @@ export const Constants = {
     Enums: {},
   },
 } as const
-
