@@ -1,9 +1,14 @@
 import {
+  applyOptimisticReaction,
   buildInviteLink,
+  computeActivityProgressPercent,
+  formatActivityTimestampPtBr,
   formatFriendProgressSentence,
   hasMinimumSearchChars,
+  reactionTypeSchema,
   sanitizePostgrestIlikeTerm,
   socialSearchSchema,
+  summarizeReactions,
   usernameParamSchema,
 } from '@/lib/social-schemas';
 
@@ -87,5 +92,78 @@ describe('lib/social-schemas — validação Zod, busca segura, link de convite 
         data: '2026-12-27T12:00:00Z',
       })
     ).toBe('Marcou o filme como visto');
+  });
+
+  it('valida tipos de reação, agrega contagens, alterna/troca reação otimista e calcula tempo/progresso', () => {
+    expect(reactionTypeSchema.safeParse('curtir').success).toBe(true);
+    expect(reactionTypeSchema.safeParse('fogo').success).toBe(true);
+    expect(reactionTypeSchema.safeParse('invalida').success).toBe(false);
+
+    const summary = summarizeReactions(
+      [
+        { usuario_id: 'u-1', tipo: 'curtir' },
+        { usuario_id: 'u-2', tipo: 'curtir' },
+        { usuario_id: 'u-3', tipo: 'fogo' },
+        { usuario_id: 'u-4', tipo: 'desconhecida' },
+      ],
+      'u-1'
+    );
+    expect(summary).toEqual({
+      counts: { curtir: 2, aplaudir: 0, surpresa: 0, fogo: 1 },
+      myReaction: 'curtir',
+    });
+
+    // Troca de curtir para fogo mantém 1 reação por usuário
+    const switched = applyOptimisticReaction(summary, 'fogo');
+    expect(switched.action).toBe('upsert');
+    expect(switched.nextSummary).toEqual({
+      counts: { curtir: 1, aplaudir: 0, surpresa: 0, fogo: 2 },
+      myReaction: 'fogo',
+    });
+
+    // Tocar novamente na reação ativa remove a reação
+    const removed = applyOptimisticReaction(switched.nextSummary, 'fogo');
+    expect(removed.action).toBe('remove');
+    expect(removed.nextSummary).toEqual({
+      counts: { curtir: 1, aplaudir: 0, surpresa: 0, fogo: 1 },
+      myReaction: null,
+    });
+
+    expect(
+      computeActivityProgressPercent({
+        tipo: 'livro',
+        status: 'em_andamento',
+        unidade: 'paginas',
+        total: 264,
+        valorAtual: 182,
+        temporada: null,
+        episodio: null,
+        data: '2026-12-27T12:00:00Z',
+      })
+    ).toBe(69);
+
+    expect(
+      computeActivityProgressPercent({
+        tipo: 'livro',
+        status: 'concluido',
+        unidade: 'paginas',
+        total: 264,
+        valorAtual: 264,
+        temporada: null,
+        episodio: null,
+        data: '2026-12-27T12:00:00Z',
+      })
+    ).toBeNull();
+
+    const now = new Date('2026-12-27T15:00:00Z');
+    expect(formatActivityTimestampPtBr('2026-12-27T14:40:00Z', now)).toBe(
+      'há 20 min'
+    );
+    expect(formatActivityTimestampPtBr('2026-12-27T12:00:00Z', now)).toBe(
+      'há 3 h'
+    );
+    expect(formatActivityTimestampPtBr('2026-12-26T12:00:00Z', now)).toBe(
+      'ontem'
+    );
   });
 });

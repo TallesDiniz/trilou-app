@@ -59,6 +59,7 @@ const mockUnblockUser = jest.fn();
 const mockFetchBlockedUsers = jest.fn();
 const mockFetchFriendProfileByUsername = jest.fn();
 const mockCopyOrShareInviteLink = jest.fn();
+const mockToggleReaction = jest.fn();
 
 jest.mock('@/lib/social', () => ({
   fetchSocialOverview: (...args: unknown[]) => mockFetchSocialOverview(...args),
@@ -77,6 +78,9 @@ jest.mock('@/lib/social', () => ({
     mockFetchFriendProfileByUsername(...args),
   copyOrShareInviteLink: (...args: unknown[]) =>
     mockCopyOrShareInviteLink(...args),
+  toggleReaction: (...args: unknown[]) => mockToggleReaction(...args),
+  notifyReactionChanged: jest.fn(),
+  subscribeReactionChanged: () => () => undefined,
   subscribeSocialChanged: () => () => undefined,
 }));
 
@@ -127,6 +131,7 @@ describe('Telas Social (Conexões), Contas Bloqueadas e Perfil de Amigo', () => 
     mockUnblockUser.mockResolvedValue({ ok: true });
     mockFollowUser.mockResolvedValue({ ok: true, estado: 'pendente' });
     mockCancelOrUnfollowUser.mockResolvedValue({ ok: true });
+    mockToggleReaction.mockResolvedValue({ ok: true, nextReaction: 'curtir' });
   });
 
   it('renderiza Conexões com solicitações, link de convite, seguidores (com confirmação inline) e seguindo', async () => {
@@ -301,6 +306,10 @@ describe('Telas Social (Conexões), Contas Bloqueadas e Perfil de Amigo', () => 
           unidade: 'paginas',
           data: '2026-12-27T12:00:00Z',
           comentarioTexto: 'A virada da segunda parte prende demais.',
+          reactions: {
+            counts: { curtir: 2, aplaudir: 1, surpresa: 0, fogo: 0 },
+            myReaction: null,
+          },
         },
       ],
     };
@@ -320,6 +329,18 @@ describe('Telas Social (Conexões), Contas Bloqueadas e Perfil de Amigo', () => 
     });
     expect(getByTestId('friend-journey-card-j-1')).toBeTruthy();
     expect(getByTestId('friend-comment-r-1')).toBeTruthy();
+    expect(getByTestId('reaction-bar-r-1')).toBeTruthy();
+
+    await fireEvent.press(getByTestId('reaction-btn-r-1-curtir'));
+    await waitFor(() => {
+      expect(mockToggleReaction).toHaveBeenCalledWith(
+        'user-me',
+        'r-1',
+        'curtir',
+        null
+      );
+      expect(getByTestId('reaction-count-r-1-curtir').props.children).toBe(3);
+    });
   });
 
   it('alinha contador de Seguindo (somente aceitos), separa pendentes enviados e sinaliza incomingPending na busca', async () => {

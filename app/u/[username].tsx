@@ -14,6 +14,7 @@ import {
 } from 'lucide-react-native';
 
 import { CoverImage } from '@/components/CoverImage';
+import { ReactionBar } from '@/components/ReactionBar';
 import { StatusIcon } from '@/components/StatusIcon';
 import { useOptionalAuth } from '@/lib/auth';
 import {
@@ -27,12 +28,17 @@ import {
   declineOrRemoveFollower,
   fetchFriendProfileByUsername,
   followUser,
+  notifyReactionChanged,
+  subscribeReactionChanged,
   subscribeSocialChanged,
+  toggleReaction,
 } from '@/lib/social';
 import {
+  applyOptimisticReaction,
   formatFriendProgressSentence,
   type FriendJourneyCard,
   type FriendProfileDetail,
+  type ReactionTipo,
 } from '@/lib/social-schemas';
 import { formatRatingPtBr } from '@/lib/summary';
 import { useTheme } from '@/lib/theme';
@@ -120,6 +126,9 @@ export default function FriendProfileScreen() {
   );
 
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [busyReactionIds, setBusyReactionIds] = useState<
+    Readonly<Record<string, boolean>>
+  >({});
 
   const requestIdRef = useRef(0);
   const loadKey = entityKey ? `${entityKey}:${reloadNonce}` : null;
@@ -133,6 +142,28 @@ export default function FriendProfileScreen() {
   useEffect(() => {
     return subscribeSocialChanged(() => {
       setReloadNonce((prev) => prev + 1);
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribeReactionChanged(({ registroId, summary }) => {
+      setProfileState((prev) => {
+        if (
+          !prev.detail ||
+          !prev.detail.recentActivities.some((a) => a.registroId === registroId)
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          detail: {
+            ...prev.detail,
+            recentActivities: prev.detail.recentActivities.map((a) =>
+              a.registroId === registroId ? { ...a, reactions: summary } : a
+            ),
+          },
+        };
+      });
     });
   }, []);
 
@@ -228,6 +259,77 @@ export default function FriendProfileScreen() {
     });
     setReloadNonce((prev) => prev + 1);
   }, []);
+
+  const handleToggleReaction = useCallback(
+    async (registroId: string, tipo: ReactionTipo) => {
+      if (!userId || !detail || busyReactionIds[registroId]) return;
+      const target = detail.recentActivities.find(
+        (act) => act.registroId === registroId
+      );
+      if (!target) return;
+
+      const previousSummary = target.reactions;
+      const { nextSummary } = applyOptimisticReaction(previousSummary, tipo);
+
+      updateUi((u) => ({ ...u, actionError: null }));
+      setBusyReactionIds((prev) => ({ ...prev, [registroId]: true }));
+      setProfileState((prev) => {
+        if (!prev.detail || prev.entityKey !== entityKey) return prev;
+        return {
+          ...prev,
+          detail: {
+            ...prev.detail,
+            recentActivities: prev.detail.recentActivities.map((act) =>
+              act.registroId === registroId
+                ? { ...act, reactions: nextSummary }
+                : act
+            ),
+          },
+        };
+      });
+
+      try {
+        const res = await toggleReaction(
+          userId,
+          registroId,
+          tipo,
+          previousSummary.myReaction
+        );
+
+        if (!res.ok) {
+          setProfileState((prev) => {
+            if (!prev.detail || prev.entityKey !== entityKey) return prev;
+            return {
+              ...prev,
+              detail: {
+                ...prev.detail,
+                recentActivities: prev.detail.recentActivities.map((act) =>
+                  act.registroId === registroId
+                    ? { ...act, reactions: previousSummary }
+                    : act
+                ),
+              },
+            };
+          });
+          updateUi((u) => ({
+            ...u,
+            actionError:
+              res.error ?? 'Não foi possível atualizar sua reação agora.',
+          }));
+          return;
+        }
+
+        notifyReactionChanged({ registroId, summary: nextSummary });
+      } finally {
+        setBusyReactionIds((prev) => {
+          const next = { ...prev };
+          delete next[registroId];
+          return next;
+        });
+      }
+    },
+    [userId, detail, entityKey, busyReactionIds, updateUi]
+  );
 
   const handleFollow = async () => {
     if (!userId || !detail || busyAction) return;
@@ -935,6 +1037,16 @@ export default function FriendProfileScreen() {
                               ) : null}
                             </View>
                           </View>
+
+                          {/* 4 reações oficiais (Stitch PerfilAmigoVisivelClaro) */}
+                          <ReactionBar
+                            registroId={act.registroId}
+                            reactions={act.reactions}
+                            busy={Boolean(busyReactionIds[act.registroId])}
+                            onToggle={(registroId, tipo) => {
+                              void handleToggleReaction(registroId, tipo);
+                            }}
+                          />
                         </View>
                       ))}
                     </View>

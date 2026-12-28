@@ -1,9 +1,11 @@
 import { z } from 'zod';
 
 import {
+  computeJourneyProgress,
   formatNumberPtBr,
   formatRecordDeltaLabel,
   formatRecordPrimaryLabel,
+  formatRelativeUpdatePtBr,
   type ProgressRecord,
 } from './journey-schemas';
 import type { ItemTipo, ItemUnidade } from './library-schemas';
@@ -61,6 +63,37 @@ export interface FriendJourneyCard {
   readonly updatedAt: string;
 }
 
+export const REACTION_TYPES = [
+  'curtir',
+  'aplaudir',
+  'surpresa',
+  'fogo',
+] as const;
+
+export type ReactionTipo = (typeof REACTION_TYPES)[number];
+
+export const reactionTypeSchema = z.enum(REACTION_TYPES);
+
+export const REACTION_META: Record<
+  ReactionTipo,
+  {
+    readonly label: string;
+    readonly iconName: 'heart' | 'thumbs-up' | 'sparkles' | 'flame';
+  }
+> = {
+  curtir: { label: 'Curtir', iconName: 'heart' },
+  aplaudir: { label: 'Aplaudir', iconName: 'thumbs-up' },
+  surpresa: { label: 'Surpresa', iconName: 'sparkles' },
+  fogo: { label: 'Fogo', iconName: 'flame' },
+};
+
+export type ReactionCounts = Readonly<Record<ReactionTipo, number>>;
+
+export interface ReactionSummary {
+  readonly counts: ReactionCounts;
+  readonly myReaction: ReactionTipo | null;
+}
+
 export interface FriendActivityItem {
   readonly registroId: string;
   readonly jornadaId: string;
@@ -77,6 +110,12 @@ export interface FriendActivityItem {
   readonly unidade: ItemUnidade | null;
   readonly data: string;
   readonly comentarioTexto: string | null;
+  readonly reactions: ReactionSummary;
+}
+
+export interface ActivityFeedItem extends FriendActivityItem {
+  readonly author: SocialProfileSummary;
+  readonly createdAt: string;
 }
 
 export interface FriendProfileDetail {
@@ -196,4 +235,122 @@ export function formatFriendProgressSentence(
     return `Assistiu ${primary}${deltaPart}`;
   }
   return `Atualizou para ${primary}${totalPart}${deltaPart}`;
+}
+
+export function createEmptyReactionSummary(): ReactionSummary {
+  return {
+    counts: {
+      curtir: 0,
+      aplaudir: 0,
+      surpresa: 0,
+      fogo: 0,
+    },
+    myReaction: null,
+  };
+}
+
+export function summarizeReactions(
+  rows: readonly { readonly usuario_id: string; readonly tipo: string }[],
+  meId: string
+): ReactionSummary {
+  const counts: Record<ReactionTipo, number> = {
+    curtir: 0,
+    aplaudir: 0,
+    surpresa: 0,
+    fogo: 0,
+  };
+  let myReaction: ReactionTipo | null = null;
+
+  for (const row of rows) {
+    const parsed = reactionTypeSchema.safeParse(row.tipo);
+    if (!parsed.success) continue;
+    counts[parsed.data] += 1;
+    if (row.usuario_id === meId) {
+      myReaction = parsed.data;
+    }
+  }
+
+  return { counts, myReaction };
+}
+
+export function applyOptimisticReaction(
+  current: ReactionSummary,
+  nextTipo: ReactionTipo
+): {
+  readonly nextSummary: ReactionSummary;
+  readonly action: 'remove' | 'upsert';
+} {
+  const nextCounts: Record<ReactionTipo, number> = {
+    ...current.counts,
+  };
+
+  if (current.myReaction === nextTipo) {
+    nextCounts[nextTipo] = Math.max(0, nextCounts[nextTipo] - 1);
+    return {
+      nextSummary: { counts: nextCounts, myReaction: null },
+      action: 'remove',
+    };
+  }
+
+  if (current.myReaction) {
+    nextCounts[current.myReaction] = Math.max(
+      0,
+      nextCounts[current.myReaction] - 1
+    );
+  }
+  nextCounts[nextTipo] += 1;
+
+  return {
+    nextSummary: { counts: nextCounts, myReaction: nextTipo },
+    action: 'upsert',
+  };
+}
+
+export function computeActivityProgressPercent(
+  item: Pick<
+    FriendActivityItem,
+    'tipo' | 'status' | 'unidade' | 'total' | 'valorAtual' | 'temporada' | 'episodio' | 'data'
+  >
+): number | null {
+  if (item.status !== 'em_andamento') return null;
+  const computed = computeJourneyProgress({
+    tipo: item.tipo,
+    total: item.total,
+    unidade: item.unidade,
+    status: item.status,
+    latest: {
+      valorAtual: item.valorAtual,
+      temporada: item.temporada,
+      episodio: item.episodio,
+      data: item.data,
+    },
+  });
+  return computed.percent;
+}
+
+export function formatActivityTimestampPtBr(
+  iso: string,
+  now: Date = new Date()
+): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return formatRelativeUpdatePtBr(iso);
+  }
+
+  const diffMs = now.getTime() - parsed.getTime();
+  if (diffMs < 0) {
+    return 'agora';
+  }
+  const diffMin = Math.floor(diffMs / 60000);
+  if (diffMin < 1) return 'agora';
+  if (diffMin < 60) return `há ${diffMin} min`;
+
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `há ${diffHours} h`;
+
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) return 'ontem';
+  if (diffDays < 7) return `há ${diffDays} dias`;
+
+  return formatRelativeUpdatePtBr(iso);
 }

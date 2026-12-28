@@ -87,6 +87,23 @@ jest.mock('@/lib/account', () => ({
   deleteUserAccount: (...args: unknown[]) => mockDeleteUserAccount(...args),
 }));
 
+const mockFetchSocialOverview = jest.fn();
+const mockFetchFriendsActivityFeed = jest.fn();
+const mockToggleReaction = jest.fn();
+const mockCopyOrShareInviteLink = jest.fn();
+
+jest.mock('@/lib/social', () => ({
+  fetchSocialOverview: (...args: unknown[]) => mockFetchSocialOverview(...args),
+  fetchFriendsActivityFeed: (...args: unknown[]) =>
+    mockFetchFriendsActivityFeed(...args),
+  toggleReaction: (...args: unknown[]) => mockToggleReaction(...args),
+  copyOrShareInviteLink: (...args: unknown[]) =>
+    mockCopyOrShareInviteLink(...args),
+  notifyReactionChanged: jest.fn(),
+  subscribeReactionChanged: () => () => undefined,
+  subscribeSocialChanged: () => () => undefined,
+}));
+
 const SAMPLE_DETAIL: JourneyDetail = {
   jornadaId: '11111111-1111-1111-1111-111111111111',
   itemId: '22222222-2222-2222-2222-222222222222',
@@ -172,6 +189,21 @@ const SAMPLE_HOME_ENTRIES: LibraryEntry[] = [
 describe('Tela Início — listagem de itens em andamento e acesso rápido ao detalhe', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockFetchSocialOverview.mockResolvedValue({
+      ok: true,
+      data: { requests: [], followers: [], following: [], blockedCount: 0 },
+    });
+    mockFetchFriendsActivityFeed.mockResolvedValue({
+      ok: true,
+      items: [],
+      hasAcceptedFollowings: false,
+    });
+    mockToggleReaction.mockResolvedValue({ ok: true, nextReaction: 'curtir' });
+    mockCopyOrShareInviteLink.mockResolvedValue({
+      ok: true,
+      mode: 'copied',
+      url: 'https://trilou.app/u/camilarocha',
+    });
   });
 
   it('filtra apenas itens em andamento, exibe progresso e abre /jornada/[id] ao tocar', async () => {
@@ -236,6 +268,159 @@ describe('Tela Início — listagem de itens em andamento e acesso rápido ao de
     await fireEvent.press(getByTestId('inicio-retry-button'));
     await waitFor(() => {
       expect(getByTestId('inicio-empty-state')).toBeTruthy();
+    });
+  });
+
+  it('exibe atalho social com badge de pendentes e aba Atividade com reações otimistas e rollback em erro', async () => {
+    mockFetchUserLibrary.mockResolvedValueOnce({
+      ok: true,
+      entries: SAMPLE_HOME_ENTRIES,
+    });
+    mockFetchSocialOverview.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        requests: [
+          {
+            id: 'u-rafa',
+            nome: 'Rafael Costa',
+            username: 'rafacosta',
+            publico: false,
+            createdAt: '2026-12-27T10:00:00Z',
+          },
+        ],
+        followers: [],
+        following: [],
+        blockedCount: 0,
+      },
+    });
+    mockFetchFriendsActivityFeed.mockResolvedValueOnce({
+      ok: true,
+      hasAcceptedFollowings: true,
+      items: [
+        {
+          registroId: 'reg-1',
+          jornadaId: 'jor-1',
+          author: {
+            id: 'u-lucas',
+            nome: 'Lucas Mendes',
+            username: 'lucasmendes',
+            publico: true,
+          },
+          tipo: 'livro',
+          titulo: 'Torto Arado',
+          coverUrl: null,
+          status: 'em_andamento',
+          nota: 4.5,
+          valorAtual: 182,
+          avanco: 34,
+          temporada: null,
+          episodio: null,
+          total: 264,
+          unidade: 'paginas',
+          data: '2026-12-27T12:00:00Z',
+          createdAt: '2026-12-27T12:00:00Z',
+          comentarioTexto: 'Leitura incrível!',
+          reactions: {
+            counts: { curtir: 3, aplaudir: 1, surpresa: 0, fogo: 2 },
+            myReaction: 'curtir',
+          },
+        },
+      ],
+    });
+
+    const { getByTestId } = await render(
+      <ThemeProvider initialPreference="dark">
+        <InicioScreen />
+      </ThemeProvider>
+    );
+
+    await waitFor(() => {
+      expect(getByTestId('inicio-social-badge')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId('inicio-social-button'));
+    expect(mockPush).toHaveBeenCalledWith('/social');
+
+    // Alterna para aba Atividade
+    await fireEvent.press(getByTestId('inicio-tab-atividade'));
+    await waitFor(() => {
+      expect(getByTestId('inicio-activity-list')).toBeTruthy();
+    });
+
+    expect(getByTestId('activity-card-reg-1')).toBeTruthy();
+    expect(getByTestId('activity-comment-reg-1')).toBeTruthy();
+
+    // Troca de curtir -> fogo com sucesso
+    mockToggleReaction.mockResolvedValueOnce({ ok: true, nextReaction: 'fogo' });
+    await fireEvent.press(getByTestId('reaction-btn-reg-1-fogo'));
+    await waitFor(() => {
+      expect(mockToggleReaction).toHaveBeenCalledWith(
+        'user-1',
+        'reg-1',
+        'fogo',
+        'curtir'
+      );
+      expect(getByTestId('reaction-count-reg-1-fogo').props.children).toBe(3);
+      expect(getByTestId('reaction-count-reg-1-curtir').props.children).toBe(2);
+    });
+
+    // Erro ao reagir executa rollback e exibe banner de erro
+    mockToggleReaction.mockResolvedValueOnce({
+      ok: false,
+      nextReaction: 'fogo',
+      error: 'Sem permissão.',
+    });
+    await fireEvent.press(getByTestId('reaction-btn-reg-1-aplaudir'));
+    await waitFor(() => {
+      expect(getByTestId('inicio-activity-error-banner')).toBeTruthy();
+      expect(getByTestId('reaction-count-reg-1-fogo').props.children).toBe(3);
+      expect(getByTestId('reaction-count-reg-1-aplaudir').props.children).toBe(
+        1
+      );
+    });
+  });
+
+  it('trata estado erro e vazio na aba Atividade com Tentar novamente, Encontrar amigos e Copiar link', async () => {
+    mockFetchUserLibrary.mockResolvedValueOnce({
+      ok: true,
+      entries: [],
+    });
+    mockFetchFriendsActivityFeed
+      .mockResolvedValueOnce({
+        ok: false,
+        items: [],
+        hasAcceptedFollowings: false,
+        error: 'Sem conexão.',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        items: [],
+        hasAcceptedFollowings: false,
+      });
+
+    const { getByTestId } = await render(
+      <ThemeProvider initialPreference="light">
+        <InicioScreen />
+      </ThemeProvider>
+    );
+
+    await fireEvent.press(getByTestId('inicio-tab-atividade'));
+    await waitFor(() => {
+      expect(getByTestId('inicio-activity-error')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId('inicio-activity-retry'));
+    await waitFor(() => {
+      expect(getByTestId('inicio-activity-empty')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId('inicio-activity-find-friends'));
+    expect(mockPush).toHaveBeenCalledWith('/social');
+
+    await fireEvent.press(getByTestId('inicio-activity-copy-invite'));
+    await waitFor(() => {
+      expect(mockCopyOrShareInviteLink).toHaveBeenCalledWith('camilarocha');
+      expect(getByTestId('inicio-activity-success-banner')).toBeTruthy();
     });
   });
 });
