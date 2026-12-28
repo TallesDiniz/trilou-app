@@ -51,7 +51,8 @@ A base das Entregas 1, 2 e 3 está concluída na `v1.0.0`. A evolução segue em
 ### Onda 1 (v1.1 — Fundação do Roadmap)
 - **Tarefa 1.1 — Migração incremental + bucket `avatares` + RLS:**
   - Nova migração SQL incremental (sem editar migrações antigas) adicionando `perfis.bio`, `perfis.avatar_preset`, `perfis.avatar_url`, `itens.fonte_externa`, `itens.external_id` e `jornadas.numero_ciclo` (`>= 1`, padrão `1`).
-  - Bucket privado `avatares` (`{user_id}/avatar.webp`, limite 300 KB, `jpeg/png/webp`), escrita/exclusão só pelo dono e leitura para autenticados sem bloqueio bidirecional.
+  - Bucket privado `avatares` (`{user_id}/avatar.{ext}`, com `ext` em `jpg`, `jpeg`, `png`, `webp`, sobrescrevendo/removendo o arquivo anterior ao trocar de foto; limite 300 KB; tipos aceitos `image/jpeg`, `image/png`, `image/webp`), escrita/exclusão só pelo dono e leitura para autenticados sem bloqueio bidirecional.
+  - Exclusão definitiva de conta (LGPD — Edge Function `excluir-conta`) atualizada para remover também os arquivos do usuário no bucket `avatares` (além de `capas`), evitando arquivos órfãos.
   - Regeneração de `lib/database.types.ts` e atualização da suíte `npm run test:rls` cobrindo os novos campos e o bucket `avatares` (dono, anônimo, autenticado não bloqueado e bloqueado).
 - **Tarefa 1.2 — Configurações dedicada (`/configuracoes`) fora da navbar:**
   - Rota dedicada `/configuracoes` fora da barra de abas, acessada pelo ícone de engrenagem no Perfil.

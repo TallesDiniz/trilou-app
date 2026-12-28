@@ -28,7 +28,7 @@ Sem alterar migrações já aplicadas na `v1.0.0`, a Tarefa 1.1 adiciona a funda
 - **`perfis`:** novos campos opcionais `bio` (texto curto), `avatar_preset` (identificador do avatar SVG local) e `avatar_url` (caminho do avatar no Storage).
 - **`itens`:** novos campos opcionais `fonte_externa` (ex.: `tmdb`, `google_books`, `open_library`, `rawg`) e `external_id`, preparando para a busca por APIs da Onda 2 e para o botão "+ Quero consumir" da Onda 4.
 - **`jornadas`:** novo campo `numero_ciclo` (`integer not null default 1 check (numero_ciclo >= 1)`) para suportar explicitamente **Reler / Reassistir / Rejogar** com histórico separado por ciclo.
-- **Storage de avatares:** novo bucket privado `avatares`, caminho `{user_id}/avatar.webp`, tipos aceitos `image/jpeg`, `image/png`, `image/webp` e limite de **300 KB**. Escrita/exclusão apenas pelo dono (`auth.uid() = user_id`); leitura permitida para usuários autenticados sem bloqueio bidirecional com o dono.
+- **Storage de avatares:** novo bucket privado `avatares`, caminho `{user_id}/avatar.{ext}` (`ext` em `jpg`, `jpeg`, `png`, `webp`, sobrescrevendo/removendo o arquivo anterior ao trocar de foto), tipos aceitos `image/jpeg`, `image/png`, `image/webp` e limite de **300 KB**. Escrita/exclusão apenas pelo dono (`auth.uid() = user_id`); leitura permitida para usuários autenticados sem bloqueio bidirecional com o dono. A exclusão definitiva de conta (LGPD — Edge Function `excluir-conta`) também remove os arquivos do usuário no bucket `avatares` (além de `capas`), evitando arquivos órfãos.
 
 ### Extensões futuras previstas (Ondas 2 a 5)
 - **Onda 2:** tabela leve de cache de catálogo externo (via Edge Function) respeitando limites gratuitos.
