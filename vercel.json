@@ -7,11 +7,11 @@
   "rewrites": [
     {
       "source": "/u/:username",
-      "destination": "/u/_dynamic.html"
+      "destination": "/u/_dynamic"
     },
     {
       "source": "/jornada/:id",
-      "destination": "/jornada/_dynamic.html"
+      "destination": "/jornada/_dynamic"
     }
   ],
   "headers": [
