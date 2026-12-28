@@ -40,7 +40,7 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 ## Evolução pós-v1.0.0 (Caminho 3 — Híbrido em 5 Ondas)
 | Onda / Tarefa | Status | Branch | Observações |
 |---|---|---|---|
-| Onda 1 — Tarefa 1.1: Migração incremental (`bio`, `avatar_*`, `fonte_externa`, `external_id`, `numero_ciclo`), bucket `avatares` e `test:rls` | em revisão | `feat/onda-1-1-schema-avatares-rls` | Migração `20261228235140_onda_1_1_schema_avatares_rls`, tipos, `excluir-conta` e testes RLS |
+| Onda 1 — Tarefa 1.1: Migração incremental (`bio`, `avatar_*`, `fonte_externa`, `external_id`, `numero_ciclo`), bucket `avatares` e `test:rls` | aprovada (aguardando merge) | `feat/onda-1-1-schema-avatares-rls` | Migração `20261228235140_onda_1_1_schema_avatares_rls`, tipos, `excluir-conta` v3 e testes RLS; parecer `revisor`: APROVADO |
 | Onda 1 — Tarefa 1.2: Tela dedicada `/configuracoes` fora da navbar | pendente | — | Acessada pelo ícone de engrenagem no Perfil |
 | Onda 1 — Tarefa 1.3: Reler / Reassistir / Rejogar na tela Detalhe | pendente | — | Usa `jornadas.numero_ciclo` com histórico separado por ciclo |
 | Onda 2: Catálogo Automático (TMDB, Google Books/Open Library, RAWG), Desktop responsivo (`>= 1024px`) e Animações (Reanimated v4) | planejada | — | Edge Function + cache leve; cursos manuais; `prefers-reduced-motion` |
