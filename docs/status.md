@@ -34,7 +34,7 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 | Tarefa | Status | Branch | Parecer do Revisor |
 |---|---|---|---|
 | 6. Social: perfis, busca, convite, seguidores, solicitações e bloqueios | concluída | `feat/entrega-3a-social-perfis-seguidores-bloqueios` (PR #10 mergeado em `main`) | ajustes da revisão aplicados, CI verde e mergeado |
-| 7. Social: atividade de amigos no Início e reações | em revisão | `feat/entrega-3b-atividade-inicio-reacoes` | pendente |
+| 7. Social: atividade de amigos no Início e reações | concluída | `feat/entrega-3b-atividade-inicio-reacoes` (PR #11 mergeado em `main`) | aprovada, melhorias aplicadas, CI verde e mergeado |
 
 ## Decisões técnicas
 - Testes unitários e de integração/RLS: **Jest** (`npm test` e `npm run test:rls`).
