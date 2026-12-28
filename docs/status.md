@@ -36,6 +36,17 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 | 6. Social: perfis, busca, convite, seguidores, solicitações e bloqueios | concluída | `feat/entrega-3a-social-perfis-seguidores-bloqueios` (PR #10 mergeado em `main`) | ajustes da revisão aplicados, CI verde e mergeado |
 | 7. Social: atividade de amigos no Início e reações | concluída | `feat/entrega-3b-atividade-inicio-reacoes` (PR #11 mergeado em `main`) | aprovada, melhorias aplicadas, CI verde e mergeado |
 
+## Evolução pós-v1.0.0 (Caminho 3 — Híbrido em 5 Ondas)
+| Onda / Tarefa | Status | Branch | Observações |
+|---|---|---|---|
+| Onda 1 — Tarefa 1.1: Migração incremental (`bio`, `avatar_*`, `fonte_externa`, `external_id`, `numero_ciclo`), bucket `avatares` e `test:rls` | pendente | — | Aguardando aprovação do plano curto |
+| Onda 1 — Tarefa 1.2: Tela dedicada `/configuracoes` fora da navbar | pendente | — | Acessada pelo ícone de engrenagem no Perfil |
+| Onda 1 — Tarefa 1.3: Reler / Reassistir / Rejogar na tela Detalhe | pendente | — | Usa `jornadas.numero_ciclo` com histórico separado por ciclo |
+| Onda 2: Catálogo Automático (TMDB, Google Books/Open Library, RAWG), Desktop responsivo (`>= 1024px`) e Animações (Reanimated v4) | planejada | — | Edge Function + cache leve; cursos manuais; `prefers-reduced-motion` |
+| Onda 3: Foto de perfil (presets SVG + upload), Perfil estilo Instagram, Badges evolutivas (GitHub) e Rewind (Mensal/Anual) | planejada | — | Usa bucket `avatares` (300 KB) e `perfis.bio`/`avatar_*` |
+| Onda 4: Notificações in-app (triggers), feed público de resenhas/resumos e botão "+ Quero consumir" | planejada | — | Soma ao social da v1.0.0 (seguidores, solicitações, convites, bloqueios) |
+| Onda 5: Posts estilo Reddit/X (somente texto + card opcional + spoiler), comentários sociais (1 nível) e moderação básica | planejada | — | Sem upload livre de imagens; tabela separada de `comentarios` (resenha 1:1) |
+
 ## Decisões técnicas
 - Testes unitários e de integração/RLS: **Jest** (`npm test` e `npm run test:rls`).
 - Linter: **ESLint** (`npm run lint`).
@@ -51,3 +62,8 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 - Social — Perfis, seguidores, solicitações e bloqueios (Tarefa 6 / Entrega 3A): migrações `20261227210021_rpc_listar_meus_bloqueios.sql` e `20261227210218_fix_listar_meus_bloqueios_invoker_wrapper.sql` (wrapper `SECURITY INVOKER` em `public.listar_meus_bloqueios()` delegando para `app_private.listar_meus_bloqueios()` com `set search_path = ''`, 0 alertas no Advisor e validado em `npm run test:rls`), validação Zod e serviços em `lib/social-schemas.ts` e `lib/social.ts`, rotas `app/social.tsx`, `app/bloqueados.tsx`, `app/u/[username].tsx` e atalhos de conexões/convite/bloqueados em `app/(tabs)/perfil.tsx`. Em hospedagem web estática (`output: "static"`), o link direto `/u/[username]` requer regra de rewrite `/u/* -> /u/[username].html` (análogo a `/jornada/[id]`).
 - Social — Atividade de amigos no Início e Reações (Tarefa 7 / Entrega 3B): sem nova migração nem dependência (usa `public.reacoes` e RLS já existentes); validação Zod e helpers puros de reações em `lib/social-schemas.ts`, feed `fetchFriendsActivityFeed` (apenas seguimentos `aceito`, deduplicação de comentário por `jornadaId`, capas assinadas em lote e propagação de erros) e `toggleReaction` (`upsert`/`delete` 1 reação por usuário por registro) em `lib/social.ts`, componentes reutilizáveis `components/ReactionBar.tsx` e `components/ActivityFeedCard.tsx`, seletor segmentado `Em andamento | Atividade` + atalho social com badge em `app/(tabs)/index.tsx` e barra de reações integrada em `app/u/[username].tsx`.
 - Deploy Web (Vercel): configurado via `vercel.json` (`npm run export:web` -> `dist`, `cleanUrls: true`, `trailingSlash: false`, rewrites `/u/:username -> /u/[username].html` e `/jornada/:id -> /jornada/[id].html`, headers de segurança e cache imutável em `/_expo/static/*`), favicon em `public/favicon.svg` + metadados em `app/+html.tsx`, e remoção de `.github/workflows/cd.yml` e `eas.json` (foco exclusivo em deploy web).
+- Roadmap pós-v1.0.0 (aprovado): estratégia **Caminho 3 — Híbrido em 5 Ondas** (uma tarefa por vez, mantendo tudo da `v1.0.0`). Restrição obrigatória **100% gratuito e não-comercial**, protegendo os limites do Supabase Free (500 MB DB, 1 GB Storage, 5 GB egress):
+  - **Migrações sempre incrementais:** nunca editar migrações antigas já aplicadas na `v1.0.0`.
+  - **Catálogo externo (Onda 2):** via Edge Function + cache leve usando **TMDB** (filmes/séries, atribuição obrigatória), **Google Books + Open Library** (livros) e **RAWG** (jogos até 20k req/mês com link ativo); cursos permanecem manuais.
+  - **Configurações (Onda 1 — Tarefa 1.2):** rota dedicada `/configuracoes` fora da navbar, acessada por ícone de engrenagem no Perfil.
+  - **Comunidade (Onda 5):** posts restritos a **somente texto + card opcional de obra** (tag de spoiler, sem upload livre de imagens) e comentários sociais (1 nível de resposta) em tabela separada da tabela `comentarios` atual (resenha 1:1 do dono).

@@ -11,14 +11,27 @@
 | reacoes | usuario_id, registro_id, tipo (única por usuário e registro) |
 
 ## Regras de modelagem e visibilidade
-- **Comentários:** ficam em tabela própria porque o RLS protege linhas, não colunas.
+- **Comentários (resenha 1:1 do dono):** ficam em tabela própria (`comentarios`) porque o RLS protege linhas, não colunas. Esta tabela guarda exclusivamente a **resenha do dono da jornada (1:1)**; comentários sociais de terceiros em atividades/posts entrarão em **tabela separada na Onda 5** (1 nível de resposta), sem conflitar com `comentarios`.
 - **E-mail:** fica só em `auth.users` (nunca duplicar em `perfis`).
 - **Unidades:** páginas ou % (livro), episódios (série), visto (filme), horas (jogo), módulos (curso).
 - **Datas com precisão (`inicio`/`fim`):** armazenadas como `date` normalizado para o dia 1 quando a precisão for `mes` ou `ano` (`null` quando `desconhecida`), junto de `inicio_precisao` / `fim_precisao` com valores permitidos: `'dia' | 'mes' | 'ano' | 'desconhecida'`.
-- **Perfis:** `nome` e `username` são visíveis para usuários autenticados (para busca e link de convite), exceto quando houver bloqueio entre os usuários. Perfil privado protege `jornadas`, `registros`, `comentarios` e `itens`.
+- **Perfis:** `nome` e `username` (e, a partir da Onda 1, `bio`, `avatar_preset` e `avatar_url`) são visíveis para usuários autenticados (para busca e link de convite), exceto quando houver bloqueio entre os usuários. Perfil privado protege `jornadas`, `registros`, `comentarios` e `itens`.
 - **Bloqueios:** efeito bidirecional na visibilidade (nenhum vê perfil, jornadas, registros ou comentários do outro). Apenas o `bloqueador_id` pode ler/inserir/remover seus próprios registros em `bloqueios`; a checagem de visibilidade nas outras tabelas usa função SQL `security definer` com `search_path` fixo.
 - **Jornada visível a outro:** não privada E (perfil público OU seguimento aceito) E sem bloqueio (em nenhuma direção).
 - **Comentário visível a outro:** jornada visível E `comentario_publico = true`.
 - **Itens e registros:** cada pessoa tem seus próprios itens e pode ter mais de uma jornada para o mesmo item (ex.: releitura). Um `item` é visível a outro usuário se existir ao menos uma jornada visível ligada a ele; `registros` seguem a visibilidade da respectiva jornada.
 - **Reações:** `tipo` restrito por check constraint (`'curtir'`, `'aplaudir'`, `'surpresa'`, `'fogo'`). Só pode ler/criar reação quem consegue ver a jornada do `registro`; só o dono da reação pode removê-la.
 - **Storage de capas:** bucket privado `capas`, caminho `{user_id}/{item_id}.{ext}`, tipos aceitos `image/jpeg`, `image/png`, `image/webp` e limite de 2 MB. Escrita/exclusão apenas quando `auth.uid() = user_id`; leitura segue a mesma regra de visibilidade do item/jornada.
+
+## Evolução pós-v1.0.0 (Onda 1 — Tarefa 1.1, migração incremental)
+Sem alterar migrações já aplicadas na `v1.0.0`, a Tarefa 1.1 adiciona a fundação de banco e Storage para as próximas ondas:
+- **`perfis`:** novos campos opcionais `bio` (texto curto), `avatar_preset` (identificador do avatar SVG local) e `avatar_url` (caminho do avatar no Storage).
+- **`itens`:** novos campos opcionais `fonte_externa` (ex.: `tmdb`, `google_books`, `open_library`, `rawg`) e `external_id`, preparando para a busca por APIs da Onda 2 e para o botão "+ Quero consumir" da Onda 4.
+- **`jornadas`:** novo campo `numero_ciclo` (`integer not null default 1 check (numero_ciclo >= 1)`) para suportar explicitamente **Reler / Reassistir / Rejogar** com histórico separado por ciclo.
+- **Storage de avatares:** novo bucket privado `avatares`, caminho `{user_id}/avatar.webp`, tipos aceitos `image/jpeg`, `image/png`, `image/webp` e limite de **300 KB**. Escrita/exclusão apenas pelo dono (`auth.uid() = user_id`); leitura permitida para usuários autenticados sem bloqueio bidirecional com o dono.
+
+### Extensões futuras previstas (Ondas 2 a 5)
+- **Onda 2:** tabela leve de cache de catálogo externo (via Edge Function) respeitando limites gratuitos.
+- **Onda 3:** tabelas/views de conquistas (badges evolutivas) e agregações para Rewind mensal/anual.
+- **Onda 4:** tabela `notificacoes` alimentada por triggers no banco (novo seguidor, solicitação, aceitação, reação) com RLS restrita ao destinatário.
+- **Onda 5:** tabelas separadas para `posts` (somente texto + referência opcional de obra + flag de spoiler, sem upload de imagens), `comentarios_sociais` (1 nível de resposta em atividades/posts) e `denuncias` (moderação básica).
