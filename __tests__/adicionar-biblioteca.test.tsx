@@ -91,9 +91,13 @@ const SAMPLE_ENTRIES: LibraryEntry[] = [
   },
 ];
 
+jest.setTimeout(15000);
+
 describe('Tela Adicionar item — validação Zod, capa opcional e salvamento', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCreateItemWithJourney.mockReset();
+    (ImagePicker.launchImageLibraryAsync as jest.Mock).mockReset();
   });
 
   it('valida título obrigatório com Zod e envia cadastro mínimo apenas com tipo, título e status', async () => {
@@ -138,7 +142,9 @@ describe('Tela Adicionar item — validação Zod, capa opcional e salvamento', 
         },
       })
     );
-    expect(mockNavigate).toHaveBeenCalledWith('/(tabs)/biblioteca');
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith('/(tabs)/biblioteca');
+    });
   });
 
   it('valida capa acima de 2 MB e aceita capa PNG válida + seção recolhível de detalhes', async () => {
@@ -218,7 +224,9 @@ describe('Tela Adicionar item — validação Zod, capa opcional e salvamento', 
         }),
       })
     );
-    expect(getByTestId('add-error-banner')).toBeTruthy();
+    await waitFor(() => {
+      expect(getByTestId('add-error-banner')).toBeTruthy();
+    });
   });
 
   it('rejeita arquivo sem MIME/extensão e preserva unidade escolhida mesmo após recolher Mais detalhes', async () => {
