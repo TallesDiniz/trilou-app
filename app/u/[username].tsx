@@ -131,6 +131,7 @@ export default function FriendProfileScreen() {
   >({});
 
   const requestIdRef = useRef(0);
+  const reactionLockRef = useRef<Set<string>>(new Set());
   const loadKey = entityKey ? `${entityKey}:${reloadNonce}` : null;
   const hasSameEntityDetail = Boolean(
     entityKey && profileState.entityKey === entityKey && profileState.detail
@@ -262,7 +263,7 @@ export default function FriendProfileScreen() {
 
   const handleToggleReaction = useCallback(
     async (registroId: string, tipo: ReactionTipo) => {
-      if (!userId || !detail || busyReactionIds[registroId]) return;
+      if (!userId || !detail || reactionLockRef.current.has(registroId)) return;
       const target = detail.recentActivities.find(
         (act) => act.registroId === registroId
       );
@@ -271,6 +272,7 @@ export default function FriendProfileScreen() {
       const previousSummary = target.reactions;
       const { nextSummary } = applyOptimisticReaction(previousSummary, tipo);
 
+      reactionLockRef.current.add(registroId);
       updateUi((u) => ({ ...u, actionError: null }));
       setBusyReactionIds((prev) => ({ ...prev, [registroId]: true }));
       setProfileState((prev) => {
@@ -288,6 +290,27 @@ export default function FriendProfileScreen() {
         };
       });
 
+      const rollback = (message: string) => {
+        setProfileState((prev) => {
+          if (!prev.detail || prev.entityKey !== entityKey) return prev;
+          return {
+            ...prev,
+            detail: {
+              ...prev.detail,
+              recentActivities: prev.detail.recentActivities.map((act) =>
+                act.registroId === registroId
+                  ? { ...act, reactions: previousSummary }
+                  : act
+              ),
+            },
+          };
+        });
+        updateUi((u) => ({
+          ...u,
+          actionError: message,
+        }));
+      };
+
       try {
         const res = await toggleReaction(
           userId,
@@ -297,30 +320,17 @@ export default function FriendProfileScreen() {
         );
 
         if (!res.ok) {
-          setProfileState((prev) => {
-            if (!prev.detail || prev.entityKey !== entityKey) return prev;
-            return {
-              ...prev,
-              detail: {
-                ...prev.detail,
-                recentActivities: prev.detail.recentActivities.map((act) =>
-                  act.registroId === registroId
-                    ? { ...act, reactions: previousSummary }
-                    : act
-                ),
-              },
-            };
-          });
-          updateUi((u) => ({
-            ...u,
-            actionError:
-              res.error ?? 'Não foi possível atualizar sua reação agora.',
-          }));
+          rollback(res.error ?? 'Não foi possível atualizar sua reação agora.');
           return;
         }
 
         notifyReactionChanged({ registroId, summary: nextSummary });
+      } catch {
+        rollback(
+          'Não foi possível atualizar sua reação agora. Verifique sua conexão e tente novamente.'
+        );
       } finally {
+        reactionLockRef.current.delete(registroId);
         setBusyReactionIds((prev) => {
           const next = { ...prev };
           delete next[registroId];
@@ -328,7 +338,7 @@ export default function FriendProfileScreen() {
         });
       }
     },
-    [userId, detail, entityKey, busyReactionIds, updateUi]
+    [userId, detail, entityKey, updateUi]
   );
 
   const handleFollow = async () => {

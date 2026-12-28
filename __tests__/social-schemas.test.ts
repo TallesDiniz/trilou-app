@@ -165,5 +165,8 @@ describe('lib/social-schemas — validação Zod, busca segura, link de convite 
     expect(formatActivityTimestampPtBr('2026-12-26T12:00:00Z', now)).toBe(
       'ontem'
     );
+    expect(formatActivityTimestampPtBr('2026-12-10T12:00:00Z', now)).toBe(
+      '10/12/2026'
+    );
   });
 });

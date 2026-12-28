@@ -92,6 +92,8 @@ export function ReactionBar({
             accessibilityRole="button"
             accessibilityLabel={`${meta.label}${selected ? ', selecionado' : ''}${countLabel}`}
             accessibilityState={{ selected, disabled: busy, busy }}
+            aria-pressed={selected}
+            aria-busy={busy}
             testID={`reaction-btn-${registroId}-${tipo}`}
             className={`min-h-[44px] flex-row items-center justify-center gap-1 rounded-pill px-3 py-2 active:opacity-80 ${
               selected

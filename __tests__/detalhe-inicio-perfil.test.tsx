@@ -87,13 +87,18 @@ jest.mock('@/lib/account', () => ({
   deleteUserAccount: (...args: unknown[]) => mockDeleteUserAccount(...args),
 }));
 
-const mockFetchSocialOverview = jest.fn();
+const mockFetchPendingFollowRequestsCount = jest.fn();
 const mockFetchFriendsActivityFeed = jest.fn();
 const mockToggleReaction = jest.fn();
 const mockCopyOrShareInviteLink = jest.fn();
 
 jest.mock('@/lib/social', () => ({
-  fetchSocialOverview: (...args: unknown[]) => mockFetchSocialOverview(...args),
+  fetchSocialOverview: jest.fn(async () => ({
+    ok: true,
+    data: { requests: [], followers: [], following: [], blockedCount: 0 },
+  })),
+  fetchPendingFollowRequestsCount: (...args: unknown[]) =>
+    mockFetchPendingFollowRequestsCount(...args),
   fetchFriendsActivityFeed: (...args: unknown[]) =>
     mockFetchFriendsActivityFeed(...args),
   toggleReaction: (...args: unknown[]) => mockToggleReaction(...args),
@@ -189,9 +194,9 @@ const SAMPLE_HOME_ENTRIES: LibraryEntry[] = [
 describe('Tela Início — listagem de itens em andamento e acesso rápido ao detalhe', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockFetchSocialOverview.mockResolvedValue({
+    mockFetchPendingFollowRequestsCount.mockResolvedValue({
       ok: true,
-      data: { requests: [], followers: [], following: [], blockedCount: 0 },
+      count: 0,
     });
     mockFetchFriendsActivityFeed.mockResolvedValue({
       ok: true,
@@ -276,22 +281,9 @@ describe('Tela Início — listagem de itens em andamento e acesso rápido ao de
       ok: true,
       entries: SAMPLE_HOME_ENTRIES,
     });
-    mockFetchSocialOverview.mockResolvedValueOnce({
+    mockFetchPendingFollowRequestsCount.mockResolvedValueOnce({
       ok: true,
-      data: {
-        requests: [
-          {
-            id: 'u-rafa',
-            nome: 'Rafael Costa',
-            username: 'rafacosta',
-            publico: false,
-            createdAt: '2026-12-27T10:00:00Z',
-          },
-        ],
-        followers: [],
-        following: [],
-        blockedCount: 0,
-      },
+      count: 1,
     });
     mockFetchFriendsActivityFeed.mockResolvedValueOnce({
       ok: true,
@@ -364,18 +356,17 @@ describe('Tela Início — listagem de itens em andamento e acesso rápido ao de
       expect(getByTestId('reaction-count-reg-1-curtir').props.children).toBe(2);
     });
 
-    // Erro ao reagir executa rollback e exibe banner de erro
-    mockToggleReaction.mockResolvedValueOnce({
-      ok: false,
-      nextReaction: 'fogo',
-      error: 'Sem permissão.',
-    });
+    // Erro (ou rejeição inesperada) ao reagir executa rollback e exibe banner de erro
+    mockToggleReaction.mockRejectedValueOnce(new Error('network drop'));
     await fireEvent.press(getByTestId('reaction-btn-reg-1-aplaudir'));
     await waitFor(() => {
       expect(getByTestId('inicio-activity-error-banner')).toBeTruthy();
       expect(getByTestId('reaction-count-reg-1-fogo').props.children).toBe(3);
       expect(getByTestId('reaction-count-reg-1-aplaudir').props.children).toBe(
         1
+      );
+      expect(getByTestId('reaction-btn-reg-1-fogo').props['aria-pressed']).toBe(
+        true
       );
     });
   });

@@ -2,6 +2,7 @@ import {
   acceptFollowRequest,
   fetchFriendProfileByUsername,
   fetchFriendsActivityFeed,
+  fetchPendingFollowRequestsCount,
   searchSocialProfiles,
   toggleReaction,
 } from '@/lib/social';
@@ -494,5 +495,21 @@ describe('lib/social — tratamento de erros, sanitização, confirmação e ded
     expect(mockDelete).toHaveBeenCalled();
     expect(mockDeleteEq1).toHaveBeenCalledWith('usuario_id', 'user-me');
     expect(mockDeleteEq2).toHaveBeenCalledWith('registro_id', 'r-1');
+  });
+
+  it('consulta contagem leve de solicitações pendentes com head: true', async () => {
+    const mockSelect = jest.fn(() => ({
+      eq: () => ({
+        eq: async () => ({ count: 3, error: null }),
+      }),
+    }));
+    mockFrom.mockReturnValueOnce({ select: mockSelect });
+
+    const res = await fetchPendingFollowRequestsCount('user-me');
+    expect(res).toEqual({ ok: true, count: 3 });
+    expect(mockSelect).toHaveBeenCalledWith('seguidor_id', {
+      count: 'exact',
+      head: true,
+    });
   });
 });

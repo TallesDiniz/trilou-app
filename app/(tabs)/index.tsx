@@ -23,7 +23,7 @@ import type { LibraryEntry } from '@/lib/library-schemas';
 import {
   copyOrShareInviteLink,
   fetchFriendsActivityFeed,
-  fetchSocialOverview,
+  fetchPendingFollowRequestsCount,
   notifyReactionChanged,
   subscribeReactionChanged,
   subscribeSocialChanged,
@@ -106,6 +106,7 @@ export default function InicioScreen() {
   const requestIdRef = useRef(0);
   const activityReqIdRef = useRef(0);
   const badgeReqIdRef = useRef(0);
+  const reactionLockRef = useRef<Set<string>>(new Set());
 
   const loadKey = userId ? `${userId}:${reloadNonce}` : null;
   const hasOwnerHome = Boolean(
@@ -169,12 +170,12 @@ export default function InicioScreen() {
       return;
     }
 
-    void fetchSocialOverview(userId)
+    void fetchPendingFollowRequestsCount(userId)
       .then((res) => {
-        if (reqId !== badgeReqIdRef.current || !res.ok || !res.data) return;
+        if (reqId !== badgeReqIdRef.current || !res.ok) return;
         setPendingBadgeState({
           ownerId: userId,
-          count: res.data.requests.length,
+          count: res.count,
         });
       })
       .catch(() => {
@@ -403,7 +404,7 @@ export default function InicioScreen() {
 
   const handleToggleReaction = useCallback(
     async (registroId: string, tipo: ReactionTipo) => {
-      if (!userId || busyReactionIds[registroId]) return;
+      if (!userId || reactionLockRef.current.has(registroId)) return;
       const target = activityItems.find(
         (item) => item.registroId === registroId
       );
@@ -412,6 +413,7 @@ export default function InicioScreen() {
       const previousSummary = target.reactions;
       const { nextSummary } = applyOptimisticReaction(previousSummary, tipo);
 
+      reactionLockRef.current.add(registroId);
       setActivityActionError(null);
       setBusyReactionIds((prev) => ({ ...prev, [registroId]: true }));
       setActivityState((prev) => ({
@@ -423,6 +425,18 @@ export default function InicioScreen() {
         ),
       }));
 
+      const rollback = (message: string) => {
+        setActivityState((prev) => ({
+          ...prev,
+          items: prev.items.map((item) =>
+            item.registroId === registroId
+              ? { ...item, reactions: previousSummary }
+              : item
+          ),
+        }));
+        setActivityActionError(message);
+      };
+
       try {
         const res = await toggleReaction(
           userId,
@@ -432,22 +446,17 @@ export default function InicioScreen() {
         );
 
         if (!res.ok) {
-          setActivityState((prev) => ({
-            ...prev,
-            items: prev.items.map((item) =>
-              item.registroId === registroId
-                ? { ...item, reactions: previousSummary }
-                : item
-            ),
-          }));
-          setActivityActionError(
-            res.error ?? 'Não foi possível atualizar sua reação agora.'
-          );
+          rollback(res.error ?? 'Não foi possível atualizar sua reação agora.');
           return;
         }
 
         notifyReactionChanged({ registroId, summary: nextSummary });
+      } catch {
+        rollback(
+          'Não foi possível atualizar sua reação agora. Verifique sua conexão e tente novamente.'
+        );
       } finally {
+        reactionLockRef.current.delete(registroId);
         setBusyReactionIds((prev) => {
           const next = { ...prev };
           delete next[registroId];
@@ -455,7 +464,7 @@ export default function InicioScreen() {
         });
       }
     },
-    [userId, busyReactionIds, activityItems]
+    [userId, activityItems]
   );
 
   const whiteOnWine = STATUS_TOKENS.desistido.textColor;

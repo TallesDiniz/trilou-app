@@ -142,6 +142,45 @@ function mapSocialError(
   return fallback;
 }
 
+export interface FetchPendingRequestsCountResult {
+  readonly ok: boolean;
+  readonly count: number;
+  readonly error?: string;
+}
+
+export async function fetchPendingFollowRequestsCount(
+  userId: string
+): Promise<FetchPendingRequestsCountResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      count: 0,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { count, error } = await supabase
+    .from('seguimentos')
+    .select('seguidor_id', { count: 'exact', head: true })
+    .eq('seguido_id', userId)
+    .eq('estado', 'pendente');
+
+  if (error) {
+    return {
+      ok: false,
+      count: 0,
+      error: mapSocialError(
+        error,
+        'Não foi possível verificar suas solicitações pendentes.'
+      ),
+    };
+  }
+
+  return { ok: true, count: count ?? 0 };
+}
+
 export async function fetchSocialOverview(
   userId: string
 ): Promise<FetchSocialOverviewResult> {
@@ -1024,7 +1063,7 @@ export async function fetchFriendsActivityFeed(
     supabase
       .from('jornadas')
       .select(
-        'id, usuario_id, status, nota, updated_at, item:itens(id, tipo, titulo, capa, total, unidade)'
+        'id, usuario_id, status, nota, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade)'
       )
       .in('usuario_id', followedIds)
       .order('updated_at', { ascending: false })

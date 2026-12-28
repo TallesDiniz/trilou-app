@@ -39,7 +39,7 @@ export function ActivityFeedCard({
   const { brand, isDark } = useTheme();
   const statusToken = STATUS_TOKENS[item.status];
   const progressPercent = computeActivityProgressPercent(item);
-  const timestamp = formatActivityTimestampPtBr(item.createdAt || item.data);
+  const timestamp = formatActivityTimestampPtBr(item.data || item.createdAt);
   const useWineAvatar = index % 2 === 1;
   const starStrokeColor = isDark ? brand.amber : brand.navy;
 

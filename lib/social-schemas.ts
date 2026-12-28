@@ -352,5 +352,8 @@ export function formatActivityTimestampPtBr(
   if (diffDays === 1) return 'ontem';
   if (diffDays < 7) return `há ${diffDays} dias`;
 
-  return formatRelativeUpdatePtBr(iso);
+  const dd = String(parsed.getDate()).padStart(2, '0');
+  const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+  const yyyy = parsed.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
 }
