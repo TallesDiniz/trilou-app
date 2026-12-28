@@ -1,9 +1,12 @@
 # Trilou
 
 [![CI](https://github.com/TallesDiniz/trilou-app/actions/workflows/ci.yml/badge.svg)](https://github.com/TallesDiniz/trilou-app/actions/workflows/ci.yml)
+[![App Online](https://img.shields.io/badge/App%20Online-trilou--app.vercel.app-14213D?logo=vercel&logoColor=white)](https://trilou-app.vercel.app/)
 [![Licença: MIT](https://img.shields.io/badge/Licen%C3%A7a-MIT-blue.svg)](LICENSE)
 
 Rede social e diário pessoal para registrar **livros, filmes, séries, jogos e cursos**, acompanhar progresso ao longo do tempo, visualizar resumos por semana, mês e ano e compartilhar atualizações com amigos — com privacidade garantida diretamente no banco de dados via **PostgreSQL Row Level Security (RLS)**.
+
+**[Acessar o Trilou online → https://trilou-app.vercel.app/](https://trilou-app.vercel.app/)**
 
 ---
 
