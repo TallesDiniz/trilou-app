@@ -59,7 +59,7 @@ A privacidade do Trilou é aplicada **no banco de dados**, nunca apenas na inter
 - **App:** Expo (SDK 58), React Native, Expo Router, TypeScript (`strict`), NativeWind v4 (Tailwind CSS), Sora/Inter (`@expo-google-fonts/*`) e `lucide-react-native`
 - **Backend:** Supabase (Auth com E-mail/Senha e Google PKCE, PostgreSQL + RLS, Storage privado e Edge Functions em Deno)
 - **Validação e qualidade:** Zod, Jest, React Native Testing Library, ESLint (`eslint-config-expo`)
-- **Automação:** GitHub Actions (CI com auditoria de segredos, TypeScript, ESLint, Jest, build web e suíte RLS; CD com EAS Build)
+- **Automação e Deploy:** GitHub Actions (CI com auditoria de segredos, TypeScript, ESLint, Jest, build web e suíte RLS) e Vercel (deploy estático web automático com `vercel.json`)
 
 ---
 
@@ -108,7 +108,15 @@ npm test
 npm run test:rls
 ```
 
-> **Hospedagem web estática (`output: "static"`):** ao publicar a pasta `dist/` em provedores estáticos (Vercel, Cloudflare Pages, Netlify etc.), configure rewrites para as rotas dinâmicas `/u/* -> /u/[username].html` e `/jornada/* -> /jornada/[id].html`.
+### 4. Deploy web na Vercel
+
+O arquivo [`vercel.json`](vercel.json) já está configurado com `npm run export:web`, saída `dist/`, headers de segurança e rewrites das rotas dinâmicas (`/u/:username` e `/jornada/:id`).
+
+1. Importe o repositório na **Vercel** (plano Hobby gratuito).
+2. Configure apenas as variáveis de ambiente públicas em *Settings → Environment Variables*:
+   - `EXPO_PUBLIC_SUPABASE_URL`
+   - `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+3. No painel do **Supabase** (*Authentication → URL Configuration*), adicione a URL publicada da Vercel em **Site URL** e `https://<seu-dominio>.vercel.app/**` em **Redirect URLs** (para login com Google e redirecionamentos de autenticação).
 
 ---
 
@@ -123,7 +131,9 @@ npm run test:rls
 │   └── functions/           # Edge Function excluir-conta (LGPD)
 ├── __tests__/               # Testes unitários, de telas e suíte real de RLS (__tests__/rls/)
 ├── docs/                    # Escopo do produto, telas, modelo de dados, status e screenshots
-├── .github/workflows/       # Pipelines de CI (qualidade, build web e RLS) e CD (EAS Build)
+├── .github/workflows/       # Pipeline de CI (auditoria de segredos, qualidade, build web e RLS)
+├── vercel.json              # Configuração de build estático, headers de segurança e rewrites web
+├── public/                  # Ativos estáticos web (favicon.svg)
 ├── AGENTS.md                # Regras e contexto do projeto para desenvolvimento assistido por agentes
 └── .agents/                 # Skills, regras de migração e hooks de proteção usados no desenvolvimento
 ```
