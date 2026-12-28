@@ -1,7 +1,10 @@
 import {
   acceptFollowRequest,
   fetchFriendProfileByUsername,
+  fetchFriendsActivityFeed,
+  fetchPendingFollowRequestsCount,
   searchSocialProfiles,
+  toggleReaction,
 } from '@/lib/social';
 
 const mockFrom = jest.fn();
@@ -249,6 +252,22 @@ describe('lib/social — tratamento de erros, sanitização, confirmação e ded
             }),
           };
         }
+        if (table === 'reacoes') {
+          return {
+            select: () => ({
+              in: async () => ({
+                data: [
+                  {
+                    registro_id: 'r-novo',
+                    usuario_id: 'user-me',
+                    tipo: 'curtir',
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          };
+        }
         throw new Error(`Unexpected table ${table}`);
       });
     };
@@ -260,11 +279,237 @@ describe('lib/social — tratamento de erros, sanitização, confirmação e ded
     expect(okRes.detail?.recentActivities[0]?.comentarioTexto).toBe(
       'Comentário único da jornada.'
     );
+    expect(okRes.detail?.recentActivities[0]?.reactions).toEqual({
+      counts: { curtir: 1, aplaudir: 0, surpresa: 0, fogo: 0 },
+      myReaction: 'curtir',
+    });
     expect(okRes.detail?.recentActivities[1]?.comentarioTexto).toBeNull();
 
     setupFriendMocks({ message: 'network error' });
     const errRes = await fetchFriendProfileByUsername('user-me', 'lucasmendes');
     expect(errRes.ok).toBe(false);
     expect(errRes.detail).toBeNull();
+  });
+
+  it('retorna feed vazio sem consultas extras quando não há seguimentos aceitos', async () => {
+    mockFrom.mockReturnValueOnce({
+      select: () => ({
+        eq: () => ({
+          eq: async () => ({ data: [], error: null }),
+        }),
+      }),
+    });
+
+    const res = await fetchFriendsActivityFeed('user-me');
+    expect(res).toEqual({
+      ok: true,
+      items: [],
+      hasAcceptedFollowings: false,
+    });
+    expect(mockFrom).toHaveBeenCalledTimes(1);
+  });
+
+  it('monta feed de amigos com deduplicação de comentário, agregação de reações e propaga erro em reações', async () => {
+    const setupFeedMocks = (reacoesError: { message: string } | null) => {
+      mockFrom.mockImplementation((table: string) => {
+        if (table === 'seguimentos') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: async () => ({
+                  data: [{ seguido_id: 'u-lucas' }],
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'perfis') {
+          return {
+            select: () => ({
+              in: async () => ({
+                data: [
+                  {
+                    id: 'u-lucas',
+                    nome: 'Lucas Mendes',
+                    username: 'lucasmendes',
+                    publico: true,
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          };
+        }
+        if (table === 'jornadas') {
+          return {
+            select: () => ({
+              in: () => ({
+                order: () => ({
+                  limit: async () => ({
+                    data: [
+                      {
+                        id: 'j-1',
+                        usuario_id: 'u-lucas',
+                        status: 'em_andamento',
+                        nota: 4.5,
+                        updated_at: '2026-12-27T12:00:00Z',
+                        item: {
+                          id: 'i-1',
+                          tipo: 'livro',
+                          titulo: 'Torto Arado',
+                          capa: null,
+                          total: 264,
+                          unidade: 'paginas',
+                        },
+                      },
+                    ],
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'registros') {
+          return {
+            select: () => ({
+              in: () => ({
+                order: () => ({
+                  order: () => ({
+                    limit: async () => ({
+                      data: [
+                        {
+                          id: 'r-2',
+                          jornada_id: 'j-1',
+                          data: '2026-12-27T12:00:00Z',
+                          valor_atual: 182,
+                          avanco: 34,
+                          temporada: null,
+                          episodio: null,
+                          created_at: '2026-12-27T12:00:00Z',
+                        },
+                        {
+                          id: 'r-1',
+                          jornada_id: 'j-1',
+                          data: '2026-12-26T12:00:00Z',
+                          valor_atual: 148,
+                          avanco: 20,
+                          temporada: null,
+                          episodio: null,
+                          created_at: '2026-12-26T12:00:00Z',
+                        },
+                      ],
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'comentarios') {
+          return {
+            select: () => ({
+              in: async () => ({
+                data: [{ jornada_id: 'j-1', texto: 'Leitura excelente!' }],
+                error: null,
+              }),
+            }),
+          };
+        }
+        if (table === 'reacoes') {
+          return {
+            select: () => ({
+              in: async () =>
+                reacoesError
+                  ? { data: null, error: reacoesError }
+                  : {
+                      data: [
+                        {
+                          registro_id: 'r-2',
+                          usuario_id: 'user-me',
+                          tipo: 'fogo',
+                        },
+                        {
+                          registro_id: 'r-2',
+                          usuario_id: 'u-bia',
+                          tipo: 'curtir',
+                        },
+                      ],
+                      error: null,
+                    },
+            }),
+          };
+        }
+        throw new Error(`Unexpected table ${table}`);
+      });
+    };
+
+    setupFeedMocks(null);
+    const res = await fetchFriendsActivityFeed('user-me');
+    expect(res.ok).toBe(true);
+    expect(res.hasAcceptedFollowings).toBe(true);
+    expect(res.items).toHaveLength(2);
+    expect(res.items[0]?.author.username).toBe('lucasmendes');
+    expect(res.items[0]?.comentarioTexto).toBe('Leitura excelente!');
+    expect(res.items[1]?.comentarioTexto).toBeNull();
+    expect(res.items[0]?.reactions).toEqual({
+      counts: { curtir: 1, aplaudir: 0, surpresa: 0, fogo: 1 },
+      myReaction: 'fogo',
+    });
+
+    setupFeedMocks({ message: 'network error' });
+    const errRes = await fetchFriendsActivityFeed('user-me');
+    expect(errRes.ok).toBe(false);
+    expect(errRes.items).toEqual([]);
+  });
+
+  it('alterna reação via upsert ao escolher/trocar e delete ao desmarcar', async () => {
+    const mockUpsert = jest.fn(async () => ({ error: null }));
+    const mockDeleteEq2 = jest.fn(async () => ({ error: null }));
+    const mockDeleteEq1 = jest.fn(() => ({ eq: mockDeleteEq2 }));
+    const mockDelete = jest.fn(() => ({ eq: mockDeleteEq1 }));
+
+    mockFrom.mockReturnValue({
+      upsert: mockUpsert,
+      delete: mockDelete,
+    });
+
+    const added = await toggleReaction('user-me', 'r-1', 'curtir', null);
+    expect(added).toEqual({ ok: true, nextReaction: 'curtir' });
+    expect(mockUpsert).toHaveBeenCalledWith(
+      { usuario_id: 'user-me', registro_id: 'r-1', tipo: 'curtir' },
+      { onConflict: 'usuario_id,registro_id' }
+    );
+
+    const switched = await toggleReaction('user-me', 'r-1', 'fogo', 'curtir');
+    expect(switched).toEqual({ ok: true, nextReaction: 'fogo' });
+    expect(mockUpsert).toHaveBeenLastCalledWith(
+      { usuario_id: 'user-me', registro_id: 'r-1', tipo: 'fogo' },
+      { onConflict: 'usuario_id,registro_id' }
+    );
+
+    const removed = await toggleReaction('user-me', 'r-1', 'fogo', 'fogo');
+    expect(removed).toEqual({ ok: true, nextReaction: null });
+    expect(mockDelete).toHaveBeenCalled();
+    expect(mockDeleteEq1).toHaveBeenCalledWith('usuario_id', 'user-me');
+    expect(mockDeleteEq2).toHaveBeenCalledWith('registro_id', 'r-1');
+  });
+
+  it('consulta contagem leve de solicitações pendentes com head: true', async () => {
+    const mockSelect = jest.fn(() => ({
+      eq: () => ({
+        eq: async () => ({ count: 3, error: null }),
+      }),
+    }));
+    mockFrom.mockReturnValueOnce({ select: mockSelect });
+
+    const res = await fetchPendingFollowRequestsCount('user-me');
+    expect(res).toEqual({ ok: true, count: 3 });
+    expect(mockSelect).toHaveBeenCalledWith('seguidor_id', {
+      count: 'exact',
+      head: true,
+    });
   });
 });

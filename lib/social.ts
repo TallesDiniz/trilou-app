@@ -3,10 +3,14 @@ import { Platform, Share } from 'react-native';
 import type { ItemTipo, ItemUnidade } from './library-schemas';
 import {
   buildInviteLink,
+  createEmptyReactionSummary,
   hasMinimumSearchChars,
+  reactionTypeSchema,
   sanitizePostgrestIlikeTerm,
   socialSearchSchema,
+  summarizeReactions,
   usernameParamSchema,
+  type ActivityFeedItem,
   type BlockedUserEntry,
   type FollowRelationStatus,
   type FollowRequestEntry,
@@ -15,6 +19,8 @@ import {
   type FriendActivityItem,
   type FriendJourneyCard,
   type FriendProfileDetail,
+  type ReactionSummary,
+  type ReactionTipo,
   type SearchProfileResult,
   type SocialOverviewData,
   type SocialProfileSummary,
@@ -61,7 +67,18 @@ export interface InviteShareResult extends SocialActionResult {
   readonly url?: string;
 }
 
-// Pub/sub leve para manter Perfil, Conexões, Bloqueados e /u/[username] sincronizados
+export interface FetchFriendsActivityFeedResult {
+  readonly ok: boolean;
+  readonly items: ActivityFeedItem[];
+  readonly hasAcceptedFollowings: boolean;
+  readonly error?: string;
+}
+
+export interface ToggleReactionResult extends SocialActionResult {
+  readonly nextReaction: ReactionTipo | null;
+}
+
+// Pub/sub leve para manter Perfil, Conexões, Bloqueados, Início e /u/[username] sincronizados
 type SocialChangeListener = () => void;
 const socialListeners = new Set<SocialChangeListener>();
 
@@ -77,6 +94,29 @@ export function subscribeSocialChanged(
 export function notifySocialChanged(): void {
   for (const listener of socialListeners) {
     listener();
+  }
+}
+
+export interface ReactionChangeEvent {
+  readonly registroId: string;
+  readonly summary: ReactionSummary;
+}
+
+type ReactionChangeListener = (event: ReactionChangeEvent) => void;
+const reactionListeners = new Set<ReactionChangeListener>();
+
+export function subscribeReactionChanged(
+  listener: ReactionChangeListener
+): () => void {
+  reactionListeners.add(listener);
+  return () => {
+    reactionListeners.delete(listener);
+  };
+}
+
+export function notifyReactionChanged(event: ReactionChangeEvent): void {
+  for (const listener of reactionListeners) {
+    listener(event);
   }
 }
 
@@ -100,6 +140,45 @@ function mapSocialError(
   }
 
   return fallback;
+}
+
+export interface FetchPendingRequestsCountResult {
+  readonly ok: boolean;
+  readonly count: number;
+  readonly error?: string;
+}
+
+export async function fetchPendingFollowRequestsCount(
+  userId: string
+): Promise<FetchPendingRequestsCountResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      count: 0,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { count, error } = await supabase
+    .from('seguimentos')
+    .select('seguidor_id', { count: 'exact', head: true })
+    .eq('seguido_id', userId)
+    .eq('estado', 'pendente');
+
+  if (error) {
+    return {
+      ok: false,
+      count: 0,
+      error: mapSocialError(
+        error,
+        'Não foi possível verificar suas solicitações pendentes.'
+      ),
+    };
+  }
+
+  return { ok: true, count: count ?? 0 };
 }
 
 export async function fetchSocialOverview(
@@ -818,6 +897,42 @@ export async function fetchFriendProfileByUsername(
       };
     }
 
+    const rawRegistros = registrosRes.data ?? [];
+    const registroIds = rawRegistros.map((r) => r.id);
+    const reactionsByRegistro = new Map<
+      string,
+      { readonly usuario_id: string; readonly tipo: string }[]
+    >();
+
+    if (registroIds.length > 0) {
+      const { data: reacoesData, error: reacoesError } = await supabase
+        .from('reacoes')
+        .select('registro_id, usuario_id, tipo')
+        .in('registro_id', registroIds);
+
+      if (reacoesError) {
+        return {
+          ok: false,
+          detail: null,
+          error: mapSocialError(
+            reacoesError,
+            'Não foi possível carregar as reações das atividades recentes.'
+          ),
+        };
+      }
+
+      for (const row of reacoesData ?? []) {
+        const list = reactionsByRegistro.get(row.registro_id);
+        if (list) {
+          list.push({ usuario_id: row.usuario_id, tipo: row.tipo });
+        } else {
+          reactionsByRegistro.set(row.registro_id, [
+            { usuario_id: row.usuario_id, tipo: row.tipo },
+          ]);
+        }
+      }
+    }
+
     const commentByJourneyId = new Map<string, string>();
     for (const c of comentariosRes.data ?? []) {
       if (c.texto) {
@@ -826,7 +941,7 @@ export async function fetchFriendProfileByUsername(
     }
 
     const attachedCommentJourneys = new Set<string>();
-    recentActivities = (registrosRes.data ?? [])
+    recentActivities = rawRegistros
       .map((rec): FriendActivityItem | null => {
         const j = journeyById.get(rec.jornada_id);
         if (!j) return null;
@@ -836,6 +951,7 @@ export async function fetchFriendProfileByUsername(
           attachedCommentJourneys.add(j.id);
           comentarioTexto = rawComment;
         }
+        const reactionRows = reactionsByRegistro.get(rec.id) ?? [];
         return {
           registroId: rec.id,
           jornadaId: j.id,
@@ -852,6 +968,10 @@ export async function fetchFriendProfileByUsername(
           unidade: (j.item.unidade as ItemUnidade | null) ?? null,
           data: rec.data,
           comentarioTexto,
+          reactions:
+            reactionRows.length > 0
+              ? summarizeReactions(reactionRows, meId)
+              : createEmptyReactionSummary(),
         };
       })
       .filter((item): item is FriendActivityItem => item !== null);
@@ -869,6 +989,342 @@ export async function fetchFriendProfileByUsername(
       recentActivities,
     },
   };
+}
+
+interface RawFeedJourneyRow {
+  readonly id: string;
+  readonly usuario_id: string;
+  readonly status: string;
+  readonly nota: number | null;
+  readonly updated_at: string;
+  readonly item: {
+    readonly id: string;
+    readonly tipo: string;
+    readonly titulo: string;
+    readonly capa: string | null;
+    readonly total: number | null;
+    readonly unidade: string | null;
+  } | null;
+}
+
+export async function fetchFriendsActivityFeed(
+  meId: string
+): Promise<FetchFriendsActivityFeedResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      items: [],
+      hasAcceptedFollowings: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { data: followRows, error: followError } = await supabase
+    .from('seguimentos')
+    .select('seguido_id')
+    .eq('seguidor_id', meId)
+    .eq('estado', 'aceito');
+
+  if (followError) {
+    return {
+      ok: false,
+      items: [],
+      hasAcceptedFollowings: false,
+      error: mapSocialError(
+        followError,
+        'Não foi possível carregar as atividades dos seus amigos.'
+      ),
+    };
+  }
+
+  const followedIds = Array.from(
+    new Set(
+      (followRows ?? [])
+        .map((r) => r.seguido_id)
+        .filter((id) => id && id !== meId)
+    )
+  );
+
+  if (followedIds.length === 0) {
+    return {
+      ok: true,
+      items: [],
+      hasAcceptedFollowings: false,
+    };
+  }
+
+  const [profilesRes, journeysRes] = await Promise.all([
+    supabase
+      .from('perfis')
+      .select('id, nome, username, publico')
+      .in('id', followedIds),
+    supabase
+      .from('jornadas')
+      .select(
+        'id, usuario_id, status, nota, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade)'
+      )
+      .in('usuario_id', followedIds)
+      .order('updated_at', { ascending: false })
+      .limit(80),
+  ]);
+
+  if (profilesRes.error || journeysRes.error) {
+    return {
+      ok: false,
+      items: [],
+      hasAcceptedFollowings: true,
+      error: mapSocialError(
+        profilesRes.error ?? journeysRes.error,
+        'Não foi possível carregar as atividades dos seus amigos.'
+      ),
+    };
+  }
+
+  const authorMap = new Map<string, SocialProfileSummary>();
+  for (const p of profilesRes.data ?? []) {
+    authorMap.set(p.id, {
+      id: p.id,
+      nome: p.nome,
+      username: p.username,
+      publico: p.publico,
+    });
+  }
+
+  const rawJourneys = (journeysRes.data ?? []) as unknown as RawFeedJourneyRow[];
+  const validJourneys = rawJourneys.filter(
+    (
+      row
+    ): row is RawFeedJourneyRow & {
+      readonly item: NonNullable<RawFeedJourneyRow['item']>;
+    } => row.item !== null && authorMap.has(row.usuario_id)
+  );
+
+  if (validJourneys.length === 0) {
+    return {
+      ok: true,
+      items: [],
+      hasAcceptedFollowings: true,
+    };
+  }
+
+  const journeyIds = validJourneys.map((j) => j.id);
+  const journeyById = new Map(validJourneys.map((j) => [j.id, j]));
+
+  const [registrosRes, comentariosRes] = await Promise.all([
+    supabase
+      .from('registros')
+      .select(
+        'id, jornada_id, data, valor_atual, avanco, temporada, episodio, created_at'
+      )
+      .in('jornada_id', journeyIds)
+      .order('data', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(30),
+    supabase
+      .from('comentarios')
+      .select('jornada_id, texto')
+      .in('jornada_id', journeyIds),
+  ]);
+
+  if (registrosRes.error || comentariosRes.error) {
+    return {
+      ok: false,
+      items: [],
+      hasAcceptedFollowings: true,
+      error: mapSocialError(
+        registrosRes.error ?? comentariosRes.error,
+        'Não foi possível carregar as atividades dos seus amigos.'
+      ),
+    };
+  }
+
+  const rawRegistros = registrosRes.data ?? [];
+  if (rawRegistros.length === 0) {
+    return {
+      ok: true,
+      items: [],
+      hasAcceptedFollowings: true,
+    };
+  }
+
+  const registroIds = rawRegistros.map((r) => r.id);
+  const uniqueCoverPaths = Array.from(
+    new Set(
+      rawRegistros
+        .map((r) => journeyById.get(r.jornada_id)?.item.capa ?? null)
+        .filter((p): p is string => Boolean(p))
+    )
+  );
+
+  const [reacoesRes, signedCoversRes] = await Promise.all([
+    supabase
+      .from('reacoes')
+      .select('registro_id, usuario_id, tipo')
+      .in('registro_id', registroIds),
+    uniqueCoverPaths.length > 0
+      ? supabase.storage.from('capas').createSignedUrls(uniqueCoverPaths, 3600)
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+
+  if (reacoesRes.error) {
+    return {
+      ok: false,
+      items: [],
+      hasAcceptedFollowings: true,
+      error: mapSocialError(
+        reacoesRes.error,
+        'Não foi possível carregar as reações das atividades.'
+      ),
+    };
+  }
+
+  const signedUrlMap = new Map<string, string>();
+  for (const entry of signedCoversRes.data ?? []) {
+    if (entry.path && entry.signedUrl) {
+      signedUrlMap.set(entry.path, entry.signedUrl);
+    }
+  }
+
+  const reactionsByRegistro = new Map<
+    string,
+    { readonly usuario_id: string; readonly tipo: string }[]
+  >();
+  for (const row of reacoesRes.data ?? []) {
+    const list = reactionsByRegistro.get(row.registro_id);
+    if (list) {
+      list.push({ usuario_id: row.usuario_id, tipo: row.tipo });
+    } else {
+      reactionsByRegistro.set(row.registro_id, [
+        { usuario_id: row.usuario_id, tipo: row.tipo },
+      ]);
+    }
+  }
+
+  const commentByJourneyId = new Map<string, string>();
+  for (const c of comentariosRes.data ?? []) {
+    if (c.texto) {
+      commentByJourneyId.set(c.jornada_id, c.texto);
+    }
+  }
+
+  const attachedCommentJourneys = new Set<string>();
+  const items: ActivityFeedItem[] = rawRegistros
+    .map((rec): ActivityFeedItem | null => {
+      const j = journeyById.get(rec.jornada_id);
+      if (!j) return null;
+      const author = authorMap.get(j.usuario_id);
+      if (!author) return null;
+
+      const rawComment = commentByJourneyId.get(j.id) ?? null;
+      let comentarioTexto: string | null = null;
+      if (rawComment && !attachedCommentJourneys.has(j.id)) {
+        attachedCommentJourneys.add(j.id);
+        comentarioTexto = rawComment;
+      }
+
+      const reactionRows = reactionsByRegistro.get(rec.id) ?? [];
+      return {
+        registroId: rec.id,
+        jornadaId: j.id,
+        author,
+        tipo: j.item.tipo as ItemTipo,
+        titulo: j.item.titulo,
+        coverUrl: j.item.capa ? (signedUrlMap.get(j.item.capa) ?? null) : null,
+        status: j.status as StatusKey,
+        nota: j.nota,
+        valorAtual: rec.valor_atual,
+        avanco: rec.avanco,
+        temporada: rec.temporada,
+        episodio: rec.episodio,
+        total: j.item.total,
+        unidade: (j.item.unidade as ItemUnidade | null) ?? null,
+        data: rec.data,
+        createdAt: rec.created_at,
+        comentarioTexto,
+        reactions:
+          reactionRows.length > 0
+            ? summarizeReactions(reactionRows, meId)
+            : createEmptyReactionSummary(),
+      };
+    })
+    .filter((item): item is ActivityFeedItem => item !== null);
+
+  return {
+    ok: true,
+    items,
+    hasAcceptedFollowings: true,
+  };
+}
+
+export async function toggleReaction(
+  meId: string,
+  registroId: string,
+  tipo: ReactionTipo,
+  currentReaction: ReactionTipo | null
+): Promise<ToggleReactionResult> {
+  const parsed = reactionTypeSchema.safeParse(tipo);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      nextReaction: currentReaction,
+      error: 'Tipo de reação inválido.',
+    };
+  }
+
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      nextReaction: currentReaction,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  if (currentReaction === parsed.data) {
+    const { error } = await supabase
+      .from('reacoes')
+      .delete()
+      .eq('usuario_id', meId)
+      .eq('registro_id', registroId);
+
+    if (error) {
+      return {
+        ok: false,
+        nextReaction: currentReaction,
+        error: mapSocialError(
+          error,
+          'Não foi possível remover sua reação agora.'
+        ),
+      };
+    }
+
+    return { ok: true, nextReaction: null };
+  }
+
+  const { error } = await supabase.from('reacoes').upsert(
+    {
+      usuario_id: meId,
+      registro_id: registroId,
+      tipo: parsed.data,
+    },
+    { onConflict: 'usuario_id,registro_id' }
+  );
+
+  if (error) {
+    return {
+      ok: false,
+      nextReaction: currentReaction,
+      error: mapSocialError(
+        error,
+        'Não foi possível registrar sua reação agora.'
+      ),
+    };
+  }
+
+  return { ok: true, nextReaction: parsed.data };
 }
 
 export async function copyOrShareInviteLink(
