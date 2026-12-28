@@ -60,45 +60,52 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'Não autenticado.' }, 401);
   }
 
-  // 1. Remove todas as capas do usuário no bucket privado `capas`
+  // 1. Remove todos os arquivos do usuário nos buckets privados `capas` e `avatares`
+  const buckets = ['capas', 'avatares'] as const;
   try {
-    while (true) {
-      const { data: files, error: listError } = await adminClient.storage
-        .from('capas')
-        .list(user.id, { limit: 100 });
+    for (const bucket of buckets) {
+      while (true) {
+        const { data: files, error: listError } = await adminClient.storage
+          .from(bucket)
+          .list(user.id, { limit: 100 });
 
-      if (listError) {
-        return jsonResponse(
-          { error: 'Não foi possível listar arquivos de capa da conta.' },
-          500
-        );
-      }
+        if (listError) {
+          return jsonResponse(
+            {
+              error: `Não foi possível listar arquivos da conta no bucket ${bucket}.`,
+            },
+            500
+          );
+        }
 
-      if (!files || files.length === 0) {
-        break;
-      }
+        if (!files || files.length === 0) {
+          break;
+        }
 
-      const paths = files
-        .filter((file) => Boolean(file.name))
-        .map((file) => `${user.id}/${file.name}`);
+        const paths = files
+          .filter((file) => Boolean(file.name))
+          .map((file) => `${user.id}/${file.name}`);
 
-      if (paths.length === 0) {
-        break;
-      }
+        if (paths.length === 0) {
+          break;
+        }
 
-      const { error: removeError } = await adminClient.storage
-        .from('capas')
-        .remove(paths);
+        const { error: removeError } = await adminClient.storage
+          .from(bucket)
+          .remove(paths);
 
-      if (removeError) {
-        return jsonResponse(
-          { error: 'Não foi possível remover arquivos de capa da conta.' },
-          500
-        );
-      }
+        if (removeError) {
+          return jsonResponse(
+            {
+              error: `Não foi possível remover arquivos da conta no bucket ${bucket}.`,
+            },
+            500
+          );
+        }
 
-      if (files.length < 100) {
-        break;
+        if (files.length < 100) {
+          break;
+        }
       }
     }
   } catch {

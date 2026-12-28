@@ -83,6 +83,8 @@ export type Database = {
           capa: string | null
           created_at: string
           criado_por: string
+          external_id: string | null
+          fonte_externa: string | null
           id: string
           tipo: string
           titulo: string
@@ -95,6 +97,8 @@ export type Database = {
           capa?: string | null
           created_at?: string
           criado_por: string
+          external_id?: string | null
+          fonte_externa?: string | null
           id?: string
           tipo: string
           titulo: string
@@ -106,6 +110,8 @@ export type Database = {
           capa?: string | null
           created_at?: string
           criado_por?: string
+          external_id?: string | null
+          fonte_externa?: string | null
           id?: string
           tipo?: string
           titulo?: string
@@ -134,6 +140,7 @@ export type Database = {
           inicio_precisao: string
           item_id: string
           nota: number | null
+          numero_ciclo: number
           privado: boolean
           status: string
           updated_at: string
@@ -150,6 +157,7 @@ export type Database = {
           inicio_precisao?: string
           item_id: string
           nota?: number | null
+          numero_ciclo?: number
           privado?: boolean
           status: string
           updated_at?: string
@@ -165,6 +173,7 @@ export type Database = {
           inicio_precisao?: string
           item_id?: string
           nota?: number | null
+          numero_ciclo?: number
           privado?: boolean
           status?: string
           updated_at?: string
@@ -189,6 +198,9 @@ export type Database = {
       }
       perfis: {
         Row: {
+          avatar_preset: string | null
+          avatar_url: string | null
+          bio: string | null
           created_at: string
           id: string
           nome: string
@@ -199,6 +211,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          avatar_preset?: string | null
+          avatar_url?: string | null
+          bio?: string | null
           created_at?: string
           id: string
           nome: string
@@ -208,6 +223,9 @@ export type Database = {
           username: string
         }
         Update: {
+          avatar_preset?: string | null
+          avatar_url?: string | null
+          bio?: string | null
           created_at?: string
           id?: string
           nome?: string

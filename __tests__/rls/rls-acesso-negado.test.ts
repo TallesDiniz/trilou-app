@@ -1052,4 +1052,326 @@ describe('RLS e Storage do Trilou — validação real com anon key', () => {
       expect(dupUsername.error).not.toBeNull();
     });
   });
+
+  // ==========================================================================
+  // 8. Onda 1.1 — bio, avatares, metadados externos e numero_ciclo
+  // ==========================================================================
+  describe('8. Onda 1.1 — perfis (bio/avatar), itens externos, numero_ciclo e bucket avatares', () => {
+    it('valida constraints de perfis.bio, avatar_preset e avatar_url e respeita RLS', async () => {
+      const bio160 = 'a'.repeat(160);
+      const bio161 = 'a'.repeat(161);
+      const avatarPath = `${dono.userId}/avatar.webp`;
+
+      try {
+        // Dono atualiza campos válidos
+        const validUpdate = await dono.client
+          .from('perfis')
+          .update({
+            bio: bio160,
+            avatar_preset: 'coruja_01',
+            avatar_url: avatarPath,
+          })
+          .eq('id', dono.userId)
+          .select('bio, avatar_preset, avatar_url')
+          .single();
+        expect(validUpdate.error).toBeNull();
+        expect(validUpdate.data).toEqual({
+          bio: bio160,
+          avatar_preset: 'coruja_01',
+          avatar_url: avatarPath,
+        });
+
+        // Autenticado não bloqueado lê os novos campos do perfil
+        const naoSegRead = await naoSeguidor.client
+          .from('perfis')
+          .select('bio, avatar_preset, avatar_url')
+          .eq('id', dono.userId)
+          .single();
+        expect(naoSegRead.error).toBeNull();
+        expect(naoSegRead.data).toEqual({
+          bio: bio160,
+          avatar_preset: 'coruja_01',
+          avatar_url: avatarPath,
+        });
+
+        // Anônimo e bloqueados (ambas direções) não leem perfil
+        const [anonRead, blockedRead, blockerRead] = await Promise.all([
+          anon.from('perfis').select('bio, avatar_preset, avatar_url').eq('id', dono.userId),
+          bloqueadoPorDono.client
+            .from('perfis')
+            .select('bio, avatar_preset, avatar_url')
+            .eq('id', dono.userId),
+          bloqueouDono.client
+            .from('perfis')
+            .select('bio, avatar_preset, avatar_url')
+            .eq('id', dono.userId),
+        ]);
+        expect(anonRead.data ?? []).toHaveLength(0);
+        expect(blockedRead.data ?? []).toHaveLength(0);
+        expect(blockerRead.data ?? []).toHaveLength(0);
+
+        // Outro usuário não pode alterar bio/avatar do dono
+        const otherEdit = await aceito.client
+          .from('perfis')
+          .update({ bio: 'Invadido' })
+          .eq('id', dono.userId)
+          .select('id');
+        expect(otherEdit.data ?? []).toHaveLength(0);
+
+        // Constraints inválidas
+        const badBio = await dono.client
+          .from('perfis')
+          .update({ bio: bio161 })
+          .eq('id', dono.userId);
+        expect(badBio.error).not.toBeNull();
+
+        const badPresetChars = await dono.client
+          .from('perfis')
+          .update({ avatar_preset: 'Coruja!' })
+          .eq('id', dono.userId);
+        expect(badPresetChars.error).not.toBeNull();
+
+        const badPresetShort = await dono.client
+          .from('perfis')
+          .update({ avatar_preset: 'a' })
+          .eq('id', dono.userId);
+        expect(badPresetShort.error).not.toBeNull();
+
+        const badAvatarOtherUser = await dono.client
+          .from('perfis')
+          .update({ avatar_url: `${aceito.userId}/avatar.webp` })
+          .eq('id', dono.userId);
+        expect(badAvatarOtherUser.error).not.toBeNull();
+
+        const badAvatarExt = await dono.client
+          .from('perfis')
+          .update({ avatar_url: `${dono.userId}/avatar.gif` })
+          .eq('id', dono.userId);
+        expect(badAvatarExt.error).not.toBeNull();
+      } finally {
+        await dono.client
+          .from('perfis')
+          .update({ bio: null, avatar_preset: null, avatar_url: null })
+          .eq('id', dono.userId);
+      }
+    });
+
+    it('valida par consistente de itens.fonte_externa e external_id', async () => {
+      const { data: validItem, error: validErr } = await dono.client
+        .from('itens')
+        .insert({
+          criado_por: dono.userId,
+          tipo: 'filme',
+          titulo: 'Clube da Luta',
+          unidade: 'visto',
+          fonte_externa: 'tmdb',
+          external_id: '550',
+        })
+        .select('id, fonte_externa, external_id')
+        .single();
+      expect(validErr).toBeNull();
+      expect(validItem?.fonte_externa).toBe('tmdb');
+      expect(validItem?.external_id).toBe('550');
+
+      if (validItem) {
+        await dono.client.from('itens').delete().eq('id', validItem.id);
+      }
+
+      const badFonte = await dono.client.from('itens').insert({
+        criado_por: dono.userId,
+        tipo: 'filme',
+        titulo: 'Fonte inválida',
+        fonte_externa: 'imdb',
+        external_id: 'tt0137523',
+      });
+      expect(badFonte.error).not.toBeNull();
+
+      const onlyFonte = await dono.client.from('itens').insert({
+        criado_por: dono.userId,
+        tipo: 'filme',
+        titulo: 'Sem external_id',
+        fonte_externa: 'tmdb',
+      });
+      expect(onlyFonte.error).not.toBeNull();
+
+      const onlyExternalId = await dono.client.from('itens').insert({
+        criado_por: dono.userId,
+        tipo: 'jogo',
+        titulo: 'Sem fonte_externa',
+        external_id: '3498',
+      });
+      expect(onlyExternalId.error).not.toBeNull();
+
+      const blankExternalId = await dono.client.from('itens').insert({
+        criado_por: dono.userId,
+        tipo: 'livro',
+        titulo: 'ID em branco',
+        fonte_externa: 'google_books',
+        external_id: '   ',
+      });
+      expect(blankExternalId.error).not.toBeNull();
+    });
+
+    it('valida jornadas.numero_ciclo (padrão 1, aceita >= 1 e rejeita 0)', async () => {
+      const { data: cicloDefault, error: errDefault } = await dono.client
+        .from('jornadas')
+        .insert({
+          usuario_id: dono.userId,
+          item_id: itemPublicoId,
+          status: 'quero_consumir',
+        })
+        .select('id, numero_ciclo')
+        .single();
+      expect(errDefault).toBeNull();
+      expect(cicloDefault?.numero_ciclo).toBe(1);
+
+      const { data: ciclo2, error: errCiclo2 } = await dono.client
+        .from('jornadas')
+        .insert({
+          usuario_id: dono.userId,
+          item_id: itemPublicoId,
+          status: 'em_andamento',
+          numero_ciclo: 2,
+        })
+        .select('id, numero_ciclo')
+        .single();
+      expect(errCiclo2).toBeNull();
+      expect(ciclo2?.numero_ciclo).toBe(2);
+
+      const badCiclo0 = await dono.client.from('jornadas').insert({
+        usuario_id: dono.userId,
+        item_id: itemPublicoId,
+        status: 'concluido',
+        numero_ciclo: 0,
+      });
+      expect(badCiclo0.error).not.toBeNull();
+
+      const idsToDelete = [cicloDefault?.id, ciclo2?.id].filter(
+        (id): id is string => Boolean(id)
+      );
+      if (idsToDelete.length > 0) {
+        await dono.client.from('jornadas').delete().in('id', idsToDelete);
+      }
+    });
+
+    it('bucket avatares: escrita só do dono, limites/caminho estritos e leitura negada a anônimo e bloqueado (bidirecional)', async () => {
+      const donoAvatarPath = `${dono.userId}/avatar.webp`;
+      const blockedAvatarPath = `${bloqueadoPorDono.userId}/avatar.webp`;
+
+      try {
+        // Upload inicial pelo dono (300 KB máx, jpeg/png/webp)
+        const upOk = await dono.client.storage
+          .from('avatares')
+          .upload(donoAvatarPath, TINY_PNG_BYTES, { contentType: 'image/webp' });
+        expect(upOk.error).toBeNull();
+
+        // Update/upsert pelo dono
+        const upsertOk = await dono.client.storage
+          .from('avatares')
+          .upload(donoAvatarPath, TINY_PNG_BYTES, {
+            contentType: 'image/webp',
+            upsert: true,
+          });
+        expect(upsertOk.error).toBeNull();
+
+        // Rejeita MIME inválido, > 300 KB, nome fora de avatar.{ext} e pasta alheia
+        const badMime = await dono.client.storage
+          .from('avatares')
+          .upload(donoAvatarPath, new Uint8Array([65, 66, 67]), {
+            contentType: 'text/plain',
+            upsert: true,
+          });
+        expect(badMime.error).not.toBeNull();
+
+        const over300Kb = new Uint8Array(307200 + 1024);
+        const tooBig = await dono.client.storage
+          .from('avatares')
+          .upload(donoAvatarPath, over300Kb, {
+            contentType: 'image/webp',
+            upsert: true,
+          });
+        expect(tooBig.error).not.toBeNull();
+
+        const badFilename = await dono.client.storage
+          .from('avatares')
+          .upload(`${dono.userId}/outro.webp`, TINY_PNG_BYTES, {
+            contentType: 'image/webp',
+          });
+        expect(badFilename.error).not.toBeNull();
+
+        const wrongFolder = await dono.client.storage
+          .from('avatares')
+          .upload(`${aceito.userId}/avatar.webp`, TINY_PNG_BYTES, {
+            contentType: 'image/webp',
+          });
+        expect(wrongFolder.error).not.toBeNull();
+
+        // Dono e usuários autenticados não bloqueados conseguem baixar/assinar
+        const [donoDl, naoSegDl, aceitoSigned] = await Promise.all([
+          dono.client.storage.from('avatares').download(donoAvatarPath),
+          naoSeguidor.client.storage.from('avatares').download(donoAvatarPath),
+          aceito.client.storage.from('avatares').createSignedUrl(donoAvatarPath, 60),
+        ]);
+        expect(donoDl.error).toBeNull();
+        expect(naoSegDl.error).toBeNull();
+        expect(aceitoSigned.error).toBeNull();
+        expect(aceitoSigned.data?.signedUrl).toBeTruthy();
+
+        // Outro usuário NÃO consegue sobrescrever ou apagar avatar do dono
+        const otherOverwrite = await aceito.client.storage
+          .from('avatares')
+          .upload(donoAvatarPath, TINY_PNG_BYTES, {
+            contentType: 'image/webp',
+            upsert: true,
+          });
+        expect(otherOverwrite.error).not.toBeNull();
+
+        const otherRemove = await aceito.client.storage
+          .from('avatares')
+          .remove([donoAvatarPath]);
+        expect(otherRemove.data ?? []).toHaveLength(0);
+
+        // Anônimo tem leitura e upload negados
+        const [anonDl, anonUp] = await Promise.all([
+          anon.storage.from('avatares').download(donoAvatarPath),
+          anon.storage.from('avatares').upload(donoAvatarPath, TINY_PNG_BYTES, {
+            contentType: 'image/webp',
+            upsert: true,
+          }),
+        ]);
+        expect(anonDl.error).not.toBeNull();
+        expect(anonUp.error).not.toBeNull();
+
+        // Bloqueado nas duas direções tem leitura negada
+        const upBlockedAvatar = await bloqueadoPorDono.client.storage
+          .from('avatares')
+          .upload(blockedAvatarPath, TINY_PNG_BYTES, {
+            contentType: 'image/webp',
+            upsert: true,
+          });
+        expect(upBlockedAvatar.error).toBeNull();
+
+        const [blockedReadsDono, blockerReadsDono, donoReadsBlocked] = await Promise.all([
+          bloqueadoPorDono.client.storage.from('avatares').download(donoAvatarPath),
+          bloqueouDono.client.storage.from('avatares').download(donoAvatarPath),
+          dono.client.storage.from('avatares').download(blockedAvatarPath),
+        ]);
+        expect(blockedReadsDono.error).not.toBeNull();
+        expect(blockerReadsDono.error).not.toBeNull();
+        expect(donoReadsBlocked.error).not.toBeNull();
+
+        // Dono consegue excluir o próprio avatar
+        const delOk = await dono.client.storage
+          .from('avatares')
+          .remove([donoAvatarPath]);
+        expect(delOk.error).toBeNull();
+        expect(delOk.data).toHaveLength(1);
+      } finally {
+        await dono.client.storage.from('avatares').remove([donoAvatarPath]);
+        await bloqueadoPorDono.client.storage
+          .from('avatares')
+          .remove([blockedAvatarPath]);
+      }
+    });
+  });
 });
