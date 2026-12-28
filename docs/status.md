@@ -15,6 +15,7 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 | Resumo (Entrega 2) | `projects/1827083875924496161` (`ResumoMesClaro`, `ResumoSemanaEscuro`, `ResumoAnoClaro`, `ResumoVazio`, `ResumoCarregando`, `ResumoErro`) | aprovado | Capas 2:3, concluídos, desistidos e notas por semana (segunda a domingo), mês e ano |
 | Social, Perfil de Amigo e Bloqueios (Entrega 3A) | `projects/1827083875924496161` (`SocialSolicitacoesClaro`, `SocialSeguidoresEscuro`, `SocialVazio/Carregando/Erro`, `PerfilAmigoPrivadoEscuro`, `PerfilAmigoVisivelClaro`, `ContasBloqueadasClaro/VazioEscuro`, `PerfilAmigoEstadosClaro`) | aprovado | Busca de pessoas, link de convite `/u/[username]`, solicitações, seguidores, seguindo e bloqueio bidirecional |
 | Atividade no Início e Reações (Entrega 3B) | `projects/1827083875924496161` (`InicioAtividadeClaro/Escuro/Vazio/Carregando/Erro`) | aprovado | Feed de atividade de amigos no Início e 4 reações (`curtir`, `aplaudir`, `surpresa`, `fogo`) |
+| Configurações dedicadas (`/configuracoes`) (Onda 1) | `projects/1827083875924496161` (`ConfiguracoesClaro/Escuro/Carregando/Erro`: `node_14249623882549398116`, `node_5700049187596877769`, `node_13442406772737488818`, `node_11282357409401873017`) | aprovado | Rota fora da navbar acessada pela engrenagem no Perfil: Conta, Aparência (Claro/Escuro/Sistema), Privacidade/Bloqueios e Dados/LGPD |
 
 ## Tarefas da Entrega 1
 | Tarefa | Status | Branch | Parecer do Revisor |
