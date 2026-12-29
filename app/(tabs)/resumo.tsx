@@ -19,6 +19,7 @@ import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import { useOptionalAuth } from '@/lib/auth';
 import { fetchUserLibrary, subscribeLibraryChanged } from '@/lib/library';
 import { ITEM_TIPO_MAP, type LibraryEntry } from '@/lib/library-schemas';
+import { chunkIntoColumns, useResponsiveLayout } from '@/lib/responsive';
 import {
   SUMMARY_MIN_OFFSET,
   SUMMARY_STATUS_FILTER_OPTIONS,
@@ -33,18 +34,7 @@ import {
 import { useTheme } from '@/lib/theme';
 import { STATUS_TOKENS } from '@/lib/theme-tokens';
 
-const SKELETON_ROWS = [
-  [0, 1, 2],
-  [3, 4, 5],
-] as const;
-
-function chunkIntoThree<T>(items: readonly T[]): [T, T | null, T | null][] {
-  const rows: [T, T | null, T | null][] = [];
-  for (let i = 0; i < items.length; i += 3) {
-    rows.push([items[i]!, items[i + 1] ?? null, items[i + 2] ?? null]);
-  }
-  return rows;
-}
+const SKELETON_ROW_INDICES = [0, 1] as const;
 
 function getEmptyPeriodHint(granularity: SummaryGranularity): string {
   if (granularity === 'semana') {
@@ -59,6 +49,7 @@ function getEmptyPeriodHint(granularity: SummaryGranularity): string {
 export default function ResumoScreen() {
   const insets = useSafeAreaInsets();
   const { isDark, colors, brand } = useTheme();
+  const { isDesktop, summaryColumns } = useResponsiveLayout();
   const auth = useOptionalAuth();
   const userId = auth?.user?.id ?? null;
 
@@ -237,17 +228,22 @@ export default function ResumoScreen() {
   }, [effectiveStatusFilter, summary]);
 
   const muralRows = useMemo(
-    () => chunkIntoThree(visibleMuralEntries),
-    [visibleMuralEntries]
+    () => chunkIntoColumns(visibleMuralEntries, summaryColumns),
+    [visibleMuralEntries, summaryColumns]
   );
   const weekCompletedRows = useMemo(
-    () => chunkIntoThree(summary.completedEntries),
-    [summary.completedEntries]
+    () => chunkIntoColumns(summary.completedEntries, summaryColumns),
+    [summary.completedEntries, summaryColumns]
   );
   const weekDroppedRows = useMemo(
-    () => chunkIntoThree(summary.droppedEntries),
-    [summary.droppedEntries]
+    () => chunkIntoColumns(summary.droppedEntries, summaryColumns),
+    [summary.droppedEntries, summaryColumns]
   );
+  const skeletonCols = useMemo(
+    () => Array.from({ length: summaryColumns }, (_, idx) => idx),
+    [summaryColumns]
+  );
+  const containerMaxWidth = isDesktop ? 'max-w-4xl' : 'max-w-2xl';
 
   const maxMonthlyCount = useMemo(
     () =>
@@ -267,7 +263,9 @@ export default function ResumoScreen() {
     >
       {/* Cabeçalho editorial */}
       <View className="border-b border-border bg-background">
-        <View className="mx-auto w-full max-w-2xl flex-row items-center justify-between gap-3 px-4 pb-3 pt-4">
+        <View
+          className={`mx-auto w-full ${containerMaxWidth} flex-row items-center justify-between gap-3 px-4 pb-3 pt-4`}
+        >
           <Text
             accessibilityRole="header"
             className="font-headline text-headline-lg text-text-primary"
@@ -280,7 +278,7 @@ export default function ResumoScreen() {
 
       <ScrollView
         className="flex-1 bg-background"
-        contentContainerClassName="mx-auto w-full max-w-2xl flex-grow gap-4 px-4 py-4 pb-8"
+        contentContainerClassName={`mx-auto w-full ${containerMaxWidth} flex-grow gap-4 px-4 py-4 pb-8`}
       >
         {/* Seletor Semana / Mês / Ano + navegador temporal */}
         <SummaryPeriodPicker
@@ -315,9 +313,9 @@ export default function ResumoScreen() {
 
             <View className="gap-3">
               <View className="h-5 w-40 rounded-pill bg-surface-elevated" />
-              {SKELETON_ROWS.map((row, rowIdx) => (
+              {SKELETON_ROW_INDICES.map((rowIdx) => (
                 <View key={rowIdx} className="flex-row gap-3">
-                  {row.map((cell) => (
+                  {skeletonCols.map((cell) => (
                     <View key={cell} className="flex-1 gap-2">
                       <View className="aspect-[2/3] w-full rounded-cover border border-border bg-surface-elevated" />
                       <View className="h-3 w-3/4 rounded-pill bg-surface-elevated" />
@@ -562,21 +560,23 @@ export default function ResumoScreen() {
                       Concluídos ({summary.completedCount})
                     </Text>
                     <View className="gap-3">
-                      {weekCompletedRows.map(([first, second, third]) => (
+                      {weekCompletedRows.map((row, rowIdx) => (
                         <View
-                          key={first.jornadaId}
+                          key={row[0]?.jornadaId ?? `wc-${rowIdx}`}
                           className="flex-row items-start gap-3"
                         >
-                          <SummaryCoverCard entry={first} />
-                          {second ? (
-                            <SummaryCoverCard entry={second} />
-                          ) : (
-                            <View className="flex-1" />
-                          )}
-                          {third ? (
-                            <SummaryCoverCard entry={third} />
-                          ) : (
-                            <View className="flex-1" />
+                          {row.map((entry, colIdx) =>
+                            entry ? (
+                              <SummaryCoverCard
+                                key={entry.jornadaId}
+                                entry={entry}
+                              />
+                            ) : (
+                              <View
+                                key={`wc-spacer-${rowIdx}-${colIdx}`}
+                                className="flex-1"
+                              />
+                            )
                           )}
                         </View>
                       ))}
@@ -590,21 +590,23 @@ export default function ResumoScreen() {
                       Desistidos ({summary.droppedCount})
                     </Text>
                     <View className="gap-3">
-                      {weekDroppedRows.map(([first, second, third]) => (
+                      {weekDroppedRows.map((row, rowIdx) => (
                         <View
-                          key={first.jornadaId}
+                          key={row[0]?.jornadaId ?? `wd-${rowIdx}`}
                           className="flex-row items-start gap-3"
                         >
-                          <SummaryCoverCard entry={first} />
-                          {second ? (
-                            <SummaryCoverCard entry={second} />
-                          ) : (
-                            <View className="flex-1" />
-                          )}
-                          {third ? (
-                            <SummaryCoverCard entry={third} />
-                          ) : (
-                            <View className="flex-1" />
+                          {row.map((entry, colIdx) =>
+                            entry ? (
+                              <SummaryCoverCard
+                                key={entry.jornadaId}
+                                entry={entry}
+                              />
+                            ) : (
+                              <View
+                                key={`wd-spacer-${rowIdx}-${colIdx}`}
+                                className="flex-1"
+                              />
+                            )
                           )}
                         </View>
                       ))}
@@ -678,21 +680,23 @@ export default function ResumoScreen() {
                 ) : null}
 
                 <View testID="resumo-covers-grid" className="gap-3">
-                  {muralRows.map(([first, second, third]) => (
+                  {muralRows.map((row, rowIdx) => (
                     <View
-                      key={first.jornadaId}
+                      key={row[0]?.jornadaId ?? `m-${rowIdx}`}
                       className="flex-row items-start gap-3"
                     >
-                      <SummaryCoverCard entry={first} />
-                      {second ? (
-                        <SummaryCoverCard entry={second} />
-                      ) : (
-                        <View className="flex-1" />
-                      )}
-                      {third ? (
-                        <SummaryCoverCard entry={third} />
-                      ) : (
-                        <View className="flex-1" />
+                      {row.map((entry, colIdx) =>
+                        entry ? (
+                          <SummaryCoverCard
+                            key={entry.jornadaId}
+                            entry={entry}
+                          />
+                        ) : (
+                          <View
+                            key={`m-spacer-${rowIdx}-${colIdx}`}
+                            className="flex-1"
+                          />
+                        )
                       )}
                     </View>
                   ))}
