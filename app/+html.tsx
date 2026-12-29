@@ -24,7 +24,13 @@ export default function Root({ children }: PropsWithChildren) {
           content="Registre livros, filmes, séries, jogos e cursos, acompanhe seu progresso, veja resumos por período e compartilhe atualizações com amigos."
         />
         <meta name="theme-color" content={BRAND_COLORS.navy} />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="Trilou" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <ScrollViewStyleReset />
         {headNodes}
