@@ -68,26 +68,29 @@ A Onda 2 é executada em 3 tarefas ordenadas (uma por branch), preservando todas
 
 - **Tarefa 2.1 — Desktop responsivo (`>= 1024px`):**
   - Hook e/ou utilitário de layout responsivo baseado em breakpoints: `mobile` (`< 768px`), `tablet` (`768–1023px`) e `desktop` (`>= 1024px`).
-  - No **desktop (`>= 1024px`)**, substitui a `TrilouTabBar` inferior por uma **sidebar lateral fixa à esquerda (`~240px`)** contendo: marca `Trilou`, as 5 abas (`Início`, `Biblioteca`, `Adicionar` em destaque âmbar, `Resumo` e `Perfil`) e atalho `Configurações` no rodapé.
-  - No **mobile** (e **tablet**, salvo ajuste aprovado no design), mantém a barra inferior de 5 abas (`TrilouTabBar`).
-  - **Biblioteca** e grades de capas escalam para **4 colunas no desktop** (preservando capas `2:3` sem distorção e estados carregando/vazio/erro).
-  - **Início**, **Resumo**, **Adicionar** e **Detalhe** (além de rotas auxiliares como `/configuracoes`, `/social`, `/bloqueados` e `/u/[username]` quando aplicável) exibem coluna centralizada confortável com largura máxima adequada, sem aparência de celular esticado.
-  - Sem novas dependências; testes Jest cobrindo breakpoints/navegação e validação visual no ambiente web (desktop e mobile).
+  - No **desktop (`>= 1024px`)**, nas rotas em `(tabs)`, substitui a `TrilouTabBar` inferior por uma **sidebar lateral fixa à esquerda (`~240px`)** contendo: marca `Trilou`, as 5 abas (`Início`, `Biblioteca`, `Adicionar` em destaque âmbar, `Resumo` e `Perfil`) e atalho `Configurações` no rodapé (sem transformar `Configurações` em 6ª aba).
+  - No **mobile** e **tablet**, mantém a barra inferior de 5 abas (`TrilouTabBar`).
+  - **Biblioteca** e grades de capas escalam por breakpoint: **mobile `2` colunas**, **tablet (`768–1023px`) `3` colunas** e **desktop (`>= 1024px`) `4` colunas** (preservando capas `2:3` sem distorção e estados carregando/vazio/erro).
+  - **Início**, **Resumo**, **Adicionar**, **Perfil** e as rotas fora de `(tabs)` (`/configuracoes`, `/social`, `/bloqueados`, `/jornada/[id]`, `/u/[username]`) exibem coluna centralizada confortável com largura máxima adequada, sem aparência de celular esticado. As rotas fora de `(tabs)` permanecem **sem sidebar** na Tarefa 2.1, preservando o fluxo focado e o botão Voltar.
+  - Sem novas dependências; testes Jest cobrindo breakpoints/navegação e validação visual no ambiente web em **desktop `>= 1280px`** e **mobile `390px`** (checando também **`375px`**).
 
 - **Tarefa 2.2 — Animações com Reanimated v4:**
   - Micro-interações sutis usando `react-native-reanimated` (já instalado): feedback de toque/escala em cards e botões principais, bounce discreto nas reações (`curtir`, `aplaudir`, `surpresa`, `fogo`) e barra de progresso animada.
   - Skeletons com shimmer suave nos estados de carregamento existentes e transições leves de entrada/modal/abas.
   - **Obrigatório** respeitar `prefers-reduced-motion` via `useReducedMotion()` (desativando ou reduzindo drasticamente animações quando o usuário preferir movimento reduzido).
-  - Zero novas dependências pagas ou pacotes Lottie pesados.
-  - Validação no ambiente web + testes Jest garantindo comportamento seguro com e sem movimento reduzido.
+  - Zero novas dependências.
+  - Validação no ambiente web + testes Jest verificando explicitamente `useReducedMotion() === true` (animações/shimmer desativados ou instantâneos) e `useReducedMotion() === false` sem erro.
 
 - **Tarefa 2.3 — Catálogo Automático (APIs gratuitas):**
-  - Supabase Edge Function `buscar-midia` protegida por JWT (`verify_jwt: true`), consultando **TMDB** (filmes e séries, com atribuição/logo obrigatórios), **Google Books + Open Library** (livros) e **RAWG** (jogos, até 20k req/mês com link ativo). **Cursos** permanecem manuais.
-  - Tabela de cache leve `public.catalogo_cache` (TTL de 30 dias) para economizar cotas das APIs externas e reduzir latência (ver `docs/dados.md`).
-  - Campo opcional `public.itens.capa_externa_url` (URL HTTPS validada por check constraint), sem copiar capas externas para o bucket privado `capas` (preserva os limites gratuitos de 1 GB Storage e 5 GB egress do Supabase Free). Caso o usuário envie capa própria, `itens.capa` tem prioridade.
+  - Supabase Edge Function `buscar-midia` protegida por JWT (`verify_jwt: true`), consultando **TMDB** (filmes e séries), **Google Books + Open Library** (livros) e **RAWG** (jogos, até 20k req/mês). **Cursos** permanecem manuais.
+  - **Segredos seguros:** `TMDB_API_KEY` e `RAWG_API_KEY` ficam **apenas nos secrets da Edge Function** (nunca em `EXPO_PUBLIC_*` nem no repositório).
+  - **Atribuição obrigatória na UI:** logo + texto oficial de não-endosso do **TMDB** e link ativo do **RAWG** visíveis onde os resultados/dados dessas fontes aparecerem.
+  - **Proteção de cota gratuita na busca:** debounce (ou disparo explícito) e tamanho mínimo de `2`–`3` caracteres antes de consultar a Edge Function.
+  - Tabela de cache leve `public.catalogo_cache` para **itens individuais por ID externo** (TTL *lazy* de 30 dias, `anon` sem acesso, sem cache de buscas por texto livre — ver `docs/dados.md`).
+  - Campo opcional `public.itens.capa_externa_url` (URL HTTPS validada por check constraint e allowlist de hosts na Edge Function, protegida indiretamente pelo RLS de `itens`), sem copiar capas externas para o bucket privado `capas` (preserva os limites gratuitos de 1 GB Storage e 5 GB egress do Supabase Free). Caso o usuário envie capa própria, `itens.capa` tem prioridade.
   - Fluxo **Adicionar** mantém **fallback manual completo** sempre disponível (inclusive quando sem resultado, em erro/limite de cota ou offline momentâneo).
-  - Inclusão de `fonte_externa`, `external_id` e `capa_externa_url` na exportação JSON (LGPD em `lib/account.ts`).
-  - Testes Jest (schemas, fallback, atribuição e exportação LGPD) + `npm run test:rls` cobrindo `catalogo_cache` e a validação de `itens.capa_externa_url`.
+  - Tarefa 2.3 adiciona `fonte_externa`, `external_id` e `capa_externa_url` **juntos** na exportação JSON (LGPD em `lib/account.ts`).
+  - Testes Jest (schemas, fallback, atribuição e exportação LGPD) + `npm run test:rls` cobrindo **negação** de `SELECT` para `anon` e de `INSERT`/`UPDATE`/`DELETE` para `authenticated` em `catalogo_cache`, além da rejeição de URL não-HTTPS (ex.: `http://`) em `itens.capa_externa_url`.
 
 ### Onda 3 — Identidade + Gamificação + Retrospectiva
 - Foto de perfil com seleção de presets SVG locais ou upload comprimido para o bucket `avatares`.

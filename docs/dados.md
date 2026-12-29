@@ -32,14 +32,17 @@ Sem alterar migrações já aplicadas na `v1.0.0`, a Tarefa 1.1 adiciona a funda
 
 ### Extensões futuras previstas (Ondas 2 a 5)
 - **Onda 2 (migração incremental na Tarefa 2.3 — Catálogo Automático):**
-  - **Tabela `public.catalogo_cache`:** cache leve de respostas de APIs externas gratuitas para economizar cotas e reduzir latência, com **TTL de 30 dias**.
-    - Colunas: `fonte` (`'tmdb' | 'google_books' | 'open_library' | 'rawg'`, com check constraint), `external_id` (`text not null`), `tipo` (`'livro' | 'filme' | 'serie' | 'jogo'`, com check constraint), `payload_json` (`jsonb not null`), `atualizado_em` (`timestamptz not null default now()`).
+  - **Tabela `public.catalogo_cache`:** cache leve de **itens individuais por ID externo** (detalhes, hidratação e reuso na Onda 4) vindos de APIs gratuitas para economizar cotas e reduzir latência — **não** faz cache de buscas por texto livre (buscas usam debounce/disparo explícito e tamanho mínimo no cliente, sem cache de query nesta etapa).
+    - Colunas: `fonte` (`'tmdb' | 'google_books' | 'open_library' | 'rawg'`, com check constraint), `external_id` (`text not null`, com check `char_length(btrim(external_id)) > 0`), `tipo` (`'livro' | 'filme' | 'serie' | 'jogo'`, com check constraint), `payload_json` (`jsonb not null`), `atualizado_em` (`timestamptz not null default now()`).
     - Chave primária composta: `(fonte, external_id, tipo)`.
-    - **RLS habilitado:** `SELECT` permitido apenas para usuários autenticados (`authenticated`); escrita (`INSERT`/`UPDATE`/`DELETE`) exclusiva da Edge Function `buscar-midia` / `service_role` (nunca diretamente pelo cliente).
-  - **Coluna opcional `public.itens.capa_externa_url`:** `text` opcional contendo URL HTTPS validada por check constraint (aceitando apenas `https://`), destinada às capas retornadas por APIs externas — **sem copiar arquivos para o bucket privado `capas`**, preservando os limites de 1 GB Storage e 5 GB egress do Supabase Free.
+    - **Minimização e TTL:** `payload_json` armazena apenas campos normalizados mínimos (**sem payload bruto e sem dados pessoais**), ficando fora da exclusão LGPD por usuário (`excluir-conta`). TTL de **30 dias** aplicado de forma *lazy* na Edge Function `buscar-midia` (reconsulta quando expirado, sem depender de `pg_cron` no plano gratuito).
+    - **RLS habilitado:** `anon` **sem acesso**; `SELECT` permitido apenas para usuários autenticados (`authenticated`); escrita (`INSERT`/`UPDATE`/`DELETE`) exclusiva da Edge Function `buscar-midia` / `service_role` (nunca diretamente pelo cliente).
+  - **Coluna opcional `public.itens.capa_externa_url`:** `text` opcional contendo URL HTTPS validada por check constraint (`~ '^https://\S+$'` e `char_length(capa_externa_url) <= 2048`), com validação/allowlist de hosts na Edge Function `buscar-midia`, destinada às capas retornadas por APIs externas — **sem copiar arquivos para o bucket privado `capas`**, preservando os limites de 1 GB Storage e 5 GB egress do Supabase Free.
+    - Coerência com `itens_fonte_external_id_par_check`: quando `capa_externa_url` não for nula, `fonte_externa` e `external_id` devem estar preenchidos (check constraint).
     - `itens.capa` permanece estritamente restrito ao caminho `{user_id}/{item_id}.{ext}` do bucket privado `capas`.
     - Regra de prioridade na exibição: se o usuário enviar capa própria, `itens.capa` tem prioridade sobre `itens.capa_externa_url`.
-    - `fonte_externa`, `external_id` e `capa_externa_url` são incluídos na exportação JSON (LGPD em `lib/account.ts`).
+    - **URLs assinadas e LGPD:** `createSignedUrls` (`lib/library.ts`) é chamado **apenas** para `itens.capa` (nunca para `itens.capa_externa_url`). A Edge Function `excluir-conta` não precisa tratar `capa_externa_url` (não há arquivo no Storage). `fonte_externa`, `external_id` e `capa_externa_url` são incluídos juntos na exportação JSON (LGPD em `lib/account.ts`) na Tarefa 2.3.
+    - `itens.capa_externa_url` segue protegida indiretamente pelas mesmas políticas RLS de `public.itens`.
 - **Onda 3:** tabelas/views de conquistas (badges evolutivas) e agregações para Rewind mensal/anual.
 - **Onda 4:** tabela `notificacoes` alimentada por triggers no banco (novo seguidor, solicitação, aceitação, reação) com RLS restrita ao destinatário.
 - **Onda 5:** tabelas separadas para `posts` (somente texto + referência opcional de obra + flag de spoiler, sem upload de imagens), `comentarios_sociais` (1 nível de resposta em atividades/posts) e `denuncias` (moderação básica).
