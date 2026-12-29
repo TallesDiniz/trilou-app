@@ -253,10 +253,13 @@ export default function ConfiguracoesScreen() {
   };
 
   const handleSignOut = async () => {
-    if (!auth) return;
+    if (!auth || signingOut) return;
+    setFeedbackError(null);
     setSigningOut(true);
     try {
       await auth.signOut();
+    } catch {
+      setFeedbackError('Não foi possível sair da conta agora. Tente novamente.');
     } finally {
       setSigningOut(false);
     }
@@ -443,7 +446,7 @@ export default function ConfiguracoesScreen() {
                   aria-checked={isLightSelected}
                   accessibilityLabel="Ativar tema claro"
                   testID="theme-option-light"
-                  className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill px-3 py-2 ${
+                  className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-1.5 rounded-pill px-2 py-2 ${
                     isLightSelected ? 'bg-brand-navy' : ''
                   }`}
                 >
@@ -475,7 +478,7 @@ export default function ConfiguracoesScreen() {
                   aria-checked={isDarkSelected}
                   accessibilityLabel="Ativar tema escuro"
                   testID="theme-option-dark"
-                  className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill px-3 py-2 ${
+                  className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-1.5 rounded-pill px-2 py-2 ${
                     isDarkSelected ? 'bg-brand-amber' : ''
                   }`}
                 >
@@ -505,7 +508,7 @@ export default function ConfiguracoesScreen() {
                   aria-checked={isSystemSelected}
                   accessibilityLabel="Usar tema do sistema"
                   testID="theme-option-system"
-                  className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill px-3 py-2 ${
+                  className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-1.5 rounded-pill px-2 py-2 ${
                     isSystemSelected
                       ? isDark
                         ? 'bg-brand-amber'
@@ -788,6 +791,11 @@ export default function ConfiguracoesScreen() {
                       disabled={exportingData}
                       accessibilityRole="button"
                       accessibilityLabel="Tentar exportar dados novamente"
+                      accessibilityState={{
+                        disabled: exportingData,
+                        busy: exportingData,
+                      }}
+                      aria-busy={exportingData}
                       testID="configuracoes-export-retry-button"
                       className="min-h-[44px] self-start flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-4 py-2"
                     >
