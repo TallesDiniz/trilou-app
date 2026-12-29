@@ -31,5 +31,6 @@
   textarea,
   select {
     font-size: max(16px, 1rem) !important;
+    line-height: max(24px, 1.5rem) !important;
   }
 }

@@ -40,7 +40,9 @@ describe('Polimento Web e PWA (Tarefa 1.4)', () => {
       short_name: string;
       lang: string;
       start_url: string;
+      scope: string;
       display: string;
+      orientation: string;
       theme_color: string;
       background_color: string;
       icons: {
@@ -51,10 +53,13 @@ describe('Polimento Web e PWA (Tarefa 1.4)', () => {
       }[];
     };
 
+    expect(manifest.name.trim().length).toBeGreaterThan(0);
     expect(manifest.short_name).toBe('Trilou');
     expect(manifest.lang).toBe('pt-BR');
     expect(manifest.start_url).toBe('/');
+    expect(manifest.scope).toBe('/');
     expect(manifest.display).toBe('standalone');
+    expect(manifest.orientation).toBe('portrait');
     expect(manifest.theme_color).toBe('#14213D');
     expect(manifest.background_color).toBe('#F7F5F0');
     expect(manifest.icons.length).toBeGreaterThanOrEqual(3);
@@ -70,8 +75,17 @@ describe('Polimento Web e PWA (Tarefa 1.4)', () => {
       expect(dims).toEqual({ width: expectedW, height: expectedH });
     }
 
-    const maskable = manifest.icons.find((i) => i.purpose === 'maskable');
-    expect(maskable).toBeDefined();
+    expect(
+      manifest.icons.some((i) => i.sizes === '192x192' && i.purpose === 'any')
+    ).toBe(true);
+    expect(
+      manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'any')
+    ).toBe(true);
+    expect(
+      manifest.icons.some(
+        (i) => i.sizes === '512x512' && i.purpose === 'maskable'
+      )
+    ).toBe(true);
 
     const appleTouchPath = path.join(
       ROOT_DIR,
@@ -93,16 +107,23 @@ describe('Polimento Web e PWA (Tarefa 1.4)', () => {
     expect(html).toContain(
       'rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"'
     );
+    expect(html).toContain('name="theme-color"');
+    expect(html).toContain('name="mobile-web-app-capable" content="yes"');
+    expect(html).toContain('name="apple-mobile-web-app-capable" content="yes"');
     expect(html).toContain('name="apple-mobile-web-app-title" content="Trilou"');
     expect(html).not.toContain('user-scalable=no');
     expect(html).not.toContain('maximum-scale=1');
   });
 
-  it('global.css garante font-size >= 16px em inputs/textareas/selects no mobile web', () => {
+  it('global.css garante font-size >= 16px e line-height confortável em inputs/textareas/selects no mobile web', () => {
     const cssPath = path.join(ROOT_DIR, 'global.css');
     const css = fs.readFileSync(cssPath, 'utf8');
 
+    expect(css).toContain(
+      '@media (hover: none) and (pointer: coarse), (max-width: 767px)'
+    );
     expect(css).toMatch(/input[\s\S]*textarea[\s\S]*select/);
-    expect(css).toContain('font-size: max(16px, 1rem)');
+    expect(css).toContain('font-size: max(16px, 1rem) !important;');
+    expect(css).toContain('line-height: max(24px, 1.5rem) !important;');
   });
 });
