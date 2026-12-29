@@ -31,7 +31,15 @@ Sem alterar migrações já aplicadas na `v1.0.0`, a Tarefa 1.1 adiciona a funda
 - **Storage de avatares:** novo bucket privado `avatares`, caminho `{user_id}/avatar.{ext}` (`ext` em `jpg`, `jpeg`, `png`, `webp`, sobrescrevendo/removendo o arquivo anterior ao trocar de foto), tipos aceitos `image/jpeg`, `image/png`, `image/webp` e limite de **300 KB**. Escrita/exclusão apenas pelo dono (`auth.uid() = user_id`); leitura permitida para usuários autenticados sem bloqueio bidirecional com o dono. A exclusão definitiva de conta (LGPD — Edge Function `excluir-conta`) também remove os arquivos do usuário no bucket `avatares` (além de `capas`), evitando arquivos órfãos.
 
 ### Extensões futuras previstas (Ondas 2 a 5)
-- **Onda 2:** tabela leve de cache de catálogo externo (via Edge Function) respeitando limites gratuitos.
+- **Onda 2 (migração incremental na Tarefa 2.3 — Catálogo Automático):**
+  - **Tabela `public.catalogo_cache`:** cache leve de respostas de APIs externas gratuitas para economizar cotas e reduzir latência, com **TTL de 30 dias**.
+    - Colunas: `fonte` (`'tmdb' | 'google_books' | 'open_library' | 'rawg'`, com check constraint), `external_id` (`text not null`), `tipo` (`'livro' | 'filme' | 'serie' | 'jogo'`, com check constraint), `payload_json` (`jsonb not null`), `atualizado_em` (`timestamptz not null default now()`).
+    - Chave primária composta: `(fonte, external_id, tipo)`.
+    - **RLS habilitado:** `SELECT` permitido apenas para usuários autenticados (`authenticated`); escrita (`INSERT`/`UPDATE`/`DELETE`) exclusiva da Edge Function `buscar-midia` / `service_role` (nunca diretamente pelo cliente).
+  - **Coluna opcional `public.itens.capa_externa_url`:** `text` opcional contendo URL HTTPS validada por check constraint (aceitando apenas `https://`), destinada às capas retornadas por APIs externas — **sem copiar arquivos para o bucket privado `capas`**, preservando os limites de 1 GB Storage e 5 GB egress do Supabase Free.
+    - `itens.capa` permanece estritamente restrito ao caminho `{user_id}/{item_id}.{ext}` do bucket privado `capas`.
+    - Regra de prioridade na exibição: se o usuário enviar capa própria, `itens.capa` tem prioridade sobre `itens.capa_externa_url`.
+    - `fonte_externa`, `external_id` e `capa_externa_url` são incluídos na exportação JSON (LGPD em `lib/account.ts`).
 - **Onda 3:** tabelas/views de conquistas (badges evolutivas) e agregações para Rewind mensal/anual.
 - **Onda 4:** tabela `notificacoes` alimentada por triggers no banco (novo seguidor, solicitação, aceitação, reação) com RLS restrita ao destinatário.
 - **Onda 5:** tabelas separadas para `posts` (somente texto + referência opcional de obra + flag de spoiler, sem upload de imagens), `comentarios_sociais` (1 nível de resposta em atividades/posts) e `denuncias` (moderação básica).

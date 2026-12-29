@@ -63,10 +63,31 @@ A base das Entregas 1, 2 e 3 está concluída na `v1.0.0`. A evolução segue em
   - Remover o zoom/foco automático ao clicar em campos de pesquisa e entrada no mobile web (garantindo `font-size >= 16px` nos inputs web sem desabilitar o zoom de acessibilidade por pinça).
   - Adicionar ícones PNG do atalho PWA (`192×192`, `512×512`, `maskable` e `apple-touch-icon` `180×180`), `public/manifest.webmanifest` (`display: standalone`, cores de marca) e tags `<link rel="manifest">` / `<link rel="apple-touch-icon">` em `app/+html.tsx`.
 
-### Onda 2 — Catálogo Automático + Desktop + Animações
-- Busca automática no fluxo Adicionar via Edge Function + cache leve: **TMDB** (filmes/séries, com atribuição obrigatória), **Google Books + Open Library** (livros) e **RAWG** (jogos até 20k req/mês com link ativo); cursos permanecem manuais.
-- Adaptação **Desktop responsivo** com sidebar lateral fixa a partir de `1024px`.
-- **Animações** com Reanimated v4 respeitando `prefers-reduced-motion`.
+### Onda 2 — Desktop Responsivo + Animações + Catálogo Automático
+A Onda 2 é executada em 3 tarefas ordenadas (uma por branch), preservando todas as funcionalidades das Entregas 1–3 e da Onda 1 (`v1.1.0`) e mantendo a restrição **100% gratuito e não-comercial**.
+
+- **Tarefa 2.1 — Desktop responsivo (`>= 1024px`):**
+  - Hook e/ou utilitário de layout responsivo baseado em breakpoints: `mobile` (`< 768px`), `tablet` (`768–1023px`) e `desktop` (`>= 1024px`).
+  - No **desktop (`>= 1024px`)**, substitui a `TrilouTabBar` inferior por uma **sidebar lateral fixa à esquerda (`~240px`)** contendo: marca `Trilou`, as 5 abas (`Início`, `Biblioteca`, `Adicionar` em destaque âmbar, `Resumo` e `Perfil`) e atalho `Configurações` no rodapé.
+  - No **mobile** (e **tablet**, salvo ajuste aprovado no design), mantém a barra inferior de 5 abas (`TrilouTabBar`).
+  - **Biblioteca** e grades de capas escalam para **4 colunas no desktop** (preservando capas `2:3` sem distorção e estados carregando/vazio/erro).
+  - **Início**, **Resumo**, **Adicionar** e **Detalhe** (além de rotas auxiliares como `/configuracoes`, `/social`, `/bloqueados` e `/u/[username]` quando aplicável) exibem coluna centralizada confortável com largura máxima adequada, sem aparência de celular esticado.
+  - Sem novas dependências; testes Jest cobrindo breakpoints/navegação e validação visual no ambiente web (desktop e mobile).
+
+- **Tarefa 2.2 — Animações com Reanimated v4:**
+  - Micro-interações sutis usando `react-native-reanimated` (já instalado): feedback de toque/escala em cards e botões principais, bounce discreto nas reações (`curtir`, `aplaudir`, `surpresa`, `fogo`) e barra de progresso animada.
+  - Skeletons com shimmer suave nos estados de carregamento existentes e transições leves de entrada/modal/abas.
+  - **Obrigatório** respeitar `prefers-reduced-motion` via `useReducedMotion()` (desativando ou reduzindo drasticamente animações quando o usuário preferir movimento reduzido).
+  - Zero novas dependências pagas ou pacotes Lottie pesados.
+  - Validação no ambiente web + testes Jest garantindo comportamento seguro com e sem movimento reduzido.
+
+- **Tarefa 2.3 — Catálogo Automático (APIs gratuitas):**
+  - Supabase Edge Function `buscar-midia` protegida por JWT (`verify_jwt: true`), consultando **TMDB** (filmes e séries, com atribuição/logo obrigatórios), **Google Books + Open Library** (livros) e **RAWG** (jogos, até 20k req/mês com link ativo). **Cursos** permanecem manuais.
+  - Tabela de cache leve `public.catalogo_cache` (TTL de 30 dias) para economizar cotas das APIs externas e reduzir latência (ver `docs/dados.md`).
+  - Campo opcional `public.itens.capa_externa_url` (URL HTTPS validada por check constraint), sem copiar capas externas para o bucket privado `capas` (preserva os limites gratuitos de 1 GB Storage e 5 GB egress do Supabase Free). Caso o usuário envie capa própria, `itens.capa` tem prioridade.
+  - Fluxo **Adicionar** mantém **fallback manual completo** sempre disponível (inclusive quando sem resultado, em erro/limite de cota ou offline momentâneo).
+  - Inclusão de `fonte_externa`, `external_id` e `capa_externa_url` na exportação JSON (LGPD em `lib/account.ts`).
+  - Testes Jest (schemas, fallback, atribuição e exportação LGPD) + `npm run test:rls` cobrindo `catalogo_cache` e a validação de `itens.capa_externa_url`.
 
 ### Onda 3 — Identidade + Gamificação + Retrospectiva
 - Foto de perfil com seleção de presets SVG locais ou upload comprimido para o bucket `avatares`.
