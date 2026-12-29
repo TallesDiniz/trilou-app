@@ -59,6 +59,9 @@ A base das Entregas 1, 2 e 3 está concluída na `v1.0.0`. A evolução segue em
   - Concentra sair da conta, tema (claro/escuro/sistema), privacidade (público/privado), contas bloqueadas, exportar dados (JSON) e excluir conta (LGPD).
 - **Tarefa 1.3 — Reler / Reassistir / Rejogar na tela Detalhe:**
   - Ação na tela Detalhe (`/jornada/[id]`) para iniciar um novo ciclo da mesma obra (`numero_ciclo` incrementado), preservando histórico, datas, nota e resenha separados por ciclo.
+- **Tarefa 1.4 — Polimento Web e PWA:**
+  - Remover o zoom/foco automático ao clicar em campos de pesquisa e entrada no mobile web (garantindo `font-size >= 16px` nos inputs web sem desabilitar o zoom de acessibilidade por pinça).
+  - Adicionar ícones PNG do atalho PWA (`192×192`, `512×512`, `maskable` e `apple-touch-icon` `180×180`), `public/manifest.webmanifest` (`display: standalone`, cores de marca) e tags `<link rel="manifest">` / `<link rel="apple-touch-icon">` em `app/+html.tsx`.
 
 ### Onda 2 — Catálogo Automático + Desktop + Animações
 - Busca automática no fluxo Adicionar via Edge Function + cache leve: **TMDB** (filmes/séries, com atribuição obrigatória), **Google Books + Open Library** (livros) e **RAWG** (jogos até 20k req/mês com link ativo); cursos permanecem manuais.

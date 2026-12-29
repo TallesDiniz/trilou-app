@@ -9,6 +9,7 @@ export interface ScreenShellProps {
   readonly subtitle?: string;
   readonly children: React.ReactNode;
   readonly showThemeToggle?: boolean;
+  readonly headerRight?: React.ReactNode;
 }
 
 export function ScreenShell({
@@ -16,6 +17,7 @@ export function ScreenShell({
   subtitle,
   children,
   showThemeToggle = true,
+  headerRight,
 }: ScreenShellProps) {
   const insets = useSafeAreaInsets();
 
@@ -39,7 +41,7 @@ export function ScreenShell({
               </Text>
             ) : null}
           </View>
-          {showThemeToggle ? <ThemeToggleButton /> : null}
+          {headerRight ?? (showThemeToggle ? <ThemeToggleButton /> : null)}
         </View>
       </View>
 
