@@ -7,6 +7,7 @@ import {
   formatRecordDeltaLabel,
   formatRecordPrimaryLabel,
   formatRelativeUpdatePtBr,
+  getCycleDisplayNumbers,
   getReconsumeActionLabel,
   getUserInitials,
   isDeleteConfirmationValid,
@@ -316,5 +317,27 @@ describe('Validação Zod — Progresso, encerramento e avaliação (lib/journey
         fimPrecisao: 'desconhecida',
       })
     ).toBe('2ª vez');
+
+    // Fallback de fim com precisão desconhecida para inicio válido
+    expect(
+      formatCycleChipLabel({
+        jornadaId: 'j3',
+        numeroCiclo: 3,
+        status: 'concluido',
+        nota: 4,
+        inicio: '2024-05-01',
+        inicioPrecisao: 'mes',
+        fim: '2026-01-01',
+        fimPrecisao: 'desconhecida',
+      })
+    ).toBe('3ª vez · 2024');
+
+    // Números de exibição diferenciam jornadas legadas com numero_ciclo = 1 duplicado
+    expect(getCycleDisplayNumbers([{ numeroCiclo: 1 }, { numeroCiclo: 3 }])).toEqual([
+      1, 3,
+    ]);
+    expect(getCycleDisplayNumbers([{ numeroCiclo: 1 }, { numeroCiclo: 1 }])).toEqual([
+      1, 2,
+    ]);
   });
 });

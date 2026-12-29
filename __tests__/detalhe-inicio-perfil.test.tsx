@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import InicioScreen from '@/app/(tabs)/index';
 import PerfilScreen from '@/app/(tabs)/perfil';
@@ -592,6 +592,10 @@ describe('Tela Detalhe e Progresso — registros, histórico, avaliação e visi
     });
 
     expect(getByTestId('detail-cycle-badge')).toBeTruthy();
+    expect(getByTestId('detail-cycle-badge-text').props.children).toBe('2ª vez');
+    expect(getByTestId('detail-reconsume-button-text').props.children).toBe(
+      'Reler'
+    );
     expect(
       getByTestId('detail-cycle-chip-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
     ).toBeTruthy();
@@ -599,6 +603,10 @@ describe('Tela Detalhe e Progresso — registros, histórico, avaliação e visi
       getByTestId(`detail-cycle-chip-${SAMPLE_DETAIL.jornadaId}`).props
         .accessibilityState
     ).toMatchObject({ selected: true });
+    expect(
+      getByTestId(`detail-cycle-chip-${SAMPLE_DETAIL.jornadaId}`).props
+        .accessibilityLabel
+    ).toContain('Ciclo atual:');
 
     // Alternar para ciclo anterior
     await fireEvent.press(
@@ -627,6 +635,80 @@ describe('Tela Detalhe e Progresso — registros, histórico, avaliação e visi
         params: { id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' },
       });
     });
+  });
+
+  it('oculta cartão de ciclos para jornada única em andamento, exibe Reler em desistido e bloqueia duplo clique síncrono', async () => {
+    const { queryByTestId, unmount } = await render(
+      <ThemeProvider initialPreference="light">
+        <JornadaDetailScreen />
+      </ThemeProvider>
+    );
+
+    await waitFor(() => {
+      expect(queryByTestId('detail-title')).toBeTruthy();
+    });
+    expect(queryByTestId('detail-cycles-card')).toBeNull();
+    expect(queryByTestId('detail-cycle-badge')).toBeNull();
+    await unmount();
+
+    // Status desistido exibe botão Reler e trava duplo clique síncrono
+    const desistidoDetail: JourneyDetail = {
+      ...SAMPLE_DETAIL,
+      status: 'desistido',
+    };
+    mockFetchJourneyDetail.mockResolvedValueOnce({
+      ok: true,
+      detail: desistidoDetail,
+    });
+
+    const deferredStart: { resolve: ((value: unknown) => void) | null } = {
+      resolve: null,
+    };
+    mockStartReconsumeJourney.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          deferredStart.resolve = resolve;
+        })
+    );
+
+    const view2 = await render(
+      <ThemeProvider initialPreference="light">
+        <JornadaDetailScreen />
+      </ThemeProvider>
+    );
+
+    await waitFor(() => {
+      expect(view2.getByTestId('detail-reconsume-button')).toBeTruthy();
+    });
+    expect(view2.getByTestId('detail-reconsume-button-text').props.children).toBe(
+      'Reler'
+    );
+
+    // Dois toques seguidos enquanto a criação está pendente devem disparar apenas 1 chamada
+    const btn = view2.getByTestId('detail-reconsume-button');
+    await fireEvent.press(btn);
+    expect(
+      view2.getByTestId('detail-reconsume-button').props.accessibilityState
+    ).toMatchObject({ disabled: true, busy: true });
+    await fireEvent.press(view2.getByTestId('detail-reconsume-button'));
+
+    expect(mockStartReconsumeJourney).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      deferredStart.resolve?.({
+        ok: true,
+        jornadaId: 'cccccccc-cccc-cccc-cccc-cccccccccccc',
+        numeroCiclo: 2,
+      });
+    });
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: '/jornada/[id]',
+        params: { id: 'cccccccc-cccc-cccc-cccc-cccccccccccc' },
+      });
+    });
+    await view2.unmount();
   });
 });
 

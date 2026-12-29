@@ -52,6 +52,7 @@ import {
   formatTimestampToPtBrDate,
   formatTodayIsoDate,
   formatTodayPtBr,
+  getCycleDisplayNumbers,
   getProgressFieldLabel,
   getReconsumeActionLabel,
   journeyEndDateSchema,
@@ -170,6 +171,12 @@ export default function JornadaDetailScreen() {
   const [creatingCycle, setCreatingCycle] = useState(false);
 
   const requestIdRef = useRef(0);
+  const creatingCycleRef = useRef(false);
+  const activeEntityKeyRef = useRef<string | null>(entityKey);
+
+  useEffect(() => {
+    activeEntityKeyRef.current = entityKey;
+  }, [entityKey]);
   const loadKey = entityKey ? `${entityKey}:${reloadNonce}` : null;
   const hasSameEntityDetail = Boolean(
     entityKey && detailState.entityKey === entityKey && detailState.detail
@@ -658,12 +665,17 @@ export default function JornadaDetailScreen() {
   };
 
   const handleStartReconsume = async () => {
-    if (!detail || !userId || creatingCycle) return;
+    if (!detail || !userId || creatingCycleRef.current) return;
+    const currentKey = entityKey;
+    creatingCycleRef.current = true;
     updateDrafts((d) => ({ ...d, actionError: null, actionSuccess: null }));
     setCreatingCycle(true);
 
     try {
       const res = await startReconsumeJourney({ userId, detail });
+      if (activeEntityKeyRef.current !== currentKey) {
+        return;
+      }
       if (!res.ok || !res.jornadaId) {
         updateDrafts((d) => ({
           ...d,
@@ -679,6 +691,7 @@ export default function JornadaDetailScreen() {
         params: { id: res.jornadaId },
       });
     } finally {
+      creatingCycleRef.current = false;
       setCreatingCycle(false);
     }
   };
@@ -696,6 +709,17 @@ export default function JornadaDetailScreen() {
     detail?.status === 'concluido' ||
     detail?.status === 'desistido' ||
     Boolean(detail?.fim);
+  const cycleDisplayNumbers = useMemo(
+    () => (detail ? getCycleDisplayNumbers(detail.ciclos) : []),
+    [detail]
+  );
+  const currentCycleIndex = detail
+    ? detail.ciclos.findIndex((c) => c.jornadaId === detail.jornadaId)
+    : -1;
+  const currentCycleDisplayNumber =
+    currentCycleIndex >= 0
+      ? (cycleDisplayNumbers[currentCycleIndex] ?? detail?.numeroCiclo ?? 1)
+      : (detail?.numeroCiclo ?? 1);
 
   return (
     <KeyboardAvoidingView
@@ -894,8 +918,11 @@ export default function JornadaDetailScreen() {
                         color={colors.textPrimary}
                         strokeWidth={2}
                       />
-                      <Text className="font-body-medium text-label-sm text-text-primary">
-                        {detail.numeroCiclo}ª vez
+                      <Text
+                        testID="detail-cycle-badge-text"
+                        className="font-body-medium text-label-sm text-text-primary"
+                      >
+                        {`${currentCycleDisplayNumber}ª vez`}
                       </Text>
                     </View>
                   ) : null}
@@ -917,24 +944,38 @@ export default function JornadaDetailScreen() {
 
                 {detail.ciclos.length > 1 ? (
                   <View className="flex-row flex-wrap gap-2">
-                    {detail.ciclos.map((ciclo) => {
+                    {detail.ciclos.map((ciclo, idx) => {
                       const isCurrent = ciclo.jornadaId === detail.jornadaId;
+                      const chipLabel = formatCycleChipLabel(
+                        ciclo,
+                        cycleDisplayNumbers[idx]
+                      );
                       return (
                         <Pressable
                           key={ciclo.jornadaId}
+                          disabled={creatingCycle}
                           onPress={() => {
-                            if (isCurrent) return;
+                            if (isCurrent || creatingCycleRef.current) return;
                             router.replace({
                               pathname: '/jornada/[id]',
                               params: { id: ciclo.jornadaId },
                             });
                           }}
                           accessibilityRole="button"
-                          accessibilityLabel={`Abrir ciclo ${formatCycleChipLabel(ciclo)}`}
-                          accessibilityState={{ selected: isCurrent }}
+                          accessibilityLabel={
+                            isCurrent
+                              ? `Ciclo atual: ${chipLabel}`
+                              : `Abrir ciclo ${chipLabel}`
+                          }
+                          accessibilityState={{
+                            selected: isCurrent,
+                            disabled: creatingCycle,
+                          }}
                           aria-pressed={isCurrent}
                           testID={`detail-cycle-chip-${ciclo.jornadaId}`}
                           className={`min-h-[44px] flex-row items-center gap-1.5 rounded-pill border px-4 py-2 ${
+                            creatingCycle ? 'opacity-60' : ''
+                          } ${
                             isCurrent
                               ? isDark
                                 ? 'border-brand-amber bg-brand-amber'
@@ -951,7 +992,7 @@ export default function JornadaDetailScreen() {
                                 : 'text-text-primary'
                             }`}
                           >
-                            {formatCycleChipLabel(ciclo)}
+                            {chipLabel}
                           </Text>
                         </Pressable>
                       );
@@ -972,7 +1013,9 @@ export default function JornadaDetailScreen() {
                     }}
                     aria-busy={creatingCycle}
                     testID="detail-reconsume-button"
-                    className="min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill border border-border bg-surface-elevated px-4 py-3 active:bg-border"
+                    className={`min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill border border-border bg-surface-elevated px-4 py-3 active:bg-border ${
+                      creatingCycle ? 'opacity-60' : ''
+                    }`}
                   >
                     {creatingCycle ? (
                       <ActivityIndicator
@@ -986,7 +1029,10 @@ export default function JornadaDetailScreen() {
                         strokeWidth={2}
                       />
                     )}
-                    <Text className="font-body-medium text-label-md text-text-primary">
+                    <Text
+                      testID="detail-reconsume-button-text"
+                      className="font-body-medium text-label-md text-text-primary"
+                    >
                       {creatingCycle
                         ? 'Iniciando novo ciclo...'
                         : getReconsumeActionLabel(detail.tipo)}

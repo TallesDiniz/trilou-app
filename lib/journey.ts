@@ -184,15 +184,20 @@ export async function fetchJourneyDetail(
     };
   }
 
-  const ciclosRes = await supabase
-    .from('jornadas')
-    .select(
-      'id, numero_ciclo, status, nota, inicio, inicio_precisao, fim, fim_precisao, created_at'
-    )
-    .eq('usuario_id', userId)
-    .eq('item_id', row.item_id)
-    .order('numero_ciclo', { ascending: true })
-    .order('created_at', { ascending: true });
+  const [ciclosRes, signedRes] = await Promise.all([
+    supabase
+      .from('jornadas')
+      .select(
+        'id, numero_ciclo, status, nota, inicio, inicio_precisao, fim, fim_precisao, created_at'
+      )
+      .eq('usuario_id', userId)
+      .eq('item_id', row.item_id)
+      .order('numero_ciclo', { ascending: true })
+      .order('created_at', { ascending: true }),
+    row.item.capa
+      ? supabase.storage.from('capas').createSignedUrl(row.item.capa, 3600)
+      : Promise.resolve({ data: null }),
+  ]);
 
   if (ciclosRes.error) {
     return {
@@ -205,13 +210,7 @@ export async function fetchJourneyDetail(
     };
   }
 
-  let coverUrl: string | null = null;
-  if (row.item.capa) {
-    const { data: signed } = await supabase.storage
-      .from('capas')
-      .createSignedUrl(row.item.capa, 3600);
-    coverUrl = signed?.signedUrl ?? null;
-  }
+  const coverUrl: string | null = signedRes.data?.signedUrl ?? null;
 
   const rawRecords = (registrosRes.data ?? []) as RawRecordRow[];
   const registros: ProgressRecord[] = rawRecords.map((rec) => ({
@@ -543,10 +542,26 @@ export async function startReconsumeJourney(params: {
     };
   }
 
+  // Busca os ciclos atuais no banco para evitar numero_ciclo obsoleto vindo do snapshot em memória
+  const { data: existingCycles, error: cyclesError } = await supabase
+    .from('jornadas')
+    .select('numero_ciclo')
+    .eq('usuario_id', params.userId)
+    .eq('item_id', params.detail.itemId);
+
+  if (cyclesError) {
+    return {
+      ok: false,
+      error: mapJourneyError(
+        cyclesError,
+        'Não foi possível verificar os ciclos desta obra. Tente novamente.'
+      ),
+    };
+  }
+
+  const cycleRows = (existingCycles ?? []) as { readonly numero_ciclo: number }[];
   const nextCycle = computeNextCycleNumber(
-    params.detail.ciclos.length > 0
-      ? params.detail.ciclos
-      : [{ numeroCiclo: params.detail.numeroCiclo }]
+    cycleRows.map((c) => ({ numeroCiclo: c.numero_ciclo }))
   );
 
   const { data, error } = await supabase

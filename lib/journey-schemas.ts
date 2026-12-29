@@ -759,16 +759,37 @@ export function computeNextCycleNumber(
   return Math.max(ciclos.length, ...ciclos.map((c) => c.numeroCiclo), 0) + 1;
 }
 
-export function formatCycleChipLabel(ciclo: JourneyCycleSummary): string {
-  const base = `${ciclo.numeroCiclo}ª vez`;
-  const refDate = ciclo.fim ?? ciclo.inicio;
-  const refPrecisao = ciclo.fim ? ciclo.fimPrecisao : ciclo.inicioPrecisao;
-  if (!refDate || refPrecisao === 'desconhecida') {
-    return base;
+export function getCycleDisplayNumbers(
+  ciclos: readonly { readonly numeroCiclo: number }[]
+): readonly number[] {
+  const seen = new Set<number>();
+  let hasDuplicate = false;
+  for (const c of ciclos) {
+    if (seen.has(c.numeroCiclo)) {
+      hasDuplicate = true;
+      break;
+    }
+    seen.add(c.numeroCiclo);
   }
-  const yearMatch = /^(\d{4})/.exec(refDate);
-  if (!yearMatch) {
-    return base;
+  if (!hasDuplicate) {
+    return ciclos.map((c) => c.numeroCiclo);
   }
-  return `${base} · ${yearMatch[1]}`;
+  return ciclos.map((_, index) => index + 1);
+}
+
+export function formatCycleChipLabel(
+  ciclo: JourneyCycleSummary,
+  displayNumber?: number
+): string {
+  const base = `${displayNumber ?? ciclo.numeroCiclo}ª vez`;
+  const fimYear =
+    ciclo.fim && ciclo.fimPrecisao !== 'desconhecida'
+      ? /^(\d{4})/.exec(ciclo.fim)?.[1]
+      : undefined;
+  const inicioYear =
+    ciclo.inicio && ciclo.inicioPrecisao !== 'desconhecida'
+      ? /^(\d{4})/.exec(ciclo.inicio)?.[1]
+      : undefined;
+  const year = fimYear ?? inicioYear;
+  return year ? `${base} · ${year}` : base;
 }
