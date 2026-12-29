@@ -24,3 +24,12 @@
   --color-error: 249 112 102;
   --color-tab-active: 242 181 58;
 }
+
+/* Evita auto-zoom do iOS Safari e navegadores móveis ao focar campos < 16px, sem bloquear zoom por pinça */
+@media (hover: none) and (pointer: coarse), (max-width: 767px) {
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1rem) !important;
+  }
+}
