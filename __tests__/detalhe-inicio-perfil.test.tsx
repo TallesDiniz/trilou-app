@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import InicioScreen from '@/app/(tabs)/index';
 import PerfilScreen from '@/app/(tabs)/perfil';
@@ -61,6 +61,7 @@ const mockDeleteProgressRecord = jest.fn();
 const mockUpdateJourneyStatusAndEndDate = jest.fn();
 const mockSaveJourneyReviewAndVisibility = jest.fn();
 const mockUpdateJourneyVisibility = jest.fn();
+const mockStartReconsumeJourney = jest.fn();
 
 jest.mock('@/lib/journey', () => ({
   fetchJourneyDetail: (...args: unknown[]) => mockFetchJourneyDetail(...args),
@@ -72,6 +73,8 @@ jest.mock('@/lib/journey', () => ({
     mockSaveJourneyReviewAndVisibility(...args),
   updateJourneyVisibility: (...args: unknown[]) =>
     mockUpdateJourneyVisibility(...args),
+  startReconsumeJourney: (...args: unknown[]) =>
+    mockStartReconsumeJourney(...args),
 }));
 
 const mockUpdateProfilePrivacy = jest.fn();
@@ -120,6 +123,19 @@ const SAMPLE_DETAIL: JourneyDetail = {
   unidade: 'paginas',
   status: 'em_andamento',
   nota: 4.5,
+  numeroCiclo: 1,
+  ciclos: [
+    {
+      jornadaId: '11111111-1111-1111-1111-111111111111',
+      numeroCiclo: 1,
+      status: 'em_andamento',
+      nota: 4.5,
+      inicio: '2026-03-01',
+      inicioPrecisao: 'mes',
+      fim: null,
+      fimPrecisao: 'desconhecida',
+    },
+  ],
   privado: false,
   comentarioPublico: true,
   inicio: '2026-03-01',
@@ -519,6 +535,180 @@ describe('Tela Detalhe e Progresso — registros, histórico, avaliação e visi
     await waitFor(() => {
       expect(mockDeleteProgressRecord).toHaveBeenCalledWith('reg-1');
     });
+  });
+
+  it('exibe seletor de ciclos e botão Reler para item concluído, inicia novo ciclo e trata erro', async () => {
+    const concluidoDetail: JourneyDetail = {
+      ...SAMPLE_DETAIL,
+      status: 'concluido',
+      numeroCiclo: 2,
+      ciclos: [
+        {
+          jornadaId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+          numeroCiclo: 1,
+          status: 'concluido',
+          nota: 4,
+          inicio: '2025-01-01',
+          inicioPrecisao: 'ano',
+          fim: '2025-04-10',
+          fimPrecisao: 'dia',
+        },
+        {
+          jornadaId: SAMPLE_DETAIL.jornadaId,
+          numeroCiclo: 2,
+          status: 'concluido',
+          nota: 4.5,
+          inicio: '2026-03-01',
+          inicioPrecisao: 'mes',
+          fim: '2026-12-26',
+          fimPrecisao: 'dia',
+        },
+      ],
+    };
+
+    mockFetchJourneyDetail.mockResolvedValue({
+      ok: true,
+      detail: concluidoDetail,
+    });
+    mockStartReconsumeJourney
+      .mockResolvedValueOnce({
+        ok: false,
+        error: 'Falha ao criar novo ciclo.',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        jornadaId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+        numeroCiclo: 3,
+      });
+
+    const { getByTestId } = await render(
+      <ThemeProvider initialPreference="light">
+        <JornadaDetailScreen />
+      </ThemeProvider>
+    );
+
+    await waitFor(() => {
+      expect(getByTestId('detail-cycles-card')).toBeTruthy();
+    });
+
+    expect(getByTestId('detail-cycle-badge')).toBeTruthy();
+    expect(getByTestId('detail-cycle-badge-text').props.children).toBe('2ª vez');
+    expect(getByTestId('detail-reconsume-button-text').props.children).toBe(
+      'Reler'
+    );
+    expect(
+      getByTestId('detail-cycle-chip-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+    ).toBeTruthy();
+    expect(
+      getByTestId(`detail-cycle-chip-${SAMPLE_DETAIL.jornadaId}`).props
+        .accessibilityState
+    ).toMatchObject({ selected: true });
+    expect(
+      getByTestId(`detail-cycle-chip-${SAMPLE_DETAIL.jornadaId}`).props
+        .accessibilityLabel
+    ).toContain('Ciclo atual:');
+
+    // Alternar para ciclo anterior
+    await fireEvent.press(
+      getByTestId('detail-cycle-chip-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+    );
+    expect(mockReplace).toHaveBeenCalledWith({
+      pathname: '/jornada/[id]',
+      params: { id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' },
+    });
+
+    // Primeiro clique falha -> exibe erro
+    await fireEvent.press(getByTestId('detail-reconsume-button'));
+    await waitFor(() => {
+      expect(getByTestId('detail-action-error')).toBeTruthy();
+    });
+
+    // Segundo clique cria ciclo 3 e navega para nova jornada
+    await fireEvent.press(getByTestId('detail-reconsume-button'));
+    await waitFor(() => {
+      expect(mockStartReconsumeJourney).toHaveBeenCalledWith({
+        userId: 'user-1',
+        detail: concluidoDetail,
+      });
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: '/jornada/[id]',
+        params: { id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' },
+      });
+    });
+  });
+
+  it('oculta cartão de ciclos para jornada única em andamento, exibe Reler em desistido e bloqueia duplo clique síncrono', async () => {
+    const { queryByTestId, unmount } = await render(
+      <ThemeProvider initialPreference="light">
+        <JornadaDetailScreen />
+      </ThemeProvider>
+    );
+
+    await waitFor(() => {
+      expect(queryByTestId('detail-title')).toBeTruthy();
+    });
+    expect(queryByTestId('detail-cycles-card')).toBeNull();
+    expect(queryByTestId('detail-cycle-badge')).toBeNull();
+    await unmount();
+
+    // Status desistido exibe botão Reler e trava duplo clique síncrono
+    const desistidoDetail: JourneyDetail = {
+      ...SAMPLE_DETAIL,
+      status: 'desistido',
+    };
+    mockFetchJourneyDetail.mockResolvedValueOnce({
+      ok: true,
+      detail: desistidoDetail,
+    });
+
+    const deferredStart: { resolve: ((value: unknown) => void) | null } = {
+      resolve: null,
+    };
+    mockStartReconsumeJourney.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          deferredStart.resolve = resolve;
+        })
+    );
+
+    const view2 = await render(
+      <ThemeProvider initialPreference="light">
+        <JornadaDetailScreen />
+      </ThemeProvider>
+    );
+
+    await waitFor(() => {
+      expect(view2.getByTestId('detail-reconsume-button')).toBeTruthy();
+    });
+    expect(view2.getByTestId('detail-reconsume-button-text').props.children).toBe(
+      'Reler'
+    );
+
+    // Dois toques seguidos enquanto a criação está pendente devem disparar apenas 1 chamada
+    const btn = view2.getByTestId('detail-reconsume-button');
+    await fireEvent.press(btn);
+    expect(
+      view2.getByTestId('detail-reconsume-button').props.accessibilityState
+    ).toMatchObject({ disabled: true, busy: true });
+    await fireEvent.press(view2.getByTestId('detail-reconsume-button'));
+
+    expect(mockStartReconsumeJourney).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      deferredStart.resolve?.({
+        ok: true,
+        jornadaId: 'cccccccc-cccc-cccc-cccc-cccccccccccc',
+        numeroCiclo: 2,
+      });
+    });
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: '/jornada/[id]',
+        params: { id: 'cccccccc-cccc-cccc-cccc-cccccccccccc' },
+      });
+    });
+    await view2.unmount();
   });
 });
 

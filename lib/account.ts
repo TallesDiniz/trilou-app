@@ -137,7 +137,7 @@ export async function buildUserDataExport(
     supabase
       .from('jornadas')
       .select(
-        'id, usuario_id, item_id, status, nota, privado, comentario_publico, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at'
+        'id, usuario_id, item_id, status, nota, numero_ciclo, privado, comentario_publico, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at'
       )
       .eq('usuario_id', userId)
       .order('created_at', { ascending: true }),

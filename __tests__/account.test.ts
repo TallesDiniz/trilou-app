@@ -87,7 +87,14 @@ describe('lib/account — privacidade, tema, exportação JSON e exclusão LGPD'
       error: null,
     };
     mockTableResponses.jornadas = {
-      data: [{ id: 'jornada-1', item_id: 'item-1', status: 'em_andamento' }],
+      data: [
+        {
+          id: 'jornada-1',
+          item_id: 'item-1',
+          status: 'em_andamento',
+          numero_ciclo: 1,
+        },
+      ],
       error: null,
     };
     mockTableResponses.comentarios = {
@@ -111,6 +118,9 @@ describe('lib/account — privacidade, tema, exportação JSON e exclusão LGPD'
         email: 'camila@trilou.app',
       });
       expect(built.payload.itens).toHaveLength(1);
+      expect(built.payload.jornadas).toEqual([
+        expect.objectContaining({ id: 'jornada-1', numero_ciclo: 1 }),
+      ]);
       expect(built.payload.comentarios).toHaveLength(1);
       expect(built.payload.registros).toHaveLength(1);
     }
@@ -119,6 +129,7 @@ describe('lib/account — privacidade, tema, exportação JSON e exclusão LGPD'
     expect(exported.ok).toBe(true);
     expect(exported.fileName).toMatch(/^trilou-dados-\d{4}-\d{2}-\d{2}\.json$/);
     expect(exported.json).toContain('Torto Arado');
+    expect(exported.json).toContain('"numero_ciclo": 1');
   });
 
   it('invoca a Edge Function excluir-conta na exclusão LGPD e extrai erro real de FunctionsHttpError (error.context)', async () => {

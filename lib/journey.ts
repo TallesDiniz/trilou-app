@@ -1,4 +1,7 @@
 import {
+  computeNextCycleNumber,
+  formatTodayIsoDate,
+  type JourneyCycleSummary,
   type JourneyDetail,
   type ProgressRecord,
   type ValidatedProgressRecord,
@@ -17,6 +20,11 @@ export interface JourneyActionResult {
   readonly error?: string;
 }
 
+export interface StartReconsumeResult extends JourneyActionResult {
+  readonly jornadaId?: string;
+  readonly numeroCiclo?: number;
+}
+
 export interface FetchJourneyDetailResult {
   readonly ok: boolean;
   readonly detail: JourneyDetail | null;
@@ -30,6 +38,7 @@ interface RawJourneyRow {
   readonly item_id: string;
   readonly status: string;
   readonly nota: number | null;
+  readonly numero_ciclo: number;
   readonly privado: boolean;
   readonly comentario_publico: boolean;
   readonly inicio: string | null;
@@ -46,6 +55,18 @@ interface RawJourneyRow {
     readonly total: number | null;
     readonly unidade: string | null;
   } | null;
+}
+
+interface RawCycleRow {
+  readonly id: string;
+  readonly numero_ciclo: number;
+  readonly status: string;
+  readonly nota: number | null;
+  readonly inicio: string | null;
+  readonly inicio_precisao: string;
+  readonly fim: string | null;
+  readonly fim_precisao: string;
+  readonly created_at: string;
 }
 
 interface RawRecordRow {
@@ -111,7 +132,7 @@ export async function fetchJourneyDetail(
     supabase
       .from('jornadas')
       .select(
-        'id, usuario_id, item_id, status, nota, privado, comentario_publico, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade)'
+        'id, usuario_id, item_id, status, nota, numero_ciclo, privado, comentario_publico, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade)'
       )
       .eq('id', jornadaId)
       .eq('usuario_id', userId)
@@ -163,13 +184,33 @@ export async function fetchJourneyDetail(
     };
   }
 
-  let coverUrl: string | null = null;
-  if (row.item.capa) {
-    const { data: signed } = await supabase.storage
-      .from('capas')
-      .createSignedUrl(row.item.capa, 3600);
-    coverUrl = signed?.signedUrl ?? null;
+  const [ciclosRes, signedRes] = await Promise.all([
+    supabase
+      .from('jornadas')
+      .select(
+        'id, numero_ciclo, status, nota, inicio, inicio_precisao, fim, fim_precisao, created_at'
+      )
+      .eq('usuario_id', userId)
+      .eq('item_id', row.item_id)
+      .order('numero_ciclo', { ascending: true })
+      .order('created_at', { ascending: true }),
+    row.item.capa
+      ? supabase.storage.from('capas').createSignedUrl(row.item.capa, 3600)
+      : Promise.resolve({ data: null }),
+  ]);
+
+  if (ciclosRes.error) {
+    return {
+      ok: false,
+      detail: null,
+      error: mapJourneyError(
+        ciclosRes.error,
+        'Não foi possível carregar os ciclos desta jornada.'
+      ),
+    };
   }
+
+  const coverUrl: string | null = signedRes.data?.signedUrl ?? null;
 
   const rawRecords = (registrosRes.data ?? []) as RawRecordRow[];
   const registros: ProgressRecord[] = rawRecords.map((rec) => ({
@@ -181,6 +222,18 @@ export async function fetchJourneyDetail(
     temporada: rec.temporada,
     episodio: rec.episodio,
     createdAt: rec.created_at,
+  }));
+
+  const rawCycles = (ciclosRes.data ?? []) as RawCycleRow[];
+  const ciclos: JourneyCycleSummary[] = rawCycles.map((c) => ({
+    jornadaId: c.id,
+    numeroCiclo: c.numero_ciclo,
+    status: c.status as StatusKey,
+    nota: c.nota,
+    inicio: c.inicio,
+    inicioPrecisao: c.inicio_precisao as DataPrecisao,
+    fim: c.fim,
+    fimPrecisao: c.fim_precisao as DataPrecisao,
   }));
 
   return {
@@ -196,6 +249,8 @@ export async function fetchJourneyDetail(
       unidade: (row.item.unidade as ItemUnidade | null) ?? null,
       status: row.status as StatusKey,
       nota: row.nota,
+      numeroCiclo: row.numero_ciclo,
+      ciclos,
       privado: row.privado,
       comentarioPublico: row.comentario_publico,
       inicio: row.inicio,
@@ -472,4 +527,72 @@ export async function updateJourneyVisibility(params: {
 
   notifyLibraryChanged();
   return { ok: true };
+}
+
+export async function startReconsumeJourney(params: {
+  readonly userId: string;
+  readonly detail: JourneyDetail;
+}): Promise<StartReconsumeResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  // Busca os ciclos atuais no banco para evitar numero_ciclo obsoleto vindo do snapshot em memória
+  const { data: existingCycles, error: cyclesError } = await supabase
+    .from('jornadas')
+    .select('numero_ciclo')
+    .eq('usuario_id', params.userId)
+    .eq('item_id', params.detail.itemId);
+
+  if (cyclesError) {
+    return {
+      ok: false,
+      error: mapJourneyError(
+        cyclesError,
+        'Não foi possível verificar os ciclos desta obra. Tente novamente.'
+      ),
+    };
+  }
+
+  const cycleRows = (existingCycles ?? []) as { readonly numero_ciclo: number }[];
+  const nextCycle = computeNextCycleNumber(
+    cycleRows.map((c) => ({ numeroCiclo: c.numero_ciclo }))
+  );
+
+  const { data, error } = await supabase
+    .from('jornadas')
+    .insert({
+      usuario_id: params.userId,
+      item_id: params.detail.itemId,
+      status: 'em_andamento',
+      numero_ciclo: nextCycle,
+      privado: params.detail.privado,
+      comentario_publico: params.detail.comentarioPublico,
+      inicio: formatTodayIsoDate(),
+      inicio_precisao: 'dia',
+    })
+    .select('id, numero_ciclo')
+    .single();
+
+  if (error || !data) {
+    return {
+      ok: false,
+      error: mapJourneyError(
+        error,
+        'Não foi possível iniciar um novo ciclo agora. Tente novamente.'
+      ),
+    };
+  }
+
+  notifyLibraryChanged();
+  return {
+    ok: true,
+    jornadaId: data.id,
+    numeroCiclo: data.numero_ciclo,
+  };
 }

@@ -20,6 +20,7 @@ import {
   Globe,
   Lock,
   Plus,
+  RotateCcw,
   Trash2,
 } from 'lucide-react-native';
 
@@ -36,12 +37,14 @@ import {
   deleteProgressRecord,
   fetchJourneyDetail,
   saveJourneyReviewAndVisibility,
+  startReconsumeJourney,
   updateJourneyStatusAndEndDate,
   updateJourneyVisibility,
 } from '@/lib/journey';
 import {
   buildProgressRecordSchema,
   computeJourneyProgress,
+  formatCycleChipLabel,
   formatNumberPtBr,
   formatPrecisionDatePtBr,
   formatRecordDeltaLabel,
@@ -49,7 +52,9 @@ import {
   formatTimestampToPtBrDate,
   formatTodayIsoDate,
   formatTodayPtBr,
+  getCycleDisplayNumbers,
   getProgressFieldLabel,
+  getReconsumeActionLabel,
   journeyEndDateSchema,
   journeyReviewSchema,
   splitIsoDateForInputs,
@@ -163,8 +168,15 @@ export default function JornadaDetailScreen() {
   const [savingEndDate, setSavingEndDate] = useState(false);
   const [savingReview, setSavingReview] = useState(false);
   const [savingVisibility, setSavingVisibility] = useState(false);
+  const [creatingCycle, setCreatingCycle] = useState(false);
 
   const requestIdRef = useRef(0);
+  const creatingCycleRef = useRef(false);
+  const activeEntityKeyRef = useRef<string | null>(entityKey);
+
+  useEffect(() => {
+    activeEntityKeyRef.current = entityKey;
+  }, [entityKey]);
   const loadKey = entityKey ? `${entityKey}:${reloadNonce}` : null;
   const hasSameEntityDetail = Boolean(
     entityKey && detailState.entityKey === entityKey && detailState.detail
@@ -652,6 +664,38 @@ export default function JornadaDetailScreen() {
     }
   };
 
+  const handleStartReconsume = async () => {
+    if (!detail || !userId || creatingCycleRef.current) return;
+    const currentKey = entityKey;
+    creatingCycleRef.current = true;
+    updateDrafts((d) => ({ ...d, actionError: null, actionSuccess: null }));
+    setCreatingCycle(true);
+
+    try {
+      const res = await startReconsumeJourney({ userId, detail });
+      if (activeEntityKeyRef.current !== currentKey) {
+        return;
+      }
+      if (!res.ok || !res.jornadaId) {
+        updateDrafts((d) => ({
+          ...d,
+          actionError:
+            res.error ??
+            'Não foi possível iniciar um novo ciclo agora. Tente novamente.',
+        }));
+        return;
+      }
+
+      router.replace({
+        pathname: '/jornada/[id]',
+        params: { id: res.jornadaId },
+      });
+    } finally {
+      creatingCycleRef.current = false;
+      setCreatingCycle(false);
+    }
+  };
+
   const fieldMeta = detail
     ? getProgressFieldLabel(detail.tipo, detail.unidade)
     : null;
@@ -665,6 +709,17 @@ export default function JornadaDetailScreen() {
     detail?.status === 'concluido' ||
     detail?.status === 'desistido' ||
     Boolean(detail?.fim);
+  const cycleDisplayNumbers = useMemo(
+    () => (detail ? getCycleDisplayNumbers(detail.ciclos) : []),
+    [detail]
+  );
+  const currentCycleIndex = detail
+    ? detail.ciclos.findIndex((c) => c.jornadaId === detail.jornadaId)
+    : -1;
+  const currentCycleDisplayNumber =
+    currentCycleIndex >= 0
+      ? (cycleDisplayNumbers[currentCycleIndex] ?? detail?.numeroCiclo ?? 1)
+      : (detail?.numeroCiclo ?? 1);
 
   return (
     <KeyboardAvoidingView
@@ -851,11 +906,141 @@ export default function JornadaDetailScreen() {
                   ) : null}
                 </View>
 
-                <View className="self-start pt-1">
+                <View className="flex-row flex-wrap items-center gap-2 pt-1">
                   <StatusBadge status={detail.status} />
+                  {detail.numeroCiclo > 1 || detail.ciclos.length > 1 ? (
+                    <View
+                      testID="detail-cycle-badge"
+                      className="flex-row items-center gap-1 rounded-pill border border-border bg-surface-elevated px-3 py-1"
+                    >
+                      <RotateCcw
+                        size={12}
+                        color={colors.textPrimary}
+                        strokeWidth={2}
+                      />
+                      <Text
+                        testID="detail-cycle-badge-text"
+                        className="font-body-medium text-label-sm text-text-primary"
+                      >
+                        {`${currentCycleDisplayNumber}ª vez`}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
               </View>
             </View>
+
+            {/* Cartão: Ciclos e Reconsumo (Reler / Reassistir / Rejogar) */}
+            {detail.ciclos.length > 1 ||
+            detail.status === 'concluido' ||
+            detail.status === 'desistido' ? (
+              <View
+                testID="detail-cycles-card"
+                className="gap-3 rounded-card border border-border bg-surface p-4"
+              >
+                <Text className="font-headline-semibold text-title-md text-text-primary">
+                  Ciclos de consumo
+                </Text>
+
+                {detail.ciclos.length > 1 ? (
+                  <View className="flex-row flex-wrap gap-2">
+                    {detail.ciclos.map((ciclo, idx) => {
+                      const isCurrent = ciclo.jornadaId === detail.jornadaId;
+                      const chipLabel = formatCycleChipLabel(
+                        ciclo,
+                        cycleDisplayNumbers[idx]
+                      );
+                      return (
+                        <Pressable
+                          key={ciclo.jornadaId}
+                          disabled={creatingCycle}
+                          onPress={() => {
+                            if (isCurrent || creatingCycleRef.current) return;
+                            router.replace({
+                              pathname: '/jornada/[id]',
+                              params: { id: ciclo.jornadaId },
+                            });
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            isCurrent
+                              ? `Ciclo atual: ${chipLabel}`
+                              : `Abrir ciclo ${chipLabel}`
+                          }
+                          accessibilityState={{
+                            selected: isCurrent,
+                            disabled: creatingCycle,
+                          }}
+                          aria-pressed={isCurrent}
+                          testID={`detail-cycle-chip-${ciclo.jornadaId}`}
+                          className={`min-h-[44px] flex-row items-center gap-1.5 rounded-pill border px-4 py-2 ${
+                            creatingCycle ? 'opacity-60' : ''
+                          } ${
+                            isCurrent
+                              ? isDark
+                                ? 'border-brand-amber bg-brand-amber'
+                                : 'border-brand-navy bg-brand-navy'
+                              : 'border-border bg-surface-elevated'
+                          }`}
+                        >
+                          <Text
+                            className={`font-body-medium text-label-sm ${
+                              isCurrent
+                                ? isDark
+                                  ? 'text-brand-navy'
+                                  : 'text-dark-text-primary'
+                                : 'text-text-primary'
+                            }`}
+                          >
+                            {chipLabel}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
+
+                {detail.status === 'concluido' ||
+                detail.status === 'desistido' ? (
+                  <Pressable
+                    onPress={() => void handleStartReconsume()}
+                    disabled={creatingCycle}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${getReconsumeActionLabel(detail.tipo)} ${detail.titulo}`}
+                    accessibilityState={{
+                      disabled: creatingCycle,
+                      busy: creatingCycle,
+                    }}
+                    aria-busy={creatingCycle}
+                    testID="detail-reconsume-button"
+                    className={`min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill border border-border bg-surface-elevated px-4 py-3 active:bg-border ${
+                      creatingCycle ? 'opacity-60' : ''
+                    }`}
+                  >
+                    {creatingCycle ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={colors.textPrimary}
+                      />
+                    ) : (
+                      <RotateCcw
+                        size={16}
+                        color={colors.textPrimary}
+                        strokeWidth={2}
+                      />
+                    )}
+                    <Text
+                      testID="detail-reconsume-button-text"
+                      className="font-body-medium text-label-md text-text-primary"
+                    >
+                      {creatingCycle
+                        ? 'Iniciando novo ciclo...'
+                        : getReconsumeActionLabel(detail.tipo)}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
 
             {/* Cartão 1: Status e encerramento */}
             <View className="gap-3 rounded-card border border-border bg-surface p-4">

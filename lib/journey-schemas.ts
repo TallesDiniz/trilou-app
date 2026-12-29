@@ -21,6 +21,17 @@ export interface ProgressRecord {
   readonly createdAt: string;
 }
 
+export interface JourneyCycleSummary {
+  readonly jornadaId: string;
+  readonly numeroCiclo: number;
+  readonly status: StatusKey;
+  readonly nota: number | null;
+  readonly inicio: string | null;
+  readonly inicioPrecisao: DataPrecisao;
+  readonly fim: string | null;
+  readonly fimPrecisao: DataPrecisao;
+}
+
 export interface JourneyDetail {
   readonly jornadaId: string;
   readonly itemId: string;
@@ -32,6 +43,8 @@ export interface JourneyDetail {
   readonly unidade: ItemUnidade | null;
   readonly status: StatusKey;
   readonly nota: number | null;
+  readonly numeroCiclo: number;
+  readonly ciclos: readonly JourneyCycleSummary[];
   readonly privado: boolean;
   readonly comentarioPublico: boolean;
   readonly inicio: string | null;
@@ -724,4 +737,59 @@ export const DELETE_ACCOUNT_CONFIRMATION_WORD = 'EXCLUIR';
 
 export function isDeleteConfirmationValid(value: string): boolean {
   return value.trim().toUpperCase() === DELETE_ACCOUNT_CONFIRMATION_WORD;
+}
+
+export function getReconsumeActionLabel(tipo: ItemTipo): string {
+  switch (tipo) {
+    case 'livro':
+      return 'Reler';
+    case 'filme':
+    case 'serie':
+      return 'Reassistir';
+    case 'jogo':
+      return 'Rejogar';
+    case 'curso':
+      return 'Refazer curso';
+  }
+}
+
+export function computeNextCycleNumber(
+  ciclos: readonly { readonly numeroCiclo: number }[]
+): number {
+  return Math.max(ciclos.length, ...ciclos.map((c) => c.numeroCiclo), 0) + 1;
+}
+
+export function getCycleDisplayNumbers(
+  ciclos: readonly { readonly numeroCiclo: number }[]
+): readonly number[] {
+  const seen = new Set<number>();
+  let hasDuplicate = false;
+  for (const c of ciclos) {
+    if (seen.has(c.numeroCiclo)) {
+      hasDuplicate = true;
+      break;
+    }
+    seen.add(c.numeroCiclo);
+  }
+  if (!hasDuplicate) {
+    return ciclos.map((c) => c.numeroCiclo);
+  }
+  return ciclos.map((_, index) => index + 1);
+}
+
+export function formatCycleChipLabel(
+  ciclo: JourneyCycleSummary,
+  displayNumber?: number
+): string {
+  const base = `${displayNumber ?? ciclo.numeroCiclo}ª vez`;
+  const fimYear =
+    ciclo.fim && ciclo.fimPrecisao !== 'desconhecida'
+      ? /^(\d{4})/.exec(ciclo.fim)?.[1]
+      : undefined;
+  const inicioYear =
+    ciclo.inicio && ciclo.inicioPrecisao !== 'desconhecida'
+      ? /^(\d{4})/.exec(ciclo.inicio)?.[1]
+      : undefined;
+  const year = fimYear ?? inicioYear;
+  return year ? `${base} · ${year}` : base;
 }
