@@ -522,68 +522,39 @@ describe('Tela Detalhe e Progresso — registros, histórico, avaliação e visi
   });
 });
 
-describe('Tela Perfil e Configurações — privacidade, exportar JSON e excluir conta (LGPD)', () => {
+describe('Tela Perfil — identidade, conexões e atalho para /configuracoes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUpdateProfilePrivacy.mockResolvedValue({ ok: true });
-    mockUpdateProfileTheme.mockResolvedValue({ ok: true });
-    mockExportUserDataJson.mockResolvedValue({
+    mockCopyOrShareInviteLink.mockResolvedValue({
       ok: true,
-      fileName: 'trilou-dados-2026-12-27.json',
-      json: '{}',
+      mode: 'copied',
+      url: 'https://trilou.app/u/camilarocha',
     });
-    mockDeleteUserAccount.mockResolvedValue({ ok: true });
   });
 
-  it('alterna privacidade público/privado, exporta JSON e exige digitar EXCLUIR para apagar conta', async () => {
-    const { getByTestId } = await render(
+  it('exibe identidade do perfil, atalho de conexões, link de convite e engrenagem abrindo /configuracoes', async () => {
+    const { getByTestId, queryByTestId } = await render(
       <ThemeProvider initialPreference="light">
         <PerfilScreen />
       </ThemeProvider>
     );
 
-    // Alternar tema sincroniza perfis.tema e chama refreshProfile
-    await fireEvent.press(getByTestId('theme-option-dark'));
-    await waitFor(() => {
-      expect(mockUpdateProfileTheme).toHaveBeenCalledWith('user-1', 'dark');
-      expect(mockRefreshProfile).toHaveBeenCalled();
-    });
+    expect(getByTestId('perfil-account-card')).toBeTruthy();
+    expect(getByTestId('perfil-user-name').props.children).toBe('Camila Rocha');
+    expect(getByTestId('perfil-privacy-badge')).toBeTruthy();
+    expect(queryByTestId('perfil-export-button')).toBeNull();
+    expect(queryByTestId('perfil-delete-button')).toBeNull();
 
-    // Alternar privacidade do perfil
-    await fireEvent.press(getByTestId('perfil-privacy-switch'));
-    await waitFor(() => {
-      expect(mockUpdateProfilePrivacy).toHaveBeenCalledWith('user-1', true);
-    });
+    await fireEvent.press(getByTestId('perfil-open-social-button'));
+    expect(mockPush).toHaveBeenCalledWith('/social');
 
-    // Exportar dados JSON
-    await fireEvent.press(getByTestId('perfil-export-button'));
+    await fireEvent.press(getByTestId('perfil-invite-link-button'));
     await waitFor(() => {
-      expect(mockExportUserDataJson).toHaveBeenCalledWith(
-        'user-1',
-        'camila@trilou.app'
-      );
+      expect(mockCopyOrShareInviteLink).toHaveBeenCalledWith('camilarocha');
       expect(getByTestId('perfil-success-banner')).toBeTruthy();
     });
 
-    // Abrir modal Excluir conta (botão começa desabilitado até digitar EXCLUIR)
-    await fireEvent.press(getByTestId('perfil-delete-button'));
-    expect(getByTestId('delete-account-modal')).toBeTruthy();
-    expect(
-      getByTestId('delete-account-confirm-button').props.accessibilityState
-    ).toMatchObject({ disabled: true });
-
-    await fireEvent.changeText(
-      getByTestId('delete-account-confirm-input'),
-      'EXCLUIR'
-    );
-    expect(
-      getByTestId('delete-account-confirm-button').props.accessibilityState
-    ).toMatchObject({ disabled: false });
-
-    await fireEvent.press(getByTestId('delete-account-confirm-button'));
-    await waitFor(() => {
-      expect(mockDeleteUserAccount).toHaveBeenCalledTimes(1);
-      expect(mockSignOut).toHaveBeenCalledWith({ localOnly: true });
-    });
+    await fireEvent.press(getByTestId('perfil-open-settings-button'));
+    expect(mockPush).toHaveBeenCalledWith('/configuracoes');
   });
 });

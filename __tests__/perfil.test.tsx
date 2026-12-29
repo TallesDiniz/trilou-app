@@ -4,66 +4,38 @@ import { fireEvent, render } from '@testing-library/react-native';
 import PerfilScreen from '@/app/(tabs)/perfil';
 import { ThemeProvider } from '@/lib/theme';
 
+const mockPush = jest.fn();
+
 jest.mock('expo-router', () => ({
   router: {
-    push: jest.fn(),
+    push: (...args: unknown[]) => mockPush(...args),
     navigate: jest.fn(),
     replace: jest.fn(),
   },
 }));
 
-describe('Tela Perfil — seleção de tema claro e escuro', () => {
-  it('permite alternar entre Tema claro e Tema escuro atualizando estado de acessibilidade', async () => {
-    const { getByTestId } = await render(
+describe('Tela Perfil — acesso dedicado às configurações', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('exibe botão de engrenagem acessível que navega para /configuracoes', async () => {
+    const { getByTestId, queryByTestId } = await render(
       <ThemeProvider initialPreference="light">
         <PerfilScreen />
       </ThemeProvider>
     );
 
-    const lightOption = getByTestId('theme-option-light');
-    const darkOption = getByTestId('theme-option-dark');
+    const settingsButton = getByTestId('perfil-open-settings-button');
+    expect(settingsButton.props.accessibilityLabel).toBe('Abrir configurações');
 
-    expect(lightOption.props.accessibilityState).toMatchObject({
-      checked: true,
-      selected: true,
-    });
-    expect(darkOption.props.accessibilityState).toMatchObject({
-      checked: false,
-      selected: false,
-    });
-    expect(getByTestId('perfil-active-theme').props.children).toEqual([
-      'Tema ativo: ',
-      'Claro',
-    ]);
+    // Controles de configurações não devem mais ficar inline no Perfil
+    expect(queryByTestId('theme-option-light')).toBeNull();
+    expect(queryByTestId('perfil-privacy-switch')).toBeNull();
+    expect(queryByTestId('perfil-export-button')).toBeNull();
+    expect(queryByTestId('perfil-delete-button')).toBeNull();
 
-    await fireEvent.press(darkOption);
-
-    expect(getByTestId('theme-option-light').props.accessibilityState).toMatchObject({
-      checked: false,
-      selected: false,
-    });
-    expect(getByTestId('theme-option-dark').props.accessibilityState).toMatchObject({
-      checked: true,
-      selected: true,
-    });
-    expect(getByTestId('perfil-active-theme').props.children).toEqual([
-      'Tema ativo: ',
-      'Escuro',
-    ]);
-
-    await fireEvent.press(getByTestId('theme-option-light'));
-
-    expect(getByTestId('theme-option-light').props.accessibilityState).toMatchObject({
-      checked: true,
-      selected: true,
-    });
-    expect(getByTestId('theme-option-dark').props.accessibilityState).toMatchObject({
-      checked: false,
-      selected: false,
-    });
-    expect(getByTestId('perfil-active-theme').props.children).toEqual([
-      'Tema ativo: ',
-      'Claro',
-    ]);
+    await fireEvent.press(settingsButton);
+    expect(mockPush).toHaveBeenCalledWith('/configuracoes');
   });
 });

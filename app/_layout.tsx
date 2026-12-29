@@ -105,6 +105,7 @@ function RootNavigator() {
         <Stack.Screen name="jornada/[id]" />
         <Stack.Screen name="social" />
         <Stack.Screen name="bloqueados" />
+        <Stack.Screen name="configuracoes" />
         <Stack.Screen name="u/[username]" />
       </Stack>
       {redirectTarget ? (
