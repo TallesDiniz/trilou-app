@@ -1,10 +1,13 @@
 import {
   buildProgressRecordSchema,
   computeJourneyProgress,
+  computeNextCycleNumber,
+  formatCycleChipLabel,
   formatPrecisionDatePtBr,
   formatRecordDeltaLabel,
   formatRecordPrimaryLabel,
   formatRelativeUpdatePtBr,
+  getReconsumeActionLabel,
   getUserInitials,
   isDeleteConfirmationValid,
   journeyEndDateSchema,
@@ -269,5 +272,49 @@ describe('Validação Zod — Progresso, encerramento e avaliação (lib/journey
     expect(
       formatRecordDeltaLabel({ ...rec, avanco: 1 }, 'curso', 'modulos')
     ).toBe('+1 mód.');
+  });
+
+  it('helpers de ciclos / reconsumo (Reler, Reassistir, Rejogar, Refazer curso)', () => {
+    expect(getReconsumeActionLabel('livro')).toBe('Reler');
+    expect(getReconsumeActionLabel('filme')).toBe('Reassistir');
+    expect(getReconsumeActionLabel('serie')).toBe('Reassistir');
+    expect(getReconsumeActionLabel('jogo')).toBe('Rejogar');
+    expect(getReconsumeActionLabel('curso')).toBe('Refazer curso');
+
+    expect(computeNextCycleNumber([])).toBe(1);
+    expect(computeNextCycleNumber([{ numeroCiclo: 1 }])).toBe(2);
+    // Ciclos legados com default 1 duplicado: [1, 1] -> próximo é 3
+    expect(
+      computeNextCycleNumber([{ numeroCiclo: 1 }, { numeroCiclo: 1 }])
+    ).toBe(3);
+    expect(
+      computeNextCycleNumber([{ numeroCiclo: 1 }, { numeroCiclo: 4 }])
+    ).toBe(5);
+
+    expect(
+      formatCycleChipLabel({
+        jornadaId: 'j1',
+        numeroCiclo: 1,
+        status: 'concluido',
+        nota: 4,
+        inicio: '2025-01-01',
+        inicioPrecisao: 'ano',
+        fim: '2025-06-15',
+        fimPrecisao: 'dia',
+      })
+    ).toBe('1ª vez · 2025');
+
+    expect(
+      formatCycleChipLabel({
+        jornadaId: 'j2',
+        numeroCiclo: 2,
+        status: 'em_andamento',
+        nota: null,
+        inicio: null,
+        inicioPrecisao: 'desconhecida',
+        fim: null,
+        fimPrecisao: 'desconhecida',
+      })
+    ).toBe('2ª vez');
   });
 });

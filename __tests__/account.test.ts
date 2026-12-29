@@ -87,7 +87,14 @@ describe('lib/account — privacidade, tema, exportação JSON e exclusão LGPD'
       error: null,
     };
     mockTableResponses.jornadas = {
-      data: [{ id: 'jornada-1', item_id: 'item-1', status: 'em_andamento' }],
+      data: [
+        {
+          id: 'jornada-1',
+          item_id: 'item-1',
+          status: 'em_andamento',
+          numero_ciclo: 1,
+        },
+      ],
       error: null,
     };
     mockTableResponses.comentarios = {

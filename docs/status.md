@@ -41,8 +41,8 @@ Use este arquivo para manter contexto entre sessões e entre os agentes `designe
 | Onda / Tarefa | Status | Branch | Observações |
 |---|---|---|---|
 | Onda 1 — Tarefa 1.1: Migração incremental (`bio`, `avatar_*`, `fonte_externa`, `external_id`, `numero_ciclo`), bucket `avatares` e `test:rls` | concluída | `feat/onda-1-1-schema-avatares-rls` (PR #18 mergeado em `main`) | Migração `20261228235140_onda_1_1_schema_avatares_rls`, tipos, `excluir-conta` v3 e testes RLS; parecer `revisor`: APROVADO |
-| Onda 1 — Tarefa 1.2: Tela dedicada `/configuracoes` fora da navbar | aprovada (aguardando merge) | `feat/onda-1-2-tela-configuracoes` | Design Stitch aprovado; parecer `revisor`: APROVADO (melhorias aplicadas) |
-| Onda 1 — Tarefa 1.3: Reler / Reassistir / Rejogar na tela Detalhe | pendente | — | Usa `jornadas.numero_ciclo` com histórico separado por ciclo |
+| Onda 1 — Tarefa 1.2: Tela dedicada `/configuracoes` fora da navbar | concluída | `feat/onda-1-2-tela-configuracoes` (PR #19 mergeado em `main`) | Design Stitch aprovado; parecer `revisor`: APROVADO (melhorias aplicadas) |
+| Onda 1 — Tarefa 1.3: Reler / Reassistir / Rejogar na tela Detalhe | em revisão | `feat/onda-1-3-reler-reassistir-rejogar` | Usa `jornadas.numero_ciclo` com histórico separado por ciclo |
 | Onda 1 — Tarefa 1.4: Polimento Web e PWA (sem auto-zoom em inputs + ícones/manifest PWA) | pendente | — | Garantir `font-size >= 16px` nos inputs web, ícones PNG, `manifest.webmanifest` e tags em `app/+html.tsx` |
 | Onda 2: Catálogo Automático (TMDB, Google Books/Open Library, RAWG), Desktop responsivo (`>= 1024px`) e Animações (Reanimated v4) | planejada | — | Edge Function + cache leve; cursos manuais; `prefers-reduced-motion` |
 | Onda 3: Foto de perfil (presets SVG + upload), Perfil estilo Instagram, Badges evolutivas (GitHub) e Rewind (Mensal/Anual) | planejada | — | Usa bucket `avatares` (300 KB) e `perfis.bio`/`avatar_*` |

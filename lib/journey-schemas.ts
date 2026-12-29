@@ -21,6 +21,17 @@ export interface ProgressRecord {
   readonly createdAt: string;
 }
 
+export interface JourneyCycleSummary {
+  readonly jornadaId: string;
+  readonly numeroCiclo: number;
+  readonly status: StatusKey;
+  readonly nota: number | null;
+  readonly inicio: string | null;
+  readonly inicioPrecisao: DataPrecisao;
+  readonly fim: string | null;
+  readonly fimPrecisao: DataPrecisao;
+}
+
 export interface JourneyDetail {
   readonly jornadaId: string;
   readonly itemId: string;
@@ -32,6 +43,8 @@ export interface JourneyDetail {
   readonly unidade: ItemUnidade | null;
   readonly status: StatusKey;
   readonly nota: number | null;
+  readonly numeroCiclo: number;
+  readonly ciclos: readonly JourneyCycleSummary[];
   readonly privado: boolean;
   readonly comentarioPublico: boolean;
   readonly inicio: string | null;
@@ -724,4 +737,38 @@ export const DELETE_ACCOUNT_CONFIRMATION_WORD = 'EXCLUIR';
 
 export function isDeleteConfirmationValid(value: string): boolean {
   return value.trim().toUpperCase() === DELETE_ACCOUNT_CONFIRMATION_WORD;
+}
+
+export function getReconsumeActionLabel(tipo: ItemTipo): string {
+  switch (tipo) {
+    case 'livro':
+      return 'Reler';
+    case 'filme':
+    case 'serie':
+      return 'Reassistir';
+    case 'jogo':
+      return 'Rejogar';
+    case 'curso':
+      return 'Refazer curso';
+  }
+}
+
+export function computeNextCycleNumber(
+  ciclos: readonly { readonly numeroCiclo: number }[]
+): number {
+  return Math.max(ciclos.length, ...ciclos.map((c) => c.numeroCiclo), 0) + 1;
+}
+
+export function formatCycleChipLabel(ciclo: JourneyCycleSummary): string {
+  const base = `${ciclo.numeroCiclo}ª vez`;
+  const refDate = ciclo.fim ?? ciclo.inicio;
+  const refPrecisao = ciclo.fim ? ciclo.fimPrecisao : ciclo.inicioPrecisao;
+  if (!refDate || refPrecisao === 'desconhecida') {
+    return base;
+  }
+  const yearMatch = /^(\d{4})/.exec(refDate);
+  if (!yearMatch) {
+    return base;
+  }
+  return `${base} · ${yearMatch[1]}`;
 }

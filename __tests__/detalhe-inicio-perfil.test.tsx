@@ -61,6 +61,7 @@ const mockDeleteProgressRecord = jest.fn();
 const mockUpdateJourneyStatusAndEndDate = jest.fn();
 const mockSaveJourneyReviewAndVisibility = jest.fn();
 const mockUpdateJourneyVisibility = jest.fn();
+const mockStartReconsumeJourney = jest.fn();
 
 jest.mock('@/lib/journey', () => ({
   fetchJourneyDetail: (...args: unknown[]) => mockFetchJourneyDetail(...args),
@@ -72,6 +73,8 @@ jest.mock('@/lib/journey', () => ({
     mockSaveJourneyReviewAndVisibility(...args),
   updateJourneyVisibility: (...args: unknown[]) =>
     mockUpdateJourneyVisibility(...args),
+  startReconsumeJourney: (...args: unknown[]) =>
+    mockStartReconsumeJourney(...args),
 }));
 
 const mockUpdateProfilePrivacy = jest.fn();
@@ -120,6 +123,19 @@ const SAMPLE_DETAIL: JourneyDetail = {
   unidade: 'paginas',
   status: 'em_andamento',
   nota: 4.5,
+  numeroCiclo: 1,
+  ciclos: [
+    {
+      jornadaId: '11111111-1111-1111-1111-111111111111',
+      numeroCiclo: 1,
+      status: 'em_andamento',
+      nota: 4.5,
+      inicio: '2026-03-01',
+      inicioPrecisao: 'mes',
+      fim: null,
+      fimPrecisao: 'desconhecida',
+    },
+  ],
   privado: false,
   comentarioPublico: true,
   inicio: '2026-03-01',
@@ -518,6 +534,98 @@ describe('Tela Detalhe e Progresso — registros, histórico, avaliação e visi
     await fireEvent.press(getByTestId('detail-confirm-delete-record-reg-1'));
     await waitFor(() => {
       expect(mockDeleteProgressRecord).toHaveBeenCalledWith('reg-1');
+    });
+  });
+
+  it('exibe seletor de ciclos e botão Reler para item concluído, inicia novo ciclo e trata erro', async () => {
+    const concluidoDetail: JourneyDetail = {
+      ...SAMPLE_DETAIL,
+      status: 'concluido',
+      numeroCiclo: 2,
+      ciclos: [
+        {
+          jornadaId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+          numeroCiclo: 1,
+          status: 'concluido',
+          nota: 4,
+          inicio: '2025-01-01',
+          inicioPrecisao: 'ano',
+          fim: '2025-04-10',
+          fimPrecisao: 'dia',
+        },
+        {
+          jornadaId: SAMPLE_DETAIL.jornadaId,
+          numeroCiclo: 2,
+          status: 'concluido',
+          nota: 4.5,
+          inicio: '2026-03-01',
+          inicioPrecisao: 'mes',
+          fim: '2026-12-26',
+          fimPrecisao: 'dia',
+        },
+      ],
+    };
+
+    mockFetchJourneyDetail.mockResolvedValue({
+      ok: true,
+      detail: concluidoDetail,
+    });
+    mockStartReconsumeJourney
+      .mockResolvedValueOnce({
+        ok: false,
+        error: 'Falha ao criar novo ciclo.',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        jornadaId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+        numeroCiclo: 3,
+      });
+
+    const { getByTestId } = await render(
+      <ThemeProvider initialPreference="light">
+        <JornadaDetailScreen />
+      </ThemeProvider>
+    );
+
+    await waitFor(() => {
+      expect(getByTestId('detail-cycles-card')).toBeTruthy();
+    });
+
+    expect(getByTestId('detail-cycle-badge')).toBeTruthy();
+    expect(
+      getByTestId('detail-cycle-chip-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+    ).toBeTruthy();
+    expect(
+      getByTestId(`detail-cycle-chip-${SAMPLE_DETAIL.jornadaId}`).props
+        .accessibilityState
+    ).toMatchObject({ selected: true });
+
+    // Alternar para ciclo anterior
+    await fireEvent.press(
+      getByTestId('detail-cycle-chip-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+    );
+    expect(mockReplace).toHaveBeenCalledWith({
+      pathname: '/jornada/[id]',
+      params: { id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' },
+    });
+
+    // Primeiro clique falha -> exibe erro
+    await fireEvent.press(getByTestId('detail-reconsume-button'));
+    await waitFor(() => {
+      expect(getByTestId('detail-action-error')).toBeTruthy();
+    });
+
+    // Segundo clique cria ciclo 3 e navega para nova jornada
+    await fireEvent.press(getByTestId('detail-reconsume-button'));
+    await waitFor(() => {
+      expect(mockStartReconsumeJourney).toHaveBeenCalledWith({
+        userId: 'user-1',
+        detail: concluidoDetail,
+      });
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: '/jornada/[id]',
+        params: { id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' },
+      });
     });
   });
 });
