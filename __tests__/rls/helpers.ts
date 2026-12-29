@@ -122,11 +122,13 @@ export async function ensurePerfil(
 }
 
 export async function cleanupUserData(user: AuthenticatedTestUser): Promise<void> {
-  // Remove capas próprias no bucket antes de apagar os itens
-  const { data: files } = await user.client.storage.from('capas').list(user.userId);
-  if (files && files.length > 0) {
-    const paths = files.map((f) => `${user.userId}/${f.name}`);
-    await user.client.storage.from('capas').remove(paths);
+  // Remove capas e avatares próprios nos buckets privados antes de apagar os itens
+  for (const bucket of ['capas', 'avatares'] as const) {
+    const { data: files } = await user.client.storage.from(bucket).list(user.userId);
+    if (files && files.length > 0) {
+      const paths = files.map((f) => `${user.userId}/${f.name}`);
+      await user.client.storage.from(bucket).remove(paths);
+    }
   }
 
   // Remove reações, bloqueios, seguimentos e itens próprios (cascade limpa jornadas/comentarios/registros)

@@ -164,7 +164,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
       const { data, error } = await supabase
         .from('perfis')
-        .select('id, nome, username, publico, tema, created_at, updated_at')
+        .select(
+          'id, nome, username, publico, tema, bio, avatar_preset, avatar_url, created_at, updated_at'
+        )
         .eq('id', targetUserId)
         .maybeSingle();
 
@@ -230,7 +232,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     void Promise.resolve(
       supabase
         .from('perfis')
-        .select('id, nome, username, publico, tema, created_at, updated_at')
+        .select(
+          'id, nome, username, publico, tema, bio, avatar_preset, avatar_url, created_at, updated_at'
+        )
         .eq('id', userId)
         .maybeSingle()
     )
@@ -431,7 +435,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
           },
           { onConflict: 'id' }
         )
-        .select('id, nome, username, publico, tema, created_at, updated_at')
+        .select(
+          'id, nome, username, publico, tema, bio, avatar_preset, avatar_url, created_at, updated_at'
+        )
         .single();
 
       if (upsertError) {
