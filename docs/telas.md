@@ -63,10 +63,34 @@ A base das Entregas 1, 2 e 3 está concluída na `v1.0.0`. A evolução segue em
   - Remover o zoom/foco automático ao clicar em campos de pesquisa e entrada no mobile web (garantindo `font-size >= 16px` nos inputs web sem desabilitar o zoom de acessibilidade por pinça).
   - Adicionar ícones PNG do atalho PWA (`192×192`, `512×512`, `maskable` e `apple-touch-icon` `180×180`), `public/manifest.webmanifest` (`display: standalone`, cores de marca) e tags `<link rel="manifest">` / `<link rel="apple-touch-icon">` em `app/+html.tsx`.
 
-### Onda 2 — Catálogo Automático + Desktop + Animações
-- Busca automática no fluxo Adicionar via Edge Function + cache leve: **TMDB** (filmes/séries, com atribuição obrigatória), **Google Books + Open Library** (livros) e **RAWG** (jogos até 20k req/mês com link ativo); cursos permanecem manuais.
-- Adaptação **Desktop responsivo** com sidebar lateral fixa a partir de `1024px`.
-- **Animações** com Reanimated v4 respeitando `prefers-reduced-motion`.
+### Onda 2 — Desktop Responsivo + Animações + Catálogo Automático
+A Onda 2 é executada em 3 tarefas ordenadas (uma por branch), preservando todas as funcionalidades das Entregas 1–3 e da Onda 1 (`v1.1.0`) e mantendo a restrição **100% gratuito e não-comercial**.
+
+- **Tarefa 2.1 — Desktop responsivo (`>= 1024px`):**
+  - Hook e/ou utilitário de layout responsivo baseado em breakpoints: `mobile` (`< 768px`), `tablet` (`768–1023px`) e `desktop` (`>= 1024px`).
+  - No **desktop (`>= 1024px`)**, nas rotas em `(tabs)`, substitui a `TrilouTabBar` inferior por uma **sidebar lateral fixa à esquerda (`~240px`)** contendo: marca `Trilou`, as 5 abas (`Início`, `Biblioteca`, `Adicionar` em destaque âmbar, `Resumo` e `Perfil`) e atalho `Configurações` no rodapé (sem transformar `Configurações` em 6ª aba).
+  - No **mobile** e **tablet**, mantém a barra inferior de 5 abas (`TrilouTabBar`).
+  - **Biblioteca** e grades de capas escalam por breakpoint: **mobile `2` colunas**, **tablet (`768–1023px`) `3` colunas** e **desktop (`>= 1024px`) `4` colunas** (preservando capas `2:3` sem distorção e estados carregando/vazio/erro).
+  - **Início**, **Resumo**, **Adicionar**, **Perfil** e as rotas fora de `(tabs)` (`/configuracoes`, `/social`, `/bloqueados`, `/jornada/[id]`, `/u/[username]`) exibem coluna centralizada confortável com largura máxima adequada, sem aparência de celular esticado. As rotas fora de `(tabs)` permanecem **sem sidebar** na Tarefa 2.1, preservando o fluxo focado e o botão Voltar.
+  - Sem novas dependências; testes Jest cobrindo breakpoints/navegação e validação visual no ambiente web em **desktop `>= 1280px`** e **mobile `390px`** (checando também **`375px`**).
+
+- **Tarefa 2.2 — Animações com Reanimated v4:**
+  - Micro-interações sutis usando `react-native-reanimated` (já instalado): feedback de toque/escala em cards e botões principais, bounce discreto nas reações (`curtir`, `aplaudir`, `surpresa`, `fogo`) e barra de progresso animada.
+  - Skeletons com shimmer suave nos estados de carregamento existentes e transições leves de entrada/modal/abas.
+  - **Obrigatório** respeitar `prefers-reduced-motion` via `useReducedMotion()` (desativando ou reduzindo drasticamente animações quando o usuário preferir movimento reduzido).
+  - Zero novas dependências.
+  - Validação no ambiente web + testes Jest verificando explicitamente `useReducedMotion() === true` (animações/shimmer desativados ou instantâneos) e `useReducedMotion() === false` sem erro.
+
+- **Tarefa 2.3 — Catálogo Automático (APIs gratuitas):**
+  - Supabase Edge Function `buscar-midia` protegida por JWT (`verify_jwt: true`), consultando **TMDB** (filmes e séries), **Google Books + Open Library** (livros) e **RAWG** (jogos, até 20k req/mês). **Cursos** permanecem manuais.
+  - **Segredos seguros:** `TMDB_API_KEY` e `RAWG_API_KEY` ficam **apenas nos secrets da Edge Function** (nunca em `EXPO_PUBLIC_*` nem no repositório).
+  - **Atribuição obrigatória na UI:** logo + texto oficial de não-endosso do **TMDB** e link ativo do **RAWG** visíveis onde os resultados/dados dessas fontes aparecerem.
+  - **Proteção de cota gratuita na busca:** debounce (ou disparo explícito) e tamanho mínimo de `2`–`3` caracteres antes de consultar a Edge Function.
+  - Tabela de cache leve `public.catalogo_cache` para **itens individuais por ID externo** (TTL *lazy* de 30 dias, `anon` sem acesso, sem cache de buscas por texto livre — ver `docs/dados.md`).
+  - Campo opcional `public.itens.capa_externa_url` (URL HTTPS validada por check constraint e allowlist de hosts na Edge Function, protegida indiretamente pelo RLS de `itens`), sem copiar capas externas para o bucket privado `capas` (preserva os limites gratuitos de 1 GB Storage e 5 GB egress do Supabase Free). Caso o usuário envie capa própria, `itens.capa` tem prioridade.
+  - Fluxo **Adicionar** mantém **fallback manual completo** sempre disponível (inclusive quando sem resultado, em erro/limite de cota ou offline momentâneo).
+  - Tarefa 2.3 adiciona `fonte_externa`, `external_id` e `capa_externa_url` **juntos** na exportação JSON (LGPD em `lib/account.ts`).
+  - Testes Jest (schemas, fallback, atribuição e exportação LGPD) + `npm run test:rls` cobrindo **negação** de `SELECT` para `anon` e de `INSERT`/`UPDATE`/`DELETE` para `authenticated` em `catalogo_cache`, além da rejeição de URL não-HTTPS (ex.: `http://`) em `itens.capa_externa_url`.
 
 ### Onda 3 — Identidade + Gamificação + Retrospectiva
 - Foto de perfil com seleção de presets SVG locais ou upload comprimido para o bucket `avatares`.
