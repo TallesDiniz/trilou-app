@@ -87,7 +87,6 @@ export function TrilouSidebar({
   return (
     <View
       testID="trilou-sidebar"
-      accessibilityRole="tablist"
       accessibilityLabel="Navegação principal"
       className="h-full w-[244px] shrink-0 border-r border-border bg-background px-4 pb-5"
       style={{ paddingTop: Math.max(insets.top, 20) }}
@@ -110,8 +109,13 @@ export function TrilouSidebar({
         </Text>
       </Pressable>
 
-      {/* Itens principais (sem caixas, estilo Instagram Web / X Web) */}
-      <View className="gap-1">
+      {/* Lista semântica ARIA contendo apenas role="tab" (4 itens + CTA Adicionar) */}
+      <View
+        accessibilityRole="tablist"
+        accessibilityLabel="Abas principais"
+        testID="sidebar-tablist"
+        className="gap-1"
+      >
         {state.routes.map((route, index) => {
           const config = getTabConfig(route.name);
           if (!config || config.featured) {
@@ -158,42 +162,45 @@ export function TrilouSidebar({
             </Pressable>
           );
         })}
-      </View>
 
-      {/* CTA pílula largo "+ Adicionar" (estilo botão "Postar" do X Web) */}
-      {featuredRoute && featuredConfig ? (
-        <View className="mt-5">
-          <Pressable
-            accessibilityRole="tab"
-            accessibilityState={{ selected: isFeaturedFocused }}
-            aria-selected={isFeaturedFocused}
-            accessibilityLabel={
-              descriptors[featuredRoute.key]?.options.tabBarAccessibilityLabel ??
-              featuredConfig.accessibilityLabel
-            }
-            testID={`tab-${featuredConfig.name}`}
-            onPress={() =>
-              emitAndNavigate(featuredRoute.key, isFeaturedFocused)
-            }
-            onLongPress={() =>
-              emitter.emit({ type: 'tabLongPress', target: featuredRoute.key })
-            }
-            className="min-h-[48px] w-full flex-row items-center justify-center"
-          >
-            <View
-              testID="tab-adicionar-pill"
-              className={`min-h-[48px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-5 py-3 ${
-                isFeaturedFocused ? 'border-2 border-text-primary' : ''
-              }`}
+        {/* CTA pílula largo "+ Adicionar" (estilo botão "Postar" do X Web) */}
+        {featuredRoute && featuredConfig ? (
+          <View className="mt-4">
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isFeaturedFocused }}
+              aria-selected={isFeaturedFocused}
+              accessibilityLabel={
+                descriptors[featuredRoute.key]?.options
+                  .tabBarAccessibilityLabel ?? featuredConfig.accessibilityLabel
+              }
+              testID={`tab-${featuredConfig.name}`}
+              onPress={() =>
+                emitAndNavigate(featuredRoute.key, isFeaturedFocused)
+              }
+              onLongPress={() =>
+                emitter.emit({
+                  type: 'tabLongPress',
+                  target: featuredRoute.key,
+                })
+              }
+              className="min-h-[48px] w-full flex-row items-center justify-center rounded-pill hover:opacity-90 active:opacity-80"
             >
-              {renderSidebarIcon('Plus', brand.navy, 20, 2.5)}
-              <Text className="font-headline-semibold text-title-md text-brand-navy">
-                {featuredConfig.label}
-              </Text>
-            </View>
-          </Pressable>
-        </View>
-      ) : null}
+              <View
+                testID="tab-adicionar-pill"
+                className={`min-h-[48px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-5 py-3 ${
+                  isFeaturedFocused ? 'border-2 border-text-primary' : ''
+                }`}
+              >
+                {renderSidebarIcon('Plus', brand.navy, 20, 2.5)}
+                <Text className="font-headline-semibold text-title-md text-brand-navy">
+                  {featuredConfig.label}
+                </Text>
+              </View>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
 
       {/* Rodapé: atalho Configurações (fora das 5 abas) + chip da conta */}
       <View className="mt-auto gap-2 pt-4">
@@ -232,7 +239,7 @@ export function TrilouSidebar({
             >
               <Text
                 className={`font-headline-semibold text-label-sm ${
-                  isDark ? 'text-brand-navy' : 'text-dark-text-primary'
+                  isDark ? 'text-brand-navy' : 'text-status-on-dark'
                 }`}
               >
                 {getUserInitials(profile.nome)}

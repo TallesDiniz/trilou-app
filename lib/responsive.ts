@@ -63,7 +63,9 @@ export function chunkIntoColumns<T>(
   items: readonly T[],
   columns: number
 ): (T | null)[][] {
-  const safeCols = Math.max(1, Math.floor(columns));
+  const safeCols = Number.isFinite(columns)
+    ? Math.max(1, Math.floor(columns))
+    : 1;
   const rows: (T | null)[][] = [];
 
   for (let i = 0; i < items.length; i += safeCols) {

@@ -46,8 +46,35 @@ describe('lib/responsive — breakpoints e chunkIntoColumns', () => {
       summaryColumns: 4,
     });
 
-    // Fallback seguro para largura inválida
+    // Limites exatos e fallbacks inválidos
+    expect(computeResponsiveLayout(375)).toMatchObject({
+      breakpoint: 'mobile',
+      libraryColumns: 2,
+      summaryColumns: 3,
+    });
+    expect(computeResponsiveLayout(767)).toMatchObject({
+      breakpoint: 'mobile',
+      libraryColumns: 2,
+      summaryColumns: 3,
+    });
+    expect(computeResponsiveLayout(1023)).toMatchObject({
+      breakpoint: 'tablet',
+      isTablet: true,
+      isDesktop: false,
+      libraryColumns: 3,
+      summaryColumns: 3,
+    });
+    expect(computeResponsiveLayout(1279)).toMatchObject({
+      breakpoint: 'desktop',
+      isDesktop: true,
+      isWideDesktop: false,
+      libraryColumns: 4,
+      summaryColumns: 4,
+    });
+
+    // Fallback seguro para largura inválida (0 / NaN)
     expect(computeResponsiveLayout(0).breakpoint).toBe('mobile');
+    expect(computeResponsiveLayout(Number.NaN).breakpoint).toBe('mobile');
   });
 
   it('divide itens em linhas completas preenchidas com null para alinhamento de grade', () => {
@@ -68,5 +95,6 @@ describe('lib/responsive — breakpoints e chunkIntoColumns', () => {
     ]);
 
     expect(chunkIntoColumns([], 4)).toEqual([]);
+    expect(chunkIntoColumns([1, 2], Number.NaN)).toEqual([[1], [2]]);
   });
 });

@@ -966,11 +966,15 @@ export default function InicioScreen() {
         {isWideDesktop ? (
           <View
             testID="inicio-desktop-aside"
+            accessibilityLabel="Painel auxiliar"
             className="w-[300px] shrink-0 gap-4 pt-4"
           >
             <View className="gap-3 rounded-card border border-border bg-surface p-4">
               <View className="flex-row items-center justify-between gap-2">
-                <Text className="font-headline-semibold text-title-md text-text-primary">
+                <Text
+                  accessibilityRole="header"
+                  className="font-headline-semibold text-title-md text-text-primary"
+                >
                   Social e solicitações
                 </Text>
                 {pendingRequestsCount > 0 ? (
@@ -1012,7 +1016,10 @@ export default function InicioScreen() {
             </View>
 
             <View className="gap-3 rounded-card border border-border bg-surface p-4">
-              <Text className="font-headline-semibold text-title-md text-text-primary">
+              <Text
+                accessibilityRole="header"
+                className="font-headline-semibold text-title-md text-text-primary"
+              >
                 Resumo rápido
               </Text>
               <Text className="font-body text-body-sm text-text-secondary">
@@ -1025,6 +1032,7 @@ export default function InicioScreen() {
                   onPress={() => router.navigate('/(tabs)/biblioteca')}
                   accessibilityRole="button"
                   accessibilityLabel="Abrir Biblioteca"
+                  testID="inicio-aside-biblioteca-button"
                   className="min-h-[44px] flex-1 items-center justify-center rounded-pill border border-border bg-background px-3 py-2 active:bg-surface-elevated"
                 >
                   <Text className="font-body-medium text-label-sm text-text-primary">
@@ -1035,6 +1043,7 @@ export default function InicioScreen() {
                   onPress={() => router.navigate('/(tabs)/resumo')}
                   accessibilityRole="button"
                   accessibilityLabel="Abrir Resumo"
+                  testID="inicio-aside-resumo-button"
                   className="min-h-[44px] flex-1 items-center justify-center rounded-pill border border-border bg-background px-3 py-2 active:bg-surface-elevated"
                 >
                   <Text className="font-body-medium text-label-sm text-text-primary">
