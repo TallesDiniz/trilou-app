@@ -1,7 +1,7 @@
 import '../global.css';
 
 import React, { useEffect, useRef } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -99,13 +99,19 @@ function RootNavigator() {
     <View className="flex-1 bg-background">
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <View
-        className={
-          redirectTarget ? 'flex-1 opacity-0 pointer-events-none' : 'flex-1'
-        }
+        className={redirectTarget ? 'flex-1 opacity-0' : 'flex-1'}
+        pointerEvents={redirectTarget ? 'none' : 'auto'}
         aria-hidden={Boolean(redirectTarget)}
+        accessibilityElementsHidden={Boolean(redirectTarget)}
         importantForAccessibility={
           redirectTarget ? 'no-hide-descendants' : 'auto'
         }
+        style={
+          Platform.OS === 'web' && redirectTarget
+            ? { visibility: 'hidden' }
+            : undefined
+        }
+        testID="root-stack-container"
       >
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="(tabs)" />

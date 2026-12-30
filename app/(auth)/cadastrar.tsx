@@ -32,7 +32,6 @@ export default function CadastrarScreen() {
   const { isDark, theme, colors, brand } = useTheme();
   const { signUpWithEmail, signInWithGoogle } = useAuth();
 
-  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const nomeInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const usernameInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const emailInputRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -75,7 +74,6 @@ export default function CadastrarScreen() {
     } else if (errors.password) {
       passwordInputRef.current?.focus();
     }
-    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
   };
 
   const handleSubmit = async () => {
@@ -135,10 +133,12 @@ export default function CadastrarScreen() {
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       className="flex-1 bg-background"
-      style={{ paddingTop: insets.top }}
     >
       {/* Cabeçalho fixo com superfície distinta e botão voltar */}
-      <View className="border-b border-border bg-surface">
+      <View
+        className="border-b border-border bg-surface"
+        style={{ paddingTop: insets.top }}
+      >
         <View className="mx-auto w-full max-w-md flex-row items-center justify-between gap-3 px-4 py-3">
           <Pressable
             onPress={handleBack}
@@ -160,7 +160,6 @@ export default function CadastrarScreen() {
       </View>
 
       <ScrollView
-        ref={scrollViewRef}
         className="flex-1 bg-background"
         keyboardShouldPersistTaps="handled"
         contentContainerClassName="mx-auto w-full max-w-md gap-5 px-4 pb-8 pt-6"
@@ -224,6 +223,7 @@ export default function CadastrarScreen() {
                   <Pressable
                     onPress={() => nomeInputRef.current?.focus()}
                     accessible={false}
+                    tabIndex={-1}
                   >
                     <Text className="font-body-medium text-label-md text-text-primary">
                       Nome
@@ -273,6 +273,7 @@ export default function CadastrarScreen() {
                   <Pressable
                     onPress={() => usernameInputRef.current?.focus()}
                     accessible={false}
+                    tabIndex={-1}
                   >
                     <Text className="font-body-medium text-label-md text-text-primary">
                       Nome de usuário
@@ -337,6 +338,7 @@ export default function CadastrarScreen() {
                   <Pressable
                     onPress={() => emailInputRef.current?.focus()}
                     accessible={false}
+                    tabIndex={-1}
                   >
                     <Text className="font-body-medium text-label-md text-text-primary">
                       E-mail
@@ -388,6 +390,7 @@ export default function CadastrarScreen() {
                   <Pressable
                     onPress={() => passwordInputRef.current?.focus()}
                     accessible={false}
+                    tabIndex={-1}
                   >
                     <Text className="font-body-medium text-label-md text-text-primary">
                       Senha

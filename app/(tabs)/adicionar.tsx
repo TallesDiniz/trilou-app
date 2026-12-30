@@ -59,7 +59,6 @@ export default function AdicionarScreen() {
   const { isDark, colors, brand } = useTheme();
   const auth = useOptionalAuth();
 
-  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const titleInputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const [tipo, setTipo] = useState<ItemTipo>('livro');
@@ -225,7 +224,6 @@ export default function AdicionarScreen() {
       }
       if (errors.titulo) {
         titleInputRef.current?.focus();
-        scrollViewRef.current?.scrollTo({ y: 0, animated: true });
       }
       return;
     }
@@ -265,10 +263,12 @@ export default function AdicionarScreen() {
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       className="flex-1 bg-background"
-      style={{ paddingTop: insets.top }}
     >
       {/* Cabeçalho fixo */}
-      <View className="border-b border-border bg-surface">
+      <View
+        className="border-b border-border bg-surface"
+        style={{ paddingTop: insets.top }}
+      >
         <View className="mx-auto w-full max-w-2xl flex-row items-center justify-between gap-3 px-4 py-3">
           <Pressable
             onPress={() => router.navigate('/(tabs)/biblioteca')}
@@ -293,15 +293,13 @@ export default function AdicionarScreen() {
       </View>
 
       <ScrollView
-        ref={scrollViewRef}
         className="flex-1 bg-background"
         keyboardShouldPersistTaps="handled"
         contentContainerClassName="mx-auto w-full max-w-2xl gap-5 px-4 py-4 pb-8"
       >
-        {/* Banner de erro no topo */}
+        {/* Banner de erro no topo (anúncio acessível fica exclusivamente no rodapé fixo) */}
         {formError ? (
           <View
-            accessibilityRole="alert"
             testID="add-error-banner"
             className="flex-row items-start gap-3 rounded-card border border-error bg-error/10 px-4 py-3"
           >

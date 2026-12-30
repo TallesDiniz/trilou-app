@@ -576,10 +576,7 @@ export default function InicioScreen() {
   );
 
   return (
-    <View
-      className="flex-1 bg-background"
-      style={{ paddingTop: insets.top }}
-    >
+    <View className="flex-1 bg-background">
       <View
         className={`flex-1 ${
           isDesktop
@@ -597,7 +594,10 @@ export default function InicioScreen() {
           }`}
         >
           {/* Cabeçalho com atalho social e alternância de tema */}
-          <View className="border-b border-border bg-surface">
+          <View
+            className="border-b border-border bg-surface"
+            style={{ paddingTop: insets.top }}
+          >
             <View
               className={`flex-row items-center justify-between gap-3 px-4 pb-3 pt-4 ${
                 isDesktop ? '' : 'mx-auto w-full max-w-2xl'

@@ -100,6 +100,7 @@ export default function CompletarPerfilScreen() {
               result.error ??
               'Este nome de usuário já está em uso. Tente outro.',
           });
+          usernameInputRef.current?.focus();
         } else {
           setFormError(
             result.error ??
@@ -180,6 +181,7 @@ export default function CompletarPerfilScreen() {
             <Pressable
               onPress={() => nomeInputRef.current?.focus()}
               accessible={false}
+              tabIndex={-1}
             >
               <Text className="font-body-medium text-label-md text-text-primary">
                 Nome
@@ -221,6 +223,7 @@ export default function CompletarPerfilScreen() {
             <Pressable
               onPress={() => usernameInputRef.current?.focus()}
               accessible={false}
+              tabIndex={-1}
             >
               <Text className="font-body-medium text-label-md text-text-primary">
                 Nome de usuário

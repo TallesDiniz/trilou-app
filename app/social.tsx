@@ -432,12 +432,12 @@ export default function SocialScreen() {
   const whiteOnWine = STATUS_TOKENS.desistido.textColor;
 
   return (
-    <View
-      className="flex-1 bg-background"
-      style={{ paddingTop: insets.top }}
-    >
+    <View className="flex-1 bg-background">
       {/* Cabeçalho empilhado (Stitch SocialSolicitacoesClaro / SocialSeguidoresEscuro) */}
-      <View className="border-b border-border bg-surface">
+      <View
+        className="border-b border-border bg-surface"
+        style={{ paddingTop: insets.top }}
+      >
         <View className="mx-auto w-full max-w-2xl flex-row items-center justify-between gap-2 px-4 py-3">
           <Pressable
             onPress={handleBack}

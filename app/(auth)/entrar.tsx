@@ -153,6 +153,7 @@ export default function EntrarScreen() {
                 <Pressable
                   onPress={() => emailInputRef.current?.focus()}
                   accessible={false}
+                  tabIndex={-1}
                 >
                   <Text className="font-body-medium text-label-md text-text-primary">
                     E-mail
@@ -201,6 +202,7 @@ export default function EntrarScreen() {
                 <Pressable
                   onPress={() => passwordInputRef.current?.focus()}
                   accessible={false}
+                  tabIndex={-1}
                 >
                   <Text className="font-body-medium text-label-md text-text-primary">
                     Senha

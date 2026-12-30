@@ -297,7 +297,9 @@ describe('Telas de autenticação — Entrar, Cadastrar e Completar perfil', () 
     expect(getByTestId('signup-username-error')).toBeTruthy();
     expect(getByTestId('signup-email-error')).toBeTruthy();
     expect(getByTestId('signup-password-error')).toBeTruthy();
-    expect(getByTestId('signup-validation-hint')).toBeTruthy();
+    expect(
+      getByTestId('signup-validation-hint').props.accessibilityRole
+    ).toBe('alert');
     expect(queryByTestId('signup-error-banner')).toBeNull();
 
     // Dados válidos mas servidor retorna erro -> exibe signup-error-banner
@@ -323,43 +325,104 @@ describe('Telas de autenticação — Entrar, Cadastrar e Completar perfil', () 
     );
   });
 
-  it('encadeia returnKeyType e onSubmitEditing em EntrarScreen e CadastrarScreen', async () => {
-    const entrar = await render(
-      <ThemeProvider initialPreference="light">
-        <EntrarScreen />
-      </ThemeProvider>
-    );
+  it('encadeia returnKeyType e onSubmitEditing em EntrarScreen, CadastrarScreen e CompletarPerfilScreen', async () => {
+    const { TextInput } = jest.requireActual('react-native') as {
+      TextInput: { prototype: { focus?: () => void } };
+    };
+    const origFocus = TextInput.prototype.focus;
+    const focusSpy = jest.fn();
+    TextInput.prototype.focus = focusSpy;
 
-    expect(entrar.getByTestId('login-email-input').props.returnKeyType).toBe(
-      'next'
-    );
-    expect(entrar.getByTestId('login-password-input').props.returnKeyType).toBe(
-      'done'
-    );
-    await fireEvent(entrar.getByTestId('login-email-input'), 'submitEditing');
-    await entrar.unmount();
+    try {
+      const entrar = await render(
+        <ThemeProvider initialPreference="light">
+          <EntrarScreen />
+        </ThemeProvider>
+      );
 
-    const cadastrar = await render(
-      <ThemeProvider initialPreference="light">
-        <CadastrarScreen />
-      </ThemeProvider>
-    );
-    expect(cadastrar.getByTestId('signup-name-input').props.returnKeyType).toBe(
-      'next'
-    );
-    expect(
-      cadastrar.getByTestId('signup-username-input').props.returnKeyType
-    ).toBe('next');
-    expect(
-      cadastrar.getByTestId('signup-email-input').props.returnKeyType
-    ).toBe('next');
-    expect(
-      cadastrar.getByTestId('signup-password-input').props.returnKeyType
-    ).toBe('done');
-    await fireEvent(
-      cadastrar.getByTestId('signup-name-input'),
-      'submitEditing'
-    );
-    await cadastrar.unmount();
+      expect(entrar.getByTestId('login-email-input').props.returnKeyType).toBe(
+        'next'
+      );
+      expect(
+        entrar.getByTestId('login-password-input').props.returnKeyType
+      ).toBe('done');
+      await fireEvent(entrar.getByTestId('login-email-input'), 'submitEditing');
+      expect(focusSpy).toHaveBeenCalledTimes(1);
+      await entrar.unmount();
+
+      focusSpy.mockClear();
+      const cadastrar = await render(
+        <ThemeProvider initialPreference="light">
+          <CadastrarScreen />
+        </ThemeProvider>
+      );
+      expect(
+        cadastrar.getByTestId('signup-name-input').props.returnKeyType
+      ).toBe('next');
+      expect(
+        cadastrar.getByTestId('signup-username-input').props.returnKeyType
+      ).toBe('next');
+      expect(
+        cadastrar.getByTestId('signup-email-input').props.returnKeyType
+      ).toBe('next');
+      expect(
+        cadastrar.getByTestId('signup-password-input').props.returnKeyType
+      ).toBe('done');
+      await fireEvent(
+        cadastrar.getByTestId('signup-name-input'),
+        'submitEditing'
+      );
+      await fireEvent(
+        cadastrar.getByTestId('signup-username-input'),
+        'submitEditing'
+      );
+      await fireEvent(
+        cadastrar.getByTestId('signup-email-input'),
+        'submitEditing'
+      );
+      expect(focusSpy).toHaveBeenCalledTimes(3);
+      await cadastrar.unmount();
+
+      focusSpy.mockClear();
+      Object.assign(mockAuth, {
+        status: 'authenticated',
+        needsProfileCompletion: true,
+        user: {
+          id: 'user-3',
+          email: 'teste@trilou.app',
+          app_metadata: { provider: 'email' },
+          user_metadata: { nome: 'Teste' },
+        },
+        profile: {
+          id: 'user-3',
+          nome: 'Teste',
+          username: 'teste_user',
+          publico: false,
+          tema: 'claro',
+          created_at: '2026-12-26T00:00:00Z',
+          updated_at: '2026-12-26T00:00:00Z',
+        },
+      });
+      const completar = await render(
+        <ThemeProvider initialPreference="light">
+          <CompletarPerfilScreen />
+        </ThemeProvider>
+      );
+      expect(
+        completar.getByTestId('complete-profile-name-input').props.returnKeyType
+      ).toBe('next');
+      expect(
+        completar.getByTestId('complete-profile-username-input').props
+          .returnKeyType
+      ).toBe('done');
+      await fireEvent(
+        completar.getByTestId('complete-profile-name-input'),
+        'submitEditing'
+      );
+      expect(focusSpy).toHaveBeenCalledTimes(1);
+      await completar.unmount();
+    } finally {
+      TextInput.prototype.focus = origFocus;
+    }
   });
 });
