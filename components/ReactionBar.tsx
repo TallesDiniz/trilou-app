@@ -87,6 +87,7 @@ function ReactionChip({
   const reducedMotion = useAppReducedMotion();
   const scale = useSharedValue(1);
   const prevSelectedRef = useRef(selected);
+  const pendingPressBounceRef = useRef(false);
 
   const triggerBounce = useCallback(() => {
     if (reducedMotion) {
@@ -108,11 +109,18 @@ function ReactionChip({
       cancelAnimation(scale);
       scale.set(1);
       prevSelectedRef.current = selected;
+      pendingPressBounceRef.current = false;
       return;
     }
 
     if (!prevSelectedRef.current && selected) {
-      triggerBounce();
+      if (pendingPressBounceRef.current) {
+        pendingPressBounceRef.current = false;
+      } else {
+        triggerBounce();
+      }
+    } else if (!selected) {
+      pendingPressBounceRef.current = false;
     }
     prevSelectedRef.current = selected;
   }, [reducedMotion, scale, selected, triggerBounce]);
@@ -132,6 +140,12 @@ function ReactionChip({
     count === 0 ? '' : count === 1 ? ', 1 reação' : `, ${count} reações`;
 
   const handlePress = () => {
+    if (busy) {
+      return;
+    }
+    if (!selected) {
+      pendingPressBounceRef.current = true;
+    }
     triggerBounce();
     onToggle(registroId, tipo);
   };

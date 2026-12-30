@@ -14,6 +14,7 @@ import {
   DELETE_ACCOUNT_CONFIRMATION_WORD,
   isDeleteConfirmationValid,
 } from '@/lib/journey-schemas';
+import { useAppReducedMotion } from '@/lib/motion';
 import { useTheme } from '@/lib/theme';
 
 export interface DeleteAccountModalProps {
@@ -36,6 +37,7 @@ export function DeleteAccountModal({
   onConfirm,
 }: DeleteAccountModalProps) {
   const { isDark, colors, brand } = useTheme();
+  const reducedMotion = useAppReducedMotion();
   const [confirmationText, setConfirmationText] = useState('');
 
   const canConfirm = !deleting && isDeleteConfirmationValid(confirmationText);
@@ -50,11 +52,15 @@ export function DeleteAccountModal({
     <Modal
       visible={visible}
       transparent
-      animationType="fade"
+      animationType={reducedMotion ? 'none' : 'fade'}
       onRequestClose={handleClose}
     >
       <View className="flex-1 items-center justify-center bg-brand-navy/60 px-4">
-        <FadeInView offsetY={10} className="w-full max-w-md">
+        <FadeInView
+          animateOnMount={visible}
+          offsetY={10}
+          containerClassName="w-full max-w-md"
+        >
           <View
             accessibilityViewIsModal
             testID="delete-account-modal"

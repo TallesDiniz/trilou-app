@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Pressable,
+  View,
   type GestureResponderEvent,
   type PressableProps,
   type StyleProp,
@@ -35,7 +36,8 @@ export interface AnimatedProgressBarProps {
 
 /**
  * Barra de progresso animada com Reanimated v4.
- * Respeita prefers-reduced-motion atualizando a largura instantaneamente.
+ * Nenhum `<Animated.View>` recebe `className` porque o NativeWind v4 não
+ * registra `cssInterop` para `Animated.View` (classes ficam nos `<View>` reais).
  */
 export function AnimatedProgressBar({
   percent,
@@ -47,14 +49,21 @@ export function AnimatedProgressBar({
   const reducedMotion = useAppReducedMotion();
   const clamped = clampProgressPercent(percent);
   const progress = useSharedValue(clamped);
+  const prevClampedRef = useRef(clamped);
 
   useEffect(() => {
     if (reducedMotion) {
       cancelAnimation(progress);
       progress.set(clamped);
+      prevClampedRef.current = clamped;
       return;
     }
 
+    if (prevClampedRef.current === clamped) {
+      return;
+    }
+
+    prevClampedRef.current = clamped;
     progress.set(
       withTiming(clamped, {
         duration: MOTION_DURATION.progress,
@@ -72,16 +81,17 @@ export function AnimatedProgressBar({
   }));
 
   return (
-    <Animated.View
+    <View
+      accessibilityRole="progressbar"
       accessibilityLabel={accessibilityLabel ?? `Progresso ${clamped}%`}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped) }}
       testID={testID}
       className={trackClassName}
     >
-      <Animated.View
-        className={`h-full rounded-pill ${fillClassName}`}
-        style={reducedMotion ? { width: `${clamped}%` } : fillStyle}
-      />
-    </Animated.View>
+      <Animated.View style={[fillStyle, { height: '100%' }]}>
+        <View className={`h-full w-full rounded-pill ${fillClassName}`} />
+      </Animated.View>
+    </View>
   );
 }
 
@@ -94,6 +104,7 @@ export interface SkeletonShimmerProps {
 /**
  * Bloco de skeleton com shimmer sutil de opacidade.
  * Mantém opacidade estática em 1 quando prefers-reduced-motion está ativo.
+ * `className` é aplicado no `<View>` interno para garantir compatibilidade com NativeWind v4.
  */
 export function SkeletonShimmer({
   className = '',
@@ -138,24 +149,21 @@ export function SkeletonShimmer({
   }));
 
   return (
-    <Animated.View
-      testID={testID}
-      className={className}
-      style={[reducedMotion ? { opacity: 1 } : shimmerStyle, style]}
-    />
+    <Animated.View testID={testID} style={[shimmerStyle, style]}>
+      <View className={className} />
+    </Animated.View>
   );
 }
 
 export interface AnimatedPressableProps extends PressableProps {
   readonly scaleTo?: number;
-  readonly className?: string;
   readonly containerClassName?: string;
   readonly containerStyle?: StyleProp<ViewStyle>;
 }
 
 /**
  * Pressable com feedback tátil sutil de escala (Reanimated v4).
- * Envolve o Pressable em Animated.View para preservar className/hover/active do NativeWind v4.
+ * Separa `<View>` (NativeWind `className`/flex) de `<Animated.View>` (apenas `style`).
  */
 export function AnimatedPressable({
   scaleTo = MOTION_SCALE.cardPress,
@@ -177,6 +185,12 @@ export function AnimatedPressable({
     }
   }, [reducedMotion, scale]);
 
+  useEffect(() => {
+    return () => {
+      cancelAnimation(scale);
+    };
+  }, [scale]);
+
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.get() }],
   }));
@@ -196,25 +210,26 @@ export function AnimatedPressable({
   };
 
   return (
-    <Animated.View
-      className={containerClassName}
-      style={[animatedStyle, containerStyle]}
-    >
-      <Pressable
-        disabled={disabled}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        {...rest}
-      >
-        {children}
-      </Pressable>
-    </Animated.View>
+    <View className={containerClassName} style={containerStyle}>
+      <Animated.View style={[animatedStyle, { flexGrow: 1 }]}>
+        <Pressable
+          disabled={disabled}
+          onPressIn={handlePressIn}
+          onPressOut={handlePressOut}
+          {...rest}
+        >
+          {children}
+        </Pressable>
+      </Animated.View>
+    </View>
   );
 }
 
 export interface FadeInViewProps {
   readonly children: React.ReactNode;
+  readonly animateOnMount?: boolean;
   readonly offsetY?: number;
+  readonly containerClassName?: string;
   readonly className?: string;
   readonly style?: StyleProp<ViewStyle>;
   readonly testID?: string;
@@ -222,21 +237,25 @@ export interface FadeInViewProps {
 
 /**
  * Container de entrada suave (fade + deslocamento vertical sutil).
- * Renderiza imediatamente em opacity 1 / translateY 0 quando prefers-reduced-motion está ativo.
+ * Sempre inicializa em `opacity: 1` e `translateY: 0` para manter SSR e
+ * primeira renderização no client idênticos (sem hydration mismatch nem conteúdo invisível).
+ * Use `animateOnMount` apenas em transições disparadas no client (troca de aba, modal).
  */
 export function FadeInView({
   children,
+  animateOnMount = false,
   offsetY = 8,
+  containerClassName,
   className,
   style,
   testID,
 }: FadeInViewProps) {
   const reducedMotion = useAppReducedMotion();
-  const opacity = useSharedValue(reducedMotion ? 1 : 0);
-  const translateY = useSharedValue(reducedMotion ? 0 : offsetY);
+  const opacity = useSharedValue(1);
+  const translateY = useSharedValue(0);
 
   useEffect(() => {
-    if (reducedMotion) {
+    if (!animateOnMount || reducedMotion) {
       cancelAnimation(opacity);
       cancelAnimation(translateY);
       opacity.set(1);
@@ -244,6 +263,8 @@ export function FadeInView({
       return;
     }
 
+    opacity.set(0);
+    translateY.set(offsetY);
     opacity.set(
       withTiming(1, {
         duration: MOTION_DURATION.normal,
@@ -261,7 +282,7 @@ export function FadeInView({
       cancelAnimation(opacity);
       cancelAnimation(translateY);
     };
-  }, [opacity, reducedMotion, translateY]);
+  }, [animateOnMount, offsetY, opacity, reducedMotion, translateY]);
 
   const fadeStyle = useAnimatedStyle(() => ({
     opacity: opacity.get(),
@@ -269,17 +290,12 @@ export function FadeInView({
   }));
 
   return (
-    <Animated.View
-      testID={testID}
-      className={className}
-      style={[
-        reducedMotion
-          ? { opacity: 1, transform: [{ translateY: 0 }] }
-          : fadeStyle,
-        style,
-      ]}
-    >
-      {children}
-    </Animated.View>
+    <View className={containerClassName}>
+      <Animated.View testID={testID} style={[fadeStyle, { flexGrow: 1 }]}>
+        <View className={className} style={style}>
+          {children}
+        </View>
+      </Animated.View>
+    </View>
   );
 }

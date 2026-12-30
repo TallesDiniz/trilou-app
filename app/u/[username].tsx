@@ -561,10 +561,9 @@ export default function FriendProfileScreen() {
             </View>
             <View className="flex-row gap-3">
               {[0, 1, 2].map((idx) => (
-                <SkeletonShimmer
-                  key={idx}
-                  className="aspect-[2/3] flex-1 rounded-cover border border-border bg-surface-elevated"
-                />
+                <View key={idx} className="flex-1">
+                  <SkeletonShimmer className="aspect-[2/3] w-full rounded-cover border border-border bg-surface-elevated" />
+                </View>
               ))}
             </View>
           </View>

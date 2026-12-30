@@ -24,6 +24,9 @@ jest.mock('expo-image-picker', () => ({
   })),
 }));
 
+// Nota: o mock de Animated.View usa View de react-native e NÃO detecta
+// descartes silenciosos de `className` pelo NativeWind v4.
+// Em código de produção, `Animated.View` nunca deve receber `className` direto.
 jest.mock('react-native-reanimated', () => {
   const React = jest.requireActual('react');
   const { View, Text, ScrollView, Image, Pressable } =
