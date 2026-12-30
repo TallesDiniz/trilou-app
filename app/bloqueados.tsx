@@ -10,6 +10,7 @@ import {
   ShieldOff,
 } from 'lucide-react-native';
 
+import { SkeletonShimmer } from '@/components/MotionPrimitives';
 import { useOptionalAuth } from '@/lib/auth';
 import { getUserInitials } from '@/lib/journey-schemas';
 import {
@@ -224,13 +225,13 @@ export default function ContasBloqueadasScreen() {
                 className="flex-row items-center justify-between gap-3 rounded-card border border-border bg-surface p-3"
               >
                 <View className="flex-1 flex-row items-center gap-3">
-                  <View className="h-10 w-10 rounded-pill bg-surface-elevated" />
+                  <SkeletonShimmer className="h-10 w-10 rounded-pill bg-surface-elevated" />
                   <View className="flex-1 gap-2">
-                    <View className="h-4 w-32 rounded-pill bg-surface-elevated" />
-                    <View className="h-3 w-20 rounded-pill bg-surface-elevated" />
+                    <SkeletonShimmer className="h-4 w-32 rounded-pill bg-surface-elevated" />
+                    <SkeletonShimmer className="h-3 w-20 rounded-pill bg-surface-elevated" />
                   </View>
                 </View>
-                <View className="h-11 w-24 rounded-pill bg-surface-elevated" />
+                <SkeletonShimmer className="h-11 w-24 rounded-pill bg-surface-elevated" />
               </View>
             ))}
           </View>

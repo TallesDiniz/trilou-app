@@ -18,6 +18,7 @@ import {
 
 import { LibraryCard } from '@/components/LibraryCard';
 import { LibraryFiltersBar } from '@/components/LibraryFilters';
+import { SkeletonShimmer } from '@/components/MotionPrimitives';
 import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import { useOptionalAuth } from '@/lib/auth';
 import {
@@ -174,7 +175,7 @@ export default function BibliotecaScreen() {
                 Biblioteca
               </Text>
               {isLoading ? (
-                <View
+                <SkeletonShimmer
                   testID="library-count-skeleton"
                   className="h-4 w-16 rounded-pill bg-surface-elevated"
                 />
@@ -250,10 +251,10 @@ export default function BibliotecaScreen() {
                     key={colIdx}
                     className="flex-1 gap-3 rounded-card border border-border bg-surface p-3"
                   >
-                    <View className="aspect-[2/3] w-full rounded-cover bg-surface-elevated" />
+                    <SkeletonShimmer className="aspect-[2/3] w-full rounded-cover bg-surface-elevated" />
                     <View className="gap-2">
-                      <View className="h-4 w-4/5 rounded-pill bg-surface-elevated" />
-                      <View className="h-3 w-1/2 rounded-pill bg-surface-elevated" />
+                      <SkeletonShimmer className="h-4 w-4/5 rounded-pill bg-surface-elevated" />
+                      <SkeletonShimmer className="h-3 w-1/2 rounded-pill bg-surface-elevated" />
                     </View>
                   </View>
                 ))}

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react-native';
 
 import { DeleteAccountModal } from '@/components/DeleteAccountModal';
+import { SkeletonShimmer } from '@/components/MotionPrimitives';
 import {
   deleteUserAccount,
   exportUserDataJson,
@@ -318,9 +319,9 @@ export default function ConfiguracoesScreen() {
                 key={index}
                 className="gap-3 rounded-card border border-border bg-surface p-4"
               >
-                <View className="h-5 w-32 rounded-pill bg-surface-elevated" />
-                <View className="h-11 w-full rounded-card bg-surface-elevated" />
-                <View className="h-4 w-3/4 rounded-pill bg-surface-elevated" />
+                <SkeletonShimmer className="h-5 w-32 rounded-pill bg-surface-elevated" />
+                <SkeletonShimmer className="h-11 w-full rounded-card bg-surface-elevated" />
+                <SkeletonShimmer className="h-4 w-3/4 rounded-pill bg-surface-elevated" />
               </View>
             ))}
           </View>

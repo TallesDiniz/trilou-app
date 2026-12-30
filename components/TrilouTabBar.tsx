@@ -4,6 +4,8 @@ import type { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarChart3, Home, Library, Plus, User } from 'lucide-react-native';
 
+import { AnimatedPressable } from '@/components/MotionPrimitives';
+import { MOTION_SCALE } from '@/lib/motion';
 import { getTabConfig, type TabIconName } from '@/lib/navigation';
 import { useTheme } from '@/lib/theme';
 
@@ -83,8 +85,10 @@ export function TrilouTabBar({
 
           if (config.featured) {
             return (
-              <Pressable
+              <AnimatedPressable
                 key={route.key}
+                scaleTo={MOTION_SCALE.buttonPress}
+                containerClassName="flex-1"
                 accessibilityRole="tab"
                 accessibilityState={{ selected: isFocused }}
                 aria-selected={isFocused}
@@ -94,7 +98,7 @@ export function TrilouTabBar({
                 testID={`tab-${config.name}`}
                 onPress={onPress}
                 onLongPress={onLongPress}
-                className="min-h-[44px] flex-1 items-center justify-center"
+                className="min-h-[44px] w-full items-center justify-center"
               >
                 <View
                   testID="tab-adicionar-pill"
@@ -104,7 +108,7 @@ export function TrilouTabBar({
                 >
                   {renderTabIcon(config.iconName, brand.navy, 24, 2.2)}
                 </View>
-              </Pressable>
+              </AnimatedPressable>
             );
           }
 

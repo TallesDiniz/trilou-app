@@ -16,6 +16,7 @@ import {
 
 import { ActivityFeedCard } from '@/components/ActivityFeedCard';
 import { InProgressCard } from '@/components/InProgressCard';
+import { FadeInView, SkeletonShimmer } from '@/components/MotionPrimitives';
 import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import { useOptionalAuth } from '@/lib/auth';
 import { fetchUserLibrary, subscribeLibraryChanged } from '@/lib/library';
@@ -659,6 +660,7 @@ export default function InicioScreen() {
           >
             {!isDesktop ? tabsControl : null}
 
+        <FadeInView key={activeTab} offsetY={6} className="flex-1 gap-4">
         {activeTab === 'em_andamento' ? (
           /* === ABA 1: EM ANDAMENTO (Entrega 1 preservada integralmente) === */
           isLoading ? (
@@ -673,15 +675,15 @@ export default function InicioScreen() {
                   key={idx}
                   className="flex-row gap-4 rounded-card border border-border bg-surface p-4"
                 >
-                  <View className="aspect-[2/3] w-20 rounded-cover bg-surface-elevated" />
+                  <SkeletonShimmer className="aspect-[2/3] w-20 rounded-cover bg-surface-elevated" />
                   <View className="flex-1 justify-between gap-3">
                     <View className="gap-2">
-                      <View className="h-5 w-28 rounded-pill bg-surface-elevated" />
-                      <View className="h-5 w-4/5 rounded-pill bg-surface-elevated" />
+                      <SkeletonShimmer className="h-5 w-28 rounded-pill bg-surface-elevated" />
+                      <SkeletonShimmer className="h-5 w-4/5 rounded-pill bg-surface-elevated" />
                     </View>
                     <View className="gap-2">
-                      <View className="h-2 w-full rounded-pill bg-surface-elevated" />
-                      <View className="h-4 w-1/2 rounded-pill bg-surface-elevated" />
+                      <SkeletonShimmer className="h-2 w-full rounded-pill bg-surface-elevated" />
+                      <SkeletonShimmer className="h-4 w-1/2 rounded-pill bg-surface-elevated" />
                     </View>
                   </View>
                 </View>
@@ -826,24 +828,24 @@ export default function InicioScreen() {
                     className="gap-3 rounded-card border border-border bg-surface p-4"
                   >
                     <View className="flex-row items-center gap-3">
-                      <View className="h-10 w-10 rounded-pill bg-surface-elevated" />
+                      <SkeletonShimmer className="h-10 w-10 rounded-pill bg-surface-elevated" />
                       <View className="flex-1 gap-2">
-                        <View className="h-4 w-36 rounded-pill bg-surface-elevated" />
-                        <View className="h-3 w-20 rounded-pill bg-surface-elevated" />
+                        <SkeletonShimmer className="h-4 w-36 rounded-pill bg-surface-elevated" />
+                        <SkeletonShimmer className="h-3 w-20 rounded-pill bg-surface-elevated" />
                       </View>
                     </View>
                     <View className="flex-row items-start gap-3">
-                      <View className="aspect-[2/3] w-16 rounded-cover bg-surface-elevated" />
+                      <SkeletonShimmer className="aspect-[2/3] w-16 rounded-cover bg-surface-elevated" />
                       <View className="flex-1 gap-2 pt-1">
-                        <View className="h-4 w-32 rounded-pill bg-surface-elevated" />
-                        <View className="h-4 w-44 rounded-pill bg-surface-elevated" />
-                        <View className="h-5 w-24 rounded-pill bg-surface-elevated" />
+                        <SkeletonShimmer className="h-4 w-32 rounded-pill bg-surface-elevated" />
+                        <SkeletonShimmer className="h-4 w-44 rounded-pill bg-surface-elevated" />
+                        <SkeletonShimmer className="h-5 w-24 rounded-pill bg-surface-elevated" />
                       </View>
                     </View>
                     <View className="flex-row gap-2 border-t border-border pt-3">
-                      <View className="h-11 w-20 rounded-pill bg-surface-elevated" />
-                      <View className="h-11 w-20 rounded-pill bg-surface-elevated" />
-                      <View className="h-11 w-20 rounded-pill bg-surface-elevated" />
+                      <SkeletonShimmer className="h-11 w-20 rounded-pill bg-surface-elevated" />
+                      <SkeletonShimmer className="h-11 w-20 rounded-pill bg-surface-elevated" />
+                      <SkeletonShimmer className="h-11 w-20 rounded-pill bg-surface-elevated" />
                     </View>
                   </View>
                 ))}
@@ -959,6 +961,7 @@ export default function InicioScreen() {
             )}
           </>
         )}
+        </FadeInView>
           </ScrollView>
         </View>
 

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react-native';
 
 import { CoverImage } from '@/components/CoverImage';
+import { SkeletonShimmer } from '@/components/MotionPrimitives';
 import { ReactionBar } from '@/components/ReactionBar';
 import { StatusIcon } from '@/components/StatusIcon';
 import { useOptionalAuth } from '@/lib/auth';
@@ -550,17 +551,17 @@ export default function FriendProfileScreen() {
           >
             <View className="gap-4 rounded-card border border-border bg-surface p-4">
               <View className="flex-row items-center gap-4">
-                <View className="h-14 w-14 rounded-pill bg-surface-elevated" />
+                <SkeletonShimmer className="h-14 w-14 rounded-pill bg-surface-elevated" />
                 <View className="flex-1 gap-2">
-                  <View className="h-5 w-36 rounded-pill bg-surface-elevated" />
-                  <View className="h-4 w-24 rounded-pill bg-surface-elevated" />
+                  <SkeletonShimmer className="h-5 w-36 rounded-pill bg-surface-elevated" />
+                  <SkeletonShimmer className="h-4 w-24 rounded-pill bg-surface-elevated" />
                 </View>
               </View>
-              <View className="h-11 w-full rounded-pill bg-surface-elevated" />
+              <SkeletonShimmer className="h-11 w-full rounded-pill bg-surface-elevated" />
             </View>
             <View className="flex-row gap-3">
               {[0, 1, 2].map((idx) => (
-                <View
+                <SkeletonShimmer
                   key={idx}
                   className="aspect-[2/3] flex-1 rounded-cover border border-border bg-surface-elevated"
                 />

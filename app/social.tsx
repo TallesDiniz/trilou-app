@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react-native';
 
+import { SkeletonShimmer } from '@/components/MotionPrimitives';
 import { useOptionalAuth } from '@/lib/auth';
 import { getUserInitials } from '@/lib/journey-schemas';
 import {
@@ -864,13 +865,13 @@ export default function SocialScreen() {
                     className="flex-row items-center justify-between gap-3 rounded-card border border-border bg-surface p-4"
                   >
                     <View className="flex-1 flex-row items-center gap-3">
-                      <View className="h-11 w-11 rounded-pill bg-surface-elevated" />
+                      <SkeletonShimmer className="h-11 w-11 rounded-pill bg-surface-elevated" />
                       <View className="flex-1 gap-2">
-                        <View className="h-4 w-32 rounded-pill bg-surface-elevated" />
-                        <View className="h-3 w-20 rounded-pill bg-surface-elevated" />
+                        <SkeletonShimmer className="h-4 w-32 rounded-pill bg-surface-elevated" />
+                        <SkeletonShimmer className="h-3 w-20 rounded-pill bg-surface-elevated" />
                       </View>
                     </View>
-                    <View className="h-11 w-20 rounded-pill bg-surface-elevated" />
+                    <SkeletonShimmer className="h-11 w-20 rounded-pill bg-surface-elevated" />
                   </View>
                 ))}
               </View>
