@@ -1,9 +1,13 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Lock, Star } from 'lucide-react-native';
 
 import { CoverImage } from '@/components/CoverImage';
+import {
+  AnimatedPressable,
+  AnimatedProgressBar,
+} from '@/components/MotionPrimitives';
 import { StatusIcon } from '@/components/StatusIcon';
 import { computeJourneyProgress } from '@/lib/journey-schemas';
 import {
@@ -13,6 +17,7 @@ import {
   formatRatingPtBr,
   type LibraryEntry,
 } from '@/lib/library-schemas';
+import { MOTION_SCALE } from '@/lib/motion';
 import { useTheme } from '@/lib/theme';
 import { STATUS_TOKENS } from '@/lib/theme-tokens';
 
@@ -61,13 +66,15 @@ export function LibraryCard({ entry }: LibraryCardProps) {
     entry.status === 'em_andamento' && progress.percent !== null;
 
   return (
-    <Pressable
+    <AnimatedPressable
       onPress={() =>
         router.push({
           pathname: '/jornada/[id]',
           params: { id: entry.jornadaId },
         })
       }
+      scaleTo={MOTION_SCALE.cardPress}
+      containerClassName="flex-1"
       accessibilityRole="button"
       accessibilityLabel={`Abrir detalhes de ${entry.titulo}, ${statusToken.label}`}
       testID={`library-card-${entry.jornadaId}`}
@@ -111,15 +118,7 @@ export function LibraryCard({ entry }: LibraryCardProps) {
       </View>
 
       {showProgressBar && progress.percent !== null ? (
-        <View
-          accessibilityLabel={`Progresso ${progress.percent}%`}
-          className="h-2 w-full overflow-hidden rounded-pill bg-surface-elevated"
-        >
-          <View
-            className="h-full rounded-pill bg-brand-amber"
-            style={{ width: `${progress.percent}%` }}
-          />
-        </View>
+        <AnimatedProgressBar percent={progress.percent} />
       ) : null}
 
       {/* Título e metadados */}
@@ -155,6 +154,6 @@ export function LibraryCard({ entry }: LibraryCardProps) {
           </Text>
         )}
       </View>
-    </Pressable>
+    </AnimatedPressable>
   );
 }

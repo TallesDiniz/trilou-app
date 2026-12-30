@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react-native';
 
+import { SkeletonShimmer } from '@/components/MotionPrimitives';
 import { SummaryCoverCard } from '@/components/SummaryCoverCard';
 import { SummaryPeriodPicker } from '@/components/SummaryPeriodPicker';
 import { ThemeToggleButton } from '@/components/ThemeToggleButton';
@@ -305,20 +306,20 @@ export default function ResumoScreen() {
                   key={idx}
                   className="flex-1 gap-3 rounded-card border border-border bg-surface p-3"
                 >
-                  <View className="h-6 w-10 rounded-pill bg-surface-elevated" />
-                  <View className="h-5 w-20 rounded-pill bg-surface-elevated" />
+                  <SkeletonShimmer className="h-6 w-10 rounded-pill bg-surface-elevated" />
+                  <SkeletonShimmer className="h-5 w-20 rounded-pill bg-surface-elevated" />
                 </View>
               ))}
             </View>
 
             <View className="gap-3">
-              <View className="h-5 w-40 rounded-pill bg-surface-elevated" />
+              <SkeletonShimmer className="h-5 w-40 rounded-pill bg-surface-elevated" />
               {SKELETON_ROW_INDICES.map((rowIdx) => (
                 <View key={rowIdx} className="flex-row gap-3">
                   {skeletonCols.map((cell) => (
                     <View key={cell} className="flex-1 gap-2">
-                      <View className="aspect-[2/3] w-full rounded-cover border border-border bg-surface-elevated" />
-                      <View className="h-3 w-3/4 rounded-pill bg-surface-elevated" />
+                      <SkeletonShimmer className="aspect-[2/3] w-full rounded-cover border border-border bg-surface-elevated" />
+                      <SkeletonShimmer className="h-3 w-3/4 rounded-pill bg-surface-elevated" />
                     </View>
                   ))}
                 </View>
@@ -327,13 +328,13 @@ export default function ResumoScreen() {
 
             <View className="gap-3 rounded-card border border-border bg-surface p-4">
               <View className="flex-row items-center justify-between">
-                <View className="h-5 w-32 rounded-pill bg-surface-elevated" />
-                <View className="h-4 w-20 rounded-pill bg-surface-elevated" />
+                <SkeletonShimmer className="h-5 w-32 rounded-pill bg-surface-elevated" />
+                <SkeletonShimmer className="h-4 w-20 rounded-pill bg-surface-elevated" />
               </View>
               {[0, 1, 2].map((idx) => (
                 <View key={idx} className="flex-row items-center justify-between">
-                  <View className="h-4 w-36 rounded-pill bg-surface-elevated" />
-                  <View className="h-4 w-10 rounded-pill bg-surface-elevated" />
+                  <SkeletonShimmer className="h-4 w-36 rounded-pill bg-surface-elevated" />
+                  <SkeletonShimmer className="h-4 w-10 rounded-pill bg-surface-elevated" />
                 </View>
               ))}
             </View>

@@ -11,10 +11,12 @@ import {
   User,
 } from 'lucide-react-native';
 
+import { AnimatedPressable } from '@/components/MotionPrimitives';
 import { TrilouBrandMark } from './TrilouBrandMark';
 import type { TrilouTabBarProps } from './TrilouTabBar';
 import { useOptionalAuth } from '@/lib/auth';
 import { getUserInitials } from '@/lib/journey-schemas';
+import { MOTION_SCALE } from '@/lib/motion';
 import { getTabConfig, type TabIconName } from '@/lib/navigation';
 import { useTheme } from '@/lib/theme';
 
@@ -166,7 +168,9 @@ export function TrilouSidebar({
         {/* CTA pílula largo "+ Adicionar" (estilo botão "Postar" do X Web) */}
         {featuredRoute && featuredConfig ? (
           <View className="mt-4">
-            <Pressable
+            <AnimatedPressable
+              scaleTo={MOTION_SCALE.buttonPress}
+              containerClassName="w-full"
               accessibilityRole="tab"
               accessibilityState={{ selected: isFeaturedFocused }}
               aria-selected={isFeaturedFocused}
@@ -197,7 +201,7 @@ export function TrilouSidebar({
                   {featuredConfig.label}
                 </Text>
               </View>
-            </Pressable>
+            </AnimatedPressable>
           </View>
         ) : null}
       </View>

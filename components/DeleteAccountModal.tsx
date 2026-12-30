@@ -9,10 +9,12 @@ import {
 } from 'react-native';
 import { AlertCircle, AlertTriangle } from 'lucide-react-native';
 
+import { FadeInView } from '@/components/MotionPrimitives';
 import {
   DELETE_ACCOUNT_CONFIRMATION_WORD,
   isDeleteConfirmationValid,
 } from '@/lib/journey-schemas';
+import { useAppReducedMotion } from '@/lib/motion';
 import { useTheme } from '@/lib/theme';
 
 export interface DeleteAccountModalProps {
@@ -35,6 +37,7 @@ export function DeleteAccountModal({
   onConfirm,
 }: DeleteAccountModalProps) {
   const { isDark, colors, brand } = useTheme();
+  const reducedMotion = useAppReducedMotion();
   const [confirmationText, setConfirmationText] = useState('');
 
   const canConfirm = !deleting && isDeleteConfirmationValid(confirmationText);
@@ -49,15 +52,20 @@ export function DeleteAccountModal({
     <Modal
       visible={visible}
       transparent
-      animationType="fade"
+      animationType={reducedMotion ? 'none' : 'fade'}
       onRequestClose={handleClose}
     >
       <View className="flex-1 items-center justify-center bg-brand-navy/60 px-4">
-        <View
-          accessibilityViewIsModal
-          testID="delete-account-modal"
-          className="w-full max-w-md gap-4 rounded-card border border-border bg-surface p-5"
+        <FadeInView
+          animateOnMount={visible}
+          offsetY={10}
+          containerClassName="w-full max-w-md"
         >
+          <View
+            accessibilityViewIsModal
+            testID="delete-account-modal"
+            className="w-full gap-4 rounded-card border border-border bg-surface p-5"
+          >
           <View className="items-start gap-3">
             <View className="h-12 w-12 items-center justify-center rounded-pill bg-error/10">
               <AlertTriangle size={24} color={colors.error} strokeWidth={2} />
@@ -149,7 +157,8 @@ export function DeleteAccountModal({
               </Text>
             </Pressable>
           </View>
-        </View>
+          </View>
+        </FadeInView>
       </View>
     </Modal>
   );

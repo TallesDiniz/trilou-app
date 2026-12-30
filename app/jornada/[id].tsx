@@ -26,6 +26,10 @@ import {
 
 import { CoverImage } from '@/components/CoverImage';
 import { MediaTypeIcon } from '@/components/MediaTypeIcon';
+import {
+  AnimatedProgressBar,
+  SkeletonShimmer,
+} from '@/components/MotionPrimitives';
 import { RatingSelector } from '@/components/RatingSelector';
 import { StatusBadge } from '@/components/StatusBadge';
 import { StatusIcon } from '@/components/StatusIcon';
@@ -765,16 +769,16 @@ export default function JornadaDetailScreen() {
             className="gap-4"
           >
             <View className="flex-row gap-4">
-              <View className="aspect-[2/3] w-24 rounded-cover bg-surface-elevated" />
+              <SkeletonShimmer className="aspect-[2/3] w-24 rounded-cover bg-surface-elevated" />
               <View className="flex-1 gap-3 pt-1">
-                <View className="h-6 w-3/4 rounded-pill bg-surface-elevated" />
-                <View className="h-4 w-2/3 rounded-pill bg-surface-elevated" />
-                <View className="h-7 w-28 rounded-pill bg-surface-elevated" />
+                <SkeletonShimmer className="h-6 w-3/4 rounded-pill bg-surface-elevated" />
+                <SkeletonShimmer className="h-4 w-2/3 rounded-pill bg-surface-elevated" />
+                <SkeletonShimmer className="h-7 w-28 rounded-pill bg-surface-elevated" />
               </View>
             </View>
-            <View className="h-32 w-full rounded-card border border-border bg-surface" />
-            <View className="h-44 w-full rounded-card border border-border bg-surface" />
-            <View className="h-48 w-full rounded-card border border-border bg-surface" />
+            <SkeletonShimmer className="h-32 w-full rounded-card border border-border bg-surface" />
+            <SkeletonShimmer className="h-44 w-full rounded-card border border-border bg-surface" />
+            <SkeletonShimmer className="h-48 w-full rounded-card border border-border bg-surface" />
           </View>
         ) : loadError || !detail ? (
           /* Estado erro / não encontrado */
@@ -1278,19 +1282,14 @@ export default function JornadaDetailScreen() {
               {progress ? (
                 <View className="gap-2">
                   {progress.percent !== null ? (
-                    <View
-                      accessibilityLabel={`Progresso ${progress.percent}%`}
-                      className="h-2 w-full overflow-hidden rounded-pill bg-surface-elevated"
-                    >
-                      <View
-                        className={`h-full rounded-pill ${
-                          detail.status === 'concluido' || progress.percent >= 100
-                            ? 'bg-status-done'
-                            : 'bg-brand-amber'
-                        }`}
-                        style={{ width: `${progress.percent}%` }}
-                      />
-                    </View>
+                    <AnimatedProgressBar
+                      percent={progress.percent}
+                      fillClassName={
+                        detail.status === 'concluido' || progress.percent >= 100
+                          ? 'bg-status-done'
+                          : 'bg-brand-amber'
+                      }
+                    />
                   ) : null}
                   <Text
                     testID="detail-progress-label"

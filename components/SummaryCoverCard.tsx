@@ -1,10 +1,12 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { CoverImage } from '@/components/CoverImage';
+import { AnimatedPressable } from '@/components/MotionPrimitives';
 import { StatusIcon } from '@/components/StatusIcon';
 import type { LibraryEntry } from '@/lib/library-schemas';
+import { MOTION_SCALE } from '@/lib/motion';
 import { formatRatingPtBr } from '@/lib/summary';
 import { STATUS_TOKENS } from '@/lib/theme-tokens';
 
@@ -38,8 +40,10 @@ export function SummaryCoverCard({ entry }: SummaryCoverCardProps) {
   };
 
   return (
-    <Pressable
+    <AnimatedPressable
       onPress={handlePress}
+      scaleTo={MOTION_SCALE.cardPress}
+      containerClassName="min-w-0 flex-1"
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       testID={`resumo-cover-card-${entry.jornadaId}`}
@@ -91,6 +95,6 @@ export function SummaryCoverCard({ entry }: SummaryCoverCardProps) {
       >
         {entry.titulo}
       </Text>
-    </Pressable>
+    </AnimatedPressable>
   );
 }

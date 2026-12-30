@@ -1,15 +1,20 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 
 import { CoverImage } from '@/components/CoverImage';
+import {
+  AnimatedPressable,
+  AnimatedProgressBar,
+} from '@/components/MotionPrimitives';
 import { StatusIcon } from '@/components/StatusIcon';
 import {
   computeJourneyProgress,
   formatRelativeUpdatePtBr,
 } from '@/lib/journey-schemas';
 import { ITEM_TIPO_MAP, type LibraryEntry } from '@/lib/library-schemas';
+import { MOTION_SCALE } from '@/lib/motion';
 import { useTheme } from '@/lib/theme';
 import { STATUS_TOKENS } from '@/lib/theme-tokens';
 
@@ -44,8 +49,9 @@ export function InProgressCard({ entry }: InProgressCardProps) {
   };
 
   return (
-    <Pressable
+    <AnimatedPressable
       onPress={handleOpenDetail}
+      scaleTo={MOTION_SCALE.cardPress}
       accessibilityRole="button"
       accessibilityLabel={`Atualizar progresso de ${entry.titulo}`}
       testID={`inicio-card-${entry.jornadaId}`}
@@ -92,15 +98,7 @@ export function InProgressCard({ entry }: InProgressCardProps) {
 
         <View className="gap-2">
           {progress.percent !== null ? (
-            <View
-              accessibilityLabel={`Progresso ${progress.percent}%`}
-              className="h-2 w-full overflow-hidden rounded-pill bg-surface-elevated"
-            >
-              <View
-                className="h-full rounded-pill bg-brand-amber"
-                style={{ width: `${progress.percent}%` }}
-              />
-            </View>
+            <AnimatedProgressBar percent={progress.percent} />
           ) : null}
           <Text className="font-body text-label-sm text-text-secondary">
             {progress.label}
@@ -119,6 +117,6 @@ export function InProgressCard({ entry }: InProgressCardProps) {
           </View>
         </View>
       </View>
-    </Pressable>
+    </AnimatedPressable>
   );
 }

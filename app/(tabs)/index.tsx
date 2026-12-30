@@ -16,6 +16,7 @@ import {
 
 import { ActivityFeedCard } from '@/components/ActivityFeedCard';
 import { InProgressCard } from '@/components/InProgressCard';
+import { FadeInView, SkeletonShimmer } from '@/components/MotionPrimitives';
 import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import { useOptionalAuth } from '@/lib/auth';
 import { fetchUserLibrary, subscribeLibraryChanged } from '@/lib/library';
@@ -51,6 +52,7 @@ export default function InicioScreen() {
   const myUsername = auth?.profile?.username ?? null;
 
   const [activeTab, setActiveTab] = useState<HomeTabKey>('em_andamento');
+  const [hasSwitchedTab, setHasSwitchedTab] = useState(false);
 
   // Estado da aba "Em andamento"
   const [homeState, setHomeState] = useState<{
@@ -490,6 +492,9 @@ export default function InicioScreen() {
           <Pressable
             key={tab.key}
             onPress={() => {
+              if (tab.key !== activeTab) {
+                setHasSwitchedTab(true);
+              }
               setActiveTab(tab.key);
               setActivityActionError(null);
               setActivityActionSuccess(null);
@@ -541,6 +546,9 @@ export default function InicioScreen() {
           <Pressable
             key={tab.key}
             onPress={() => {
+              if (tab.key !== activeTab) {
+                setHasSwitchedTab(true);
+              }
               setActiveTab(tab.key);
               setActivityActionError(null);
               setActivityActionSuccess(null);
@@ -659,306 +667,314 @@ export default function InicioScreen() {
           >
             {!isDesktop ? tabsControl : null}
 
-        {activeTab === 'em_andamento' ? (
-          /* === ABA 1: EM ANDAMENTO (Entrega 1 preservada integralmente) === */
-          isLoading ? (
-            <View
-              testID="inicio-loading-state"
-              aria-busy
-              accessibilityLabel="Carregando itens em andamento"
-              className="gap-4"
+            <FadeInView
+              key={activeTab}
+              animateOnMount={hasSwitchedTab}
+              offsetY={6}
+              containerClassName="flex-1"
+              className="flex-1 gap-4"
             >
-              {SKELETON_ITEMS.map((idx) => (
-                <View
-                  key={idx}
-                  className="flex-row gap-4 rounded-card border border-border bg-surface p-4"
-                >
-                  <View className="aspect-[2/3] w-20 rounded-cover bg-surface-elevated" />
-                  <View className="flex-1 justify-between gap-3">
-                    <View className="gap-2">
-                      <View className="h-5 w-28 rounded-pill bg-surface-elevated" />
-                      <View className="h-5 w-4/5 rounded-pill bg-surface-elevated" />
-                    </View>
-                    <View className="gap-2">
-                      <View className="h-2 w-full rounded-pill bg-surface-elevated" />
-                      <View className="h-4 w-1/2 rounded-pill bg-surface-elevated" />
-                    </View>
-                  </View>
-                </View>
-              ))}
-            </View>
-          ) : errorMessage ? (
-            <View className="flex-1 items-center justify-center py-8">
-              <View
-                accessibilityRole="alert"
-                testID="inicio-error-state"
-                className="w-full items-center gap-4 rounded-card border border-border bg-surface p-6"
-              >
-                <View className="h-14 w-14 items-center justify-center rounded-pill bg-error/10">
-                  <AlertCircle size={28} color={colors.error} strokeWidth={2} />
-                </View>
-                <View className="items-center gap-2">
-                  <Text className="text-center font-headline-semibold text-headline-md text-text-primary">
-                    Não foi possível carregar o Início
-                  </Text>
-                  <Text className="text-center font-body text-body-sm text-text-secondary">
-                    {errorMessage}
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={handleRetryHome}
-                  accessibilityRole="button"
-                  accessibilityLabel="Tentar novamente"
-                  testID="inicio-retry-button"
-                  className="min-h-[44px] items-center justify-center rounded-pill bg-brand-amber px-6 py-3"
-                >
-                  <Text className="font-headline-semibold text-title-md text-brand-navy">
-                    Tentar novamente
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : inProgressEntries.length === 0 ? (
-            <View
-              testID="inicio-empty-state"
-              className="flex-1 items-center justify-center gap-4 px-4 py-10"
-            >
-              <View className="h-16 w-16 items-center justify-center rounded-card border border-border bg-surface-elevated">
-                <Compass size={32} color={colors.tabActive} strokeWidth={1.75} />
-              </View>
-              <View className="max-w-xs items-center gap-2">
-                <Text className="text-center font-headline-semibold text-headline-md text-text-primary">
-                  Nenhum item em andamento
-                </Text>
-                <Text className="text-center font-body text-body-sm text-text-secondary">
-                  Adicione um livro, filme, série, jogo ou curso em andamento
-                  para atualizar seu progresso rapidamente por aqui.
-                </Text>
-              </View>
-              <View className="w-full max-w-xs gap-3 pt-1">
-                <Pressable
-                  onPress={() => router.navigate('/(tabs)/adicionar')}
-                  accessibilityRole="button"
-                  accessibilityLabel="Adicionar item"
-                  testID="inicio-empty-add-button"
-                  className="min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3"
-                >
-                  <Plus size={18} color={brand.navy} strokeWidth={2.2} />
-                  <Text className="font-headline-semibold text-title-md text-brand-navy">
-                    Adicionar item
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={() => router.navigate('/(tabs)/biblioteca')}
-                  accessibilityRole="button"
-                  accessibilityLabel="Abrir biblioteca"
-                  testID="inicio-empty-library-button"
-                  className="min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill border border-border bg-surface px-6 py-3"
-                >
-                  <Library
-                    size={18}
-                    color={colors.textPrimary}
-                    strokeWidth={2}
-                  />
-                  <Text className="font-body-medium text-label-md text-text-primary">
-                    Ver Biblioteca
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : (
-            <View testID="inicio-list" className="gap-4">
-              <View className="flex-row items-center justify-between">
-                <View
-                  testID="inicio-count-pill"
-                  className="rounded-pill border border-border bg-surface-elevated px-3 py-1"
-                >
-                  <Text className="font-body-medium text-label-sm text-text-primary">
-                    {inProgressEntries.length} em andamento
-                  </Text>
-                </View>
-              </View>
-              {inProgressEntries.map((entry) => (
-                <InProgressCard key={entry.jornadaId} entry={entry} />
-              ))}
-            </View>
-          )
-        ) : (
-          /* === ABA 2: ATIVIDADE DE AMIGOS E REAÇÕES (Entrega 3B) === */
-          <>
-            {activityActionError ? (
-              <View
-                accessibilityRole="alert"
-                testID="inicio-activity-error-banner"
-                className="flex-row items-center gap-2 rounded-card border border-error bg-surface p-3"
-              >
-                <AlertCircle size={18} color={colors.error} strokeWidth={2} />
-                <Text className="flex-1 font-body text-body-sm text-error">
-                  {activityActionError}
-                </Text>
-              </View>
-            ) : null}
-
-            {activityActionSuccess ? (
-              <View
-                testID="inicio-activity-success-banner"
-                className="flex-row items-center gap-2 rounded-card border border-status-done bg-surface p-3"
-              >
-                <Check size={18} color={colors.textPrimary} strokeWidth={2} />
-                <Text className="flex-1 font-body text-body-sm text-text-primary">
-                  {activityActionSuccess}
-                </Text>
-              </View>
-            ) : null}
-
-            {isActivityLoading ? (
-              /* Estado carregando (Stitch InicioAtividadeCarregando) */
-              <View
-                testID="inicio-activity-loading"
-                aria-busy
-                accessibilityLabel="Carregando atividades dos amigos"
-                className="gap-4"
-              >
-                {SKELETON_ITEMS.map((idx) => (
+              {activeTab === 'em_andamento' ? (
+                /* === ABA 1: EM ANDAMENTO (Entrega 1 preservada integralmente) === */
+                isLoading ? (
                   <View
-                    key={idx}
-                    className="gap-3 rounded-card border border-border bg-surface p-4"
+                    testID="inicio-loading-state"
+                    aria-busy
+                    accessibilityLabel="Carregando itens em andamento"
+                    className="gap-4"
                   >
-                    <View className="flex-row items-center gap-3">
-                      <View className="h-10 w-10 rounded-pill bg-surface-elevated" />
-                      <View className="flex-1 gap-2">
-                        <View className="h-4 w-36 rounded-pill bg-surface-elevated" />
-                        <View className="h-3 w-20 rounded-pill bg-surface-elevated" />
+                    {SKELETON_ITEMS.map((idx) => (
+                      <View
+                        key={idx}
+                        className="flex-row gap-4 rounded-card border border-border bg-surface p-4"
+                      >
+                        <SkeletonShimmer className="aspect-[2/3] w-20 rounded-cover bg-surface-elevated" />
+                        <View className="flex-1 justify-between gap-3">
+                          <View className="gap-2">
+                            <SkeletonShimmer className="h-5 w-28 rounded-pill bg-surface-elevated" />
+                            <SkeletonShimmer className="h-5 w-4/5 rounded-pill bg-surface-elevated" />
+                          </View>
+                          <View className="gap-2">
+                            <SkeletonShimmer className="h-2 w-full rounded-pill bg-surface-elevated" />
+                            <SkeletonShimmer className="h-4 w-1/2 rounded-pill bg-surface-elevated" />
+                          </View>
+                        </View>
                       </View>
-                    </View>
-                    <View className="flex-row items-start gap-3">
-                      <View className="aspect-[2/3] w-16 rounded-cover bg-surface-elevated" />
-                      <View className="flex-1 gap-2 pt-1">
-                        <View className="h-4 w-32 rounded-pill bg-surface-elevated" />
-                        <View className="h-4 w-44 rounded-pill bg-surface-elevated" />
-                        <View className="h-5 w-24 rounded-pill bg-surface-elevated" />
+                    ))}
+                  </View>
+                ) : errorMessage ? (
+                  <View className="flex-1 items-center justify-center py-8">
+                    <View
+                      accessibilityRole="alert"
+                      testID="inicio-error-state"
+                      className="w-full items-center gap-4 rounded-card border border-border bg-surface p-6"
+                    >
+                      <View className="h-14 w-14 items-center justify-center rounded-pill bg-error/10">
+                        <AlertCircle size={28} color={colors.error} strokeWidth={2} />
                       </View>
+                      <View className="items-center gap-2">
+                        <Text className="text-center font-headline-semibold text-headline-md text-text-primary">
+                          Não foi possível carregar o Início
+                        </Text>
+                        <Text className="text-center font-body text-body-sm text-text-secondary">
+                          {errorMessage}
+                        </Text>
+                      </View>
+                      <Pressable
+                        onPress={handleRetryHome}
+                        accessibilityRole="button"
+                        accessibilityLabel="Tentar novamente"
+                        testID="inicio-retry-button"
+                        className="min-h-[44px] items-center justify-center rounded-pill bg-brand-amber px-6 py-3"
+                      >
+                        <Text className="font-headline-semibold text-title-md text-brand-navy">
+                          Tentar novamente
+                        </Text>
+                      </Pressable>
                     </View>
-                    <View className="flex-row gap-2 border-t border-border pt-3">
-                      <View className="h-11 w-20 rounded-pill bg-surface-elevated" />
-                      <View className="h-11 w-20 rounded-pill bg-surface-elevated" />
-                      <View className="h-11 w-20 rounded-pill bg-surface-elevated" />
+                  </View>
+                ) : inProgressEntries.length === 0 ? (
+                  <View
+                    testID="inicio-empty-state"
+                    className="flex-1 items-center justify-center gap-4 px-4 py-10"
+                  >
+                    <View className="h-16 w-16 items-center justify-center rounded-card border border-border bg-surface-elevated">
+                      <Compass size={32} color={colors.tabActive} strokeWidth={1.75} />
                     </View>
-                  </View>
-                ))}
-              </View>
-            ) : activityErrorMessage ? (
-              /* Estado erro (Stitch InicioAtividadeErro) */
-              <View className="flex-1 items-center justify-center py-8">
-                <View
-                  accessibilityRole="alert"
-                  testID="inicio-activity-error"
-                  className="w-full items-center gap-4 rounded-card border border-border bg-surface p-6"
-                >
-                  <View className="h-14 w-14 items-center justify-center rounded-pill bg-error/10">
-                    <AlertCircle
-                      size={28}
-                      color={colors.error}
-                      strokeWidth={2}
-                    />
-                  </View>
-                  <View className="items-center gap-2">
-                    <Text className="text-center font-headline-semibold text-title-md text-text-primary">
-                      Não foi possível carregar as atividades
-                    </Text>
-                    <Text className="text-center font-body text-body-sm text-text-secondary">
-                      {activityErrorMessage}
-                    </Text>
-                  </View>
-                  <Pressable
-                    onPress={handleRetryActivity}
-                    accessibilityRole="button"
-                    accessibilityLabel="Tentar novamente"
-                    testID="inicio-activity-retry"
-                    className="min-h-[44px] w-full max-w-xs flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3"
-                  >
-                    <RefreshCw size={16} color={brand.navy} strokeWidth={2.2} />
-                    <Text className="font-body-medium text-label-md text-brand-navy">
-                      Tentar novamente
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : activityItems.length === 0 ? (
-              /* Estado vazio acolhedor (Stitch InicioAtividadeVazio) */
-              <View
-                testID="inicio-activity-empty"
-                className="flex-1 items-center justify-center gap-4 px-4 py-8"
-              >
-                <View className="h-16 w-16 items-center justify-center rounded-pill border border-border bg-surface-elevated">
-                  <Users
-                    size={32}
-                    color={isDark ? colors.tabActive : brand.wine}
-                    strokeWidth={2}
-                  />
-                </View>
-                <View className="max-w-xs items-center gap-2">
-                  <Text className="text-center font-headline-semibold text-title-md text-text-primary">
-                    Nenhuma atividade de amigos ainda
-                  </Text>
-                  <Text className="text-center font-body text-body-sm text-text-secondary">
-                    {activityState.hasAcceptedFollowings
-                      ? 'Os amigos que você segue ainda não registraram atualizações visíveis por aqui.'
-                      : 'Siga amigos pelo nome de usuário ou compartilhe seu link de convite para acompanhar leituras, filmes, séries, jogos e cursos por aqui.'}
-                  </Text>
-                </View>
-                <View className="w-full max-w-xs gap-3 pt-1">
-                  <Pressable
-                    onPress={() => router.push('/social')}
-                    accessibilityRole="button"
-                    accessibilityLabel="Encontrar amigos"
-                    testID="inicio-activity-find-friends"
-                    className="min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-wine px-6 py-3 active:opacity-90"
-                  >
-                    <Search size={16} color={whiteOnWine} strokeWidth={2} />
-                    <Text className="font-body-medium text-label-md text-status-on-dark">
-                      Encontrar amigos
-                    </Text>
-                  </Pressable>
+                    <View className="max-w-xs items-center gap-2">
+                      <Text className="text-center font-headline-semibold text-headline-md text-text-primary">
+                        Nenhum item em andamento
+                      </Text>
+                      <Text className="text-center font-body text-body-sm text-text-secondary">
+                        Adicione um livro, filme, série, jogo ou curso em andamento
+                        para atualizar seu progresso rapidamente por aqui.
+                      </Text>
+                    </View>
+                    <View className="w-full max-w-xs gap-3 pt-1">
+                      <Pressable
+                        onPress={() => router.navigate('/(tabs)/adicionar')}
+                        accessibilityRole="button"
+                        accessibilityLabel="Adicionar item"
+                        testID="inicio-empty-add-button"
+                        className="min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3"
+                      >
+                        <Plus size={18} color={brand.navy} strokeWidth={2.2} />
+                        <Text className="font-headline-semibold text-title-md text-brand-navy">
+                          Adicionar item
+                        </Text>
+                      </Pressable>
 
-                  <Pressable
-                    onPress={() => void handleCopyInvite()}
-                    accessibilityRole="button"
-                    accessibilityLabel="Copiar link de convite"
-                    testID="inicio-activity-copy-invite"
-                    className="min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill border border-border bg-surface px-6 py-3 active:opacity-80"
-                  >
-                    <Copy
-                      size={16}
-                      color={colors.textPrimary}
-                      strokeWidth={2}
-                    />
-                    <Text className="font-body-medium text-label-md text-text-primary">
-                      Copiar link de convite
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : (
-              /* Feed de atividades dos amigos */
-              <View testID="inicio-activity-list" className="gap-4">
-                {activityItems.map((item, idx) => (
-                  <ActivityFeedCard
-                    key={item.registroId}
-                    item={item}
-                    index={idx}
-                    reactionBusy={Boolean(busyReactionIds[item.registroId])}
-                    onOpenAuthor={handleOpenAuthor}
-                    onToggleReaction={(registroId, tipo) => {
-                      void handleToggleReaction(registroId, tipo);
-                    }}
-                  />
-                ))}
-              </View>
-            )}
-          </>
-        )}
+                      <Pressable
+                        onPress={() => router.navigate('/(tabs)/biblioteca')}
+                        accessibilityRole="button"
+                        accessibilityLabel="Abrir biblioteca"
+                        testID="inicio-empty-library-button"
+                        className="min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill border border-border bg-surface px-6 py-3"
+                      >
+                        <Library
+                          size={18}
+                          color={colors.textPrimary}
+                          strokeWidth={2}
+                        />
+                        <Text className="font-body-medium text-label-md text-text-primary">
+                          Ver Biblioteca
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : (
+                  <View testID="inicio-list" className="gap-4">
+                    <View className="flex-row items-center justify-between">
+                      <View
+                        testID="inicio-count-pill"
+                        className="rounded-pill border border-border bg-surface-elevated px-3 py-1"
+                      >
+                        <Text className="font-body-medium text-label-sm text-text-primary">
+                          {inProgressEntries.length} em andamento
+                        </Text>
+                      </View>
+                    </View>
+                    {inProgressEntries.map((entry) => (
+                      <InProgressCard key={entry.jornadaId} entry={entry} />
+                    ))}
+                  </View>
+                )
+              ) : (
+                /* === ABA 2: ATIVIDADE DE AMIGOS E REAÇÕES (Entrega 3B) === */
+                <>
+                  {activityActionError ? (
+                    <View
+                      accessibilityRole="alert"
+                      testID="inicio-activity-error-banner"
+                      className="flex-row items-center gap-2 rounded-card border border-error bg-surface p-3"
+                    >
+                      <AlertCircle size={18} color={colors.error} strokeWidth={2} />
+                      <Text className="flex-1 font-body text-body-sm text-error">
+                        {activityActionError}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {activityActionSuccess ? (
+                    <View
+                      testID="inicio-activity-success-banner"
+                      className="flex-row items-center gap-2 rounded-card border border-status-done bg-surface p-3"
+                    >
+                      <Check size={18} color={colors.textPrimary} strokeWidth={2} />
+                      <Text className="flex-1 font-body text-body-sm text-text-primary">
+                        {activityActionSuccess}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {isActivityLoading ? (
+                    /* Estado carregando (Stitch InicioAtividadeCarregando) */
+                    <View
+                      testID="inicio-activity-loading"
+                      aria-busy
+                      accessibilityLabel="Carregando atividades dos amigos"
+                      className="gap-4"
+                    >
+                      {SKELETON_ITEMS.map((idx) => (
+                        <View
+                          key={idx}
+                          className="gap-3 rounded-card border border-border bg-surface p-4"
+                        >
+                          <View className="flex-row items-center gap-3">
+                            <SkeletonShimmer className="h-10 w-10 rounded-pill bg-surface-elevated" />
+                            <View className="flex-1 gap-2">
+                              <SkeletonShimmer className="h-4 w-36 rounded-pill bg-surface-elevated" />
+                              <SkeletonShimmer className="h-3 w-20 rounded-pill bg-surface-elevated" />
+                            </View>
+                          </View>
+                          <View className="flex-row items-start gap-3">
+                            <SkeletonShimmer className="aspect-[2/3] w-16 rounded-cover bg-surface-elevated" />
+                            <View className="flex-1 gap-2 pt-1">
+                              <SkeletonShimmer className="h-4 w-32 rounded-pill bg-surface-elevated" />
+                              <SkeletonShimmer className="h-4 w-44 rounded-pill bg-surface-elevated" />
+                              <SkeletonShimmer className="h-5 w-24 rounded-pill bg-surface-elevated" />
+                            </View>
+                          </View>
+                          <View className="flex-row gap-2 border-t border-border pt-3">
+                            <SkeletonShimmer className="h-11 w-20 rounded-pill bg-surface-elevated" />
+                            <SkeletonShimmer className="h-11 w-20 rounded-pill bg-surface-elevated" />
+                            <SkeletonShimmer className="h-11 w-20 rounded-pill bg-surface-elevated" />
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  ) : activityErrorMessage ? (
+                    /* Estado erro (Stitch InicioAtividadeErro) */
+                    <View className="flex-1 items-center justify-center py-8">
+                      <View
+                        accessibilityRole="alert"
+                        testID="inicio-activity-error"
+                        className="w-full items-center gap-4 rounded-card border border-border bg-surface p-6"
+                      >
+                        <View className="h-14 w-14 items-center justify-center rounded-pill bg-error/10">
+                          <AlertCircle
+                            size={28}
+                            color={colors.error}
+                            strokeWidth={2}
+                          />
+                        </View>
+                        <View className="items-center gap-2">
+                          <Text className="text-center font-headline-semibold text-title-md text-text-primary">
+                            Não foi possível carregar as atividades
+                          </Text>
+                          <Text className="text-center font-body text-body-sm text-text-secondary">
+                            {activityErrorMessage}
+                          </Text>
+                        </View>
+                        <Pressable
+                          onPress={handleRetryActivity}
+                          accessibilityRole="button"
+                          accessibilityLabel="Tentar novamente"
+                          testID="inicio-activity-retry"
+                          className="min-h-[44px] w-full max-w-xs flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3"
+                        >
+                          <RefreshCw size={16} color={brand.navy} strokeWidth={2.2} />
+                          <Text className="font-body-medium text-label-md text-brand-navy">
+                            Tentar novamente
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : activityItems.length === 0 ? (
+                    /* Estado vazio acolhedor (Stitch InicioAtividadeVazio) */
+                    <View
+                      testID="inicio-activity-empty"
+                      className="flex-1 items-center justify-center gap-4 px-4 py-8"
+                    >
+                      <View className="h-16 w-16 items-center justify-center rounded-pill border border-border bg-surface-elevated">
+                        <Users
+                          size={32}
+                          color={isDark ? colors.tabActive : brand.wine}
+                          strokeWidth={2}
+                        />
+                      </View>
+                      <View className="max-w-xs items-center gap-2">
+                        <Text className="text-center font-headline-semibold text-title-md text-text-primary">
+                          Nenhuma atividade de amigos ainda
+                        </Text>
+                        <Text className="text-center font-body text-body-sm text-text-secondary">
+                          {activityState.hasAcceptedFollowings
+                            ? 'Os amigos que você segue ainda não registraram atualizações visíveis por aqui.'
+                            : 'Siga amigos pelo nome de usuário ou compartilhe seu link de convite para acompanhar leituras, filmes, séries, jogos e cursos por aqui.'}
+                        </Text>
+                      </View>
+                      <View className="w-full max-w-xs gap-3 pt-1">
+                        <Pressable
+                          onPress={() => router.push('/social')}
+                          accessibilityRole="button"
+                          accessibilityLabel="Encontrar amigos"
+                          testID="inicio-activity-find-friends"
+                          className="min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-wine px-6 py-3 active:opacity-90"
+                        >
+                          <Search size={16} color={whiteOnWine} strokeWidth={2} />
+                          <Text className="font-body-medium text-label-md text-status-on-dark">
+                            Encontrar amigos
+                          </Text>
+                        </Pressable>
+
+                        <Pressable
+                          onPress={() => void handleCopyInvite()}
+                          accessibilityRole="button"
+                          accessibilityLabel="Copiar link de convite"
+                          testID="inicio-activity-copy-invite"
+                          className="min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill border border-border bg-surface px-6 py-3 active:opacity-80"
+                        >
+                          <Copy
+                            size={16}
+                            color={colors.textPrimary}
+                            strokeWidth={2}
+                          />
+                          <Text className="font-body-medium text-label-md text-text-primary">
+                            Copiar link de convite
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : (
+                    /* Feed de atividades dos amigos */
+                    <View testID="inicio-activity-list" className="gap-4">
+                      {activityItems.map((item, idx) => (
+                        <ActivityFeedCard
+                          key={item.registroId}
+                          item={item}
+                          index={idx}
+                          reactionBusy={Boolean(busyReactionIds[item.registroId])}
+                          onOpenAuthor={handleOpenAuthor}
+                          onToggleReaction={(registroId, tipo) => {
+                            void handleToggleReaction(registroId, tipo);
+                          }}
+                        />
+                      ))}
+                    </View>
+                  )}
+                </>
+              )}
+            </FadeInView>
           </ScrollView>
         </View>
 
