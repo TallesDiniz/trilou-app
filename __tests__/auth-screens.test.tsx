@@ -278,4 +278,88 @@ describe('Telas de autenticação — Entrar, Cadastrar e Completar perfil', () 
       getByText('Este nome de usuário já está em uso. Tente outro.')
     ).toBeTruthy();
   });
+
+  it('em CadastrarScreen, validação Zod exibe erros inline + hint sem poluir signup-error-banner e erro de servidor aparece junto ao submit', async () => {
+    (mockAuth.signUpWithEmail as jest.Mock).mockResolvedValueOnce({
+      ok: false,
+      error: 'Informe um endereço de e-mail válido.',
+    });
+
+    const { getByTestId, queryByTestId } = await render(
+      <ThemeProvider initialPreference="light">
+        <CadastrarScreen />
+      </ThemeProvider>
+    );
+
+    // Submit vazio: apenas erros inline + signup-validation-hint, sem signup-error-banner
+    await fireEvent.press(getByTestId('signup-submit-button'));
+    expect(getByTestId('signup-name-error')).toBeTruthy();
+    expect(getByTestId('signup-username-error')).toBeTruthy();
+    expect(getByTestId('signup-email-error')).toBeTruthy();
+    expect(getByTestId('signup-password-error')).toBeTruthy();
+    expect(getByTestId('signup-validation-hint')).toBeTruthy();
+    expect(queryByTestId('signup-error-banner')).toBeNull();
+
+    // Dados válidos mas servidor retorna erro -> exibe signup-error-banner
+    await fireEvent.changeText(getByTestId('signup-name-input'), 'Clara Lima');
+    await fireEvent.changeText(
+      getByTestId('signup-username-input'),
+      'clara_lima'
+    );
+    await fireEvent.changeText(
+      getByTestId('signup-email-input'),
+      'clara@trilou.app'
+    );
+    await fireEvent.changeText(
+      getByTestId('signup-password-input'),
+      'SenhaSegura123'
+    );
+    await fireEvent.press(getByTestId('signup-submit-button'));
+
+    expect(queryByTestId('signup-validation-hint')).toBeNull();
+    expect(getByTestId('signup-error-banner')).toBeTruthy();
+    expect(getByTestId('signup-error-banner').props.accessibilityRole).toBe(
+      'alert'
+    );
+  });
+
+  it('encadeia returnKeyType e onSubmitEditing em EntrarScreen e CadastrarScreen', async () => {
+    const entrar = await render(
+      <ThemeProvider initialPreference="light">
+        <EntrarScreen />
+      </ThemeProvider>
+    );
+
+    expect(entrar.getByTestId('login-email-input').props.returnKeyType).toBe(
+      'next'
+    );
+    expect(entrar.getByTestId('login-password-input').props.returnKeyType).toBe(
+      'done'
+    );
+    await fireEvent(entrar.getByTestId('login-email-input'), 'submitEditing');
+    await entrar.unmount();
+
+    const cadastrar = await render(
+      <ThemeProvider initialPreference="light">
+        <CadastrarScreen />
+      </ThemeProvider>
+    );
+    expect(cadastrar.getByTestId('signup-name-input').props.returnKeyType).toBe(
+      'next'
+    );
+    expect(
+      cadastrar.getByTestId('signup-username-input').props.returnKeyType
+    ).toBe('next');
+    expect(
+      cadastrar.getByTestId('signup-email-input').props.returnKeyType
+    ).toBe('next');
+    expect(
+      cadastrar.getByTestId('signup-password-input').props.returnKeyType
+    ).toBe('done');
+    await fireEvent(
+      cadastrar.getByTestId('signup-name-input'),
+      'submitEditing'
+    );
+    await cadastrar.unmount();
+  });
 });

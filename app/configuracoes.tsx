@@ -276,7 +276,7 @@ export default function ConfiguracoesScreen() {
       style={{ paddingTop: insets.top }}
     >
       {/* Cabeçalho dedicado fora da navbar */}
-      <View className="border-b border-border bg-background">
+      <View className="border-b border-border bg-surface">
         <View className="mx-auto w-full max-w-2xl flex-row items-center gap-3 px-4 py-3">
           <Pressable
             onPress={handleBack}

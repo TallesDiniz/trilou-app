@@ -98,16 +98,26 @@ function RootNavigator() {
   return (
     <View className="flex-1 bg-background">
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="(auth)" />
-        <Stack.Screen name="auth/callback" />
-        <Stack.Screen name="jornada/[id]" />
-        <Stack.Screen name="social" />
-        <Stack.Screen name="bloqueados" />
-        <Stack.Screen name="configuracoes" />
-        <Stack.Screen name="u/[username]" />
-      </Stack>
+      <View
+        className={
+          redirectTarget ? 'flex-1 opacity-0 pointer-events-none' : 'flex-1'
+        }
+        aria-hidden={Boolean(redirectTarget)}
+        importantForAccessibility={
+          redirectTarget ? 'no-hide-descendants' : 'auto'
+        }
+      >
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="(auth)" />
+          <Stack.Screen name="auth/callback" />
+          <Stack.Screen name="jornada/[id]" />
+          <Stack.Screen name="social" />
+          <Stack.Screen name="bloqueados" />
+          <Stack.Screen name="configuracoes" />
+          <Stack.Screen name="u/[username]" />
+        </Stack>
+      </View>
       {redirectTarget ? (
         <View className="absolute inset-0 z-50 bg-background">
           <SessionLoadingView />

@@ -162,7 +162,7 @@ export default function BibliotecaScreen() {
       style={{ paddingTop: insets.top }}
     >
       {/* Cabeçalho fixo com título, contagem e busca rápida */}
-      <View className="border-b border-border bg-background">
+      <View className="border-b border-border bg-surface">
         <View
           className={`mx-auto w-full ${containerMaxWidth} gap-3 px-4 pb-3 pt-4`}
         >

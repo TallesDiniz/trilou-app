@@ -26,7 +26,7 @@ export function ScreenShell({
       className="flex-1 bg-background"
       style={{ paddingTop: insets.top }}
     >
-      <View className="border-b border-border bg-background">
+      <View className="border-b border-border bg-surface">
         <View className="mx-auto w-full max-w-2xl flex-row items-center justify-between gap-3 px-4 py-3">
           <View className="flex-1">
             <Text

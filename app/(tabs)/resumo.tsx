@@ -263,7 +263,7 @@ export default function ResumoScreen() {
       style={{ paddingTop: insets.top }}
     >
       {/* Cabeçalho editorial */}
-      <View className="border-b border-border bg-background">
+      <View className="border-b border-border bg-surface">
         <View
           className={`mx-auto w-full ${containerMaxWidth} flex-row items-center justify-between gap-3 px-4 pb-3 pt-4`}
         >

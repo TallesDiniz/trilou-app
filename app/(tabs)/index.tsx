@@ -478,7 +478,7 @@ export default function InicioScreen() {
       accessibilityRole="tablist"
       accessibilityLabel="Visão do Início"
       testID="inicio-tabs-underline"
-      className="flex-row border-b border-border bg-background"
+      className="flex-row border-b border-border bg-surface"
     >
       {(
         [
@@ -597,7 +597,7 @@ export default function InicioScreen() {
           }`}
         >
           {/* Cabeçalho com atalho social e alternância de tema */}
-          <View className="border-b border-border bg-background">
+          <View className="border-b border-border bg-surface">
             <View
               className={`flex-row items-center justify-between gap-3 px-4 pb-3 pt-4 ${
                 isDesktop ? '' : 'mx-auto w-full max-w-2xl'

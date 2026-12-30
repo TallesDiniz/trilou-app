@@ -732,7 +732,7 @@ export default function JornadaDetailScreen() {
       style={{ paddingTop: insets.top }}
     >
       {/* Cabeçalho empilhado com Voltar */}
-      <View className="border-b border-border bg-background">
+      <View className="border-b border-border bg-surface">
         <View className="mx-auto w-full max-w-2xl flex-row items-center justify-between gap-2 px-4 py-3">
           <Pressable
             onPress={handleBack}
