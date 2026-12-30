@@ -31,17 +31,15 @@ import {
   type LibraryEntry,
   type LibraryFilters,
 } from '@/lib/library-schemas';
+import { chunkIntoColumns, useResponsiveLayout } from '@/lib/responsive';
 import { useTheme } from '@/lib/theme';
 
-const SKELETON_ROWS = [
-  [0, 1],
-  [2, 3],
-  [4, 5],
-] as const;
+const SKELETON_ROW_INDICES = [0, 1] as const;
 
 export default function BibliotecaScreen() {
   const insets = useSafeAreaInsets();
   const { colors, brand } = useTheme();
+  const { isDesktop, libraryColumns } = useResponsiveLayout();
   const auth = useOptionalAuth();
   const userId = auth?.user?.id ?? null;
 
@@ -139,16 +137,17 @@ export default function BibliotecaScreen() {
     [userId, entries, filters]
   );
 
-  const pairedRows = useMemo(() => {
-    const rows: [LibraryEntry, LibraryEntry | null][] = [];
-    for (let i = 0; i < visibleEntries.length; i += 2) {
-      const first = visibleEntries[i];
-      if (!first) continue;
-      const second = visibleEntries[i + 1] ?? null;
-      rows.push([first, second]);
-    }
-    return rows;
-  }, [visibleEntries]);
+  const gridRows = useMemo(
+    () => chunkIntoColumns(visibleEntries, libraryColumns),
+    [visibleEntries, libraryColumns]
+  );
+
+  const skeletonCols = useMemo(
+    () => Array.from({ length: libraryColumns }, (_, idx) => idx),
+    [libraryColumns]
+  );
+
+  const containerMaxWidth = isDesktop ? 'max-w-[935px]' : 'max-w-2xl';
 
   const activeFilters = hasActiveLibraryFilters(filters);
   const countLabel =
@@ -163,7 +162,9 @@ export default function BibliotecaScreen() {
     >
       {/* Cabeçalho fixo com título, contagem e busca rápida */}
       <View className="border-b border-border bg-background">
-        <View className="mx-auto w-full max-w-2xl gap-3 px-4 pb-3 pt-4">
+        <View
+          className={`mx-auto w-full ${containerMaxWidth} gap-3 px-4 pb-3 pt-4`}
+        >
           <View className="flex-row items-center justify-between gap-2">
             <View className="flex-row items-baseline gap-3">
               <Text
@@ -222,7 +223,7 @@ export default function BibliotecaScreen() {
       <ScrollView
         className="flex-1 bg-background"
         keyboardShouldPersistTaps="handled"
-        contentContainerClassName="mx-auto w-full max-w-2xl flex-grow gap-4 px-4 pb-8 pt-3"
+        contentContainerClassName={`mx-auto w-full ${containerMaxWidth} flex-grow gap-4 px-4 pb-8 pt-3`}
       >
         {/* Filtros sempre acessíveis (exceto quando tela está em erro de rede) */}
         {!errorMessage ? (
@@ -234,7 +235,7 @@ export default function BibliotecaScreen() {
           />
         ) : null}
 
-        {/* Estado 1: Carregando (skeleton 2 colunas preservando proporção 2:3) */}
+        {/* Estado 1: Carregando (skeleton alinhado ao número de colunas responsivo) */}
         {isLoading ? (
           <View
             testID="library-loading-state"
@@ -242,11 +243,11 @@ export default function BibliotecaScreen() {
             accessibilityLabel="Carregando biblioteca"
             className="gap-4"
           >
-            {SKELETON_ROWS.map(([left, right]) => (
-              <View key={`${left}-${right}`} className="flex-row gap-4">
-                {[left, right].map((idx) => (
+            {SKELETON_ROW_INDICES.map((rowIdx) => (
+              <View key={rowIdx} className="flex-row gap-4">
+                {skeletonCols.map((colIdx) => (
                   <View
-                    key={idx}
+                    key={colIdx}
                     className="flex-1 gap-3 rounded-card border border-border bg-surface p-3"
                   >
                     <View className="aspect-[2/3] w-full rounded-cover bg-surface-elevated" />
@@ -354,21 +355,30 @@ export default function BibliotecaScreen() {
             ) : null}
           </View>
         ) : (
-          /* Estado 4: Grade de 2 colunas com capas 2:3 protagonistas */
-          <View testID="library-grid" className="gap-4">
-            {pairedRows.map(([left, right]) => (
-              <View
-                key={left.jornadaId}
-                className="flex-row items-stretch gap-4"
-              >
-                <LibraryCard entry={left} />
-                {right ? (
-                  <LibraryCard entry={right} />
-                ) : (
-                  <View className="flex-1" />
-                )}
-              </View>
-            ))}
+          /* Estado 4: Grade responsiva (2 mobile / 3 tablet / 4 desktop) com capas 2:3 protagonistas */
+          <View
+            testID="library-grid"
+            accessibilityLabel={`Biblioteca com ${libraryColumns} colunas`}
+            className="gap-4"
+          >
+            {gridRows.map((row, rowIdx) => {
+              const rowKey = row[0]?.jornadaId ?? `row-${rowIdx}`;
+              return (
+                <View
+                  key={rowKey}
+                  testID={`library-grid-row-${rowIdx}`}
+                  className="flex-row items-stretch gap-4"
+                >
+                  {row.map((entry, colIdx) =>
+                    entry ? (
+                      <LibraryCard key={entry.jornadaId} entry={entry} />
+                    ) : (
+                      <View key={`spacer-${rowIdx}-${colIdx}`} className="flex-1" />
+                    )
+                  )}
+                </View>
+              );
+            })}
           </View>
         )}
       </ScrollView>

@@ -19,6 +19,7 @@ import { InProgressCard } from '@/components/InProgressCard';
 import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import { useOptionalAuth } from '@/lib/auth';
 import { fetchUserLibrary, subscribeLibraryChanged } from '@/lib/library';
+import { useResponsiveLayout } from '@/lib/responsive';
 import type { LibraryEntry } from '@/lib/library-schemas';
 import {
   copyOrShareInviteLink,
@@ -44,6 +45,7 @@ type HomeTabKey = 'em_andamento' | 'atividade';
 export default function InicioScreen() {
   const insets = useSafeAreaInsets();
   const { colors, brand, isDark } = useTheme();
+  const { isDesktop, isWideDesktop } = useResponsiveLayout();
   const auth = useOptionalAuth();
   const userId = auth?.user?.id ?? null;
   const myUsername = auth?.profile?.username ?? null;
@@ -469,110 +471,193 @@ export default function InicioScreen() {
 
   const whiteOnWine = STATUS_TOKENS.desistido.textColor;
 
+  const tabsControl = isDesktop ? (
+    <View
+      accessibilityRole="tablist"
+      accessibilityLabel="Visão do Início"
+      testID="inicio-tabs-underline"
+      className="flex-row border-b border-border bg-background"
+    >
+      {(
+        [
+          { key: 'em_andamento', label: 'Em andamento' },
+          { key: 'atividade', label: 'Atividade' },
+        ] as const
+      ).map((tab) => {
+        const selected = activeTab === tab.key;
+        const indicatorBg = isDark ? 'bg-brand-amber' : 'bg-brand-navy';
+        return (
+          <Pressable
+            key={tab.key}
+            onPress={() => {
+              setActiveTab(tab.key);
+              setActivityActionError(null);
+              setActivityActionSuccess(null);
+            }}
+            accessibilityRole="tab"
+            accessibilityLabel={tab.label}
+            accessibilityState={{ selected }}
+            aria-selected={selected}
+            testID={`inicio-tab-${tab.key}`}
+            className="min-h-[48px] flex-1 items-center justify-center px-3 pt-2 hover:bg-surface-elevated/60"
+          >
+            <Text
+              className={`pb-2 text-body-sm ${
+                selected
+                  ? 'font-headline-semibold text-text-primary'
+                  : 'font-body-medium text-text-secondary'
+              }`}
+            >
+              {tab.label}
+            </Text>
+            <View
+              className={`h-1 w-16 rounded-pill ${
+                selected ? indicatorBg : 'bg-transparent'
+              }`}
+            />
+          </Pressable>
+        );
+      })}
+    </View>
+  ) : (
+    <View
+      accessibilityRole="tablist"
+      accessibilityLabel="Visão do Início"
+      className="flex-row gap-1 rounded-pill border border-border bg-surface-elevated p-1"
+    >
+      {(
+        [
+          { key: 'em_andamento', label: 'Em andamento' },
+          { key: 'atividade', label: 'Atividade' },
+        ] as const
+      ).map((tab) => {
+        const selected = activeTab === tab.key;
+        const activeBg = isDark ? 'bg-brand-amber' : 'bg-brand-navy';
+        const activeText = isDark
+          ? 'text-brand-navy'
+          : 'text-status-on-dark';
+
+        return (
+          <Pressable
+            key={tab.key}
+            onPress={() => {
+              setActiveTab(tab.key);
+              setActivityActionError(null);
+              setActivityActionSuccess(null);
+            }}
+            accessibilityRole="tab"
+            accessibilityLabel={tab.label}
+            accessibilityState={{ selected }}
+            aria-selected={selected}
+            testID={`inicio-tab-${tab.key}`}
+            className={`min-h-[44px] flex-1 items-center justify-center rounded-pill px-3 py-2 ${
+              selected ? activeBg : ''
+            }`}
+          >
+            <Text
+              className={`font-body-medium text-label-md ${
+                selected ? activeText : 'text-text-secondary'
+              }`}
+            >
+              {tab.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
   return (
     <View
       className="flex-1 bg-background"
       style={{ paddingTop: insets.top }}
     >
-      {/* Cabeçalho com atalho social e alternância de tema (Stitch InicioAtividadeClaro/Escuro) */}
-      <View className="border-b border-border bg-background">
-        <View className="mx-auto w-full max-w-2xl flex-row items-center justify-between gap-3 px-4 pb-3 pt-4">
-          <View className="min-w-0 flex-1 gap-1">
-            {firstName ? (
-              <Text
-                numberOfLines={1}
-                className="font-body text-body-sm text-text-secondary"
-              >
-                Olá, {firstName}
-              </Text>
-            ) : null}
-            <Text
-              accessibilityRole="header"
-              className="font-headline text-headline-lg text-text-primary"
-            >
-              Início
-            </Text>
-          </View>
-
-          <View className="flex-row items-center gap-2">
-            <ThemeToggleButton compact />
-            <Pressable
-              onPress={() => router.push('/social')}
-              accessibilityRole="button"
-              accessibilityLabel={
-                pendingRequestsCount > 0
-                  ? `Amigos e solicitações (${pendingRequestsCount} ${pendingRequestsCount === 1 ? 'pendente' : 'pendentes'})`
-                  : 'Amigos e solicitações'
-              }
-              testID="inicio-social-button"
-              className="relative h-11 w-11 items-center justify-center rounded-pill border border-border bg-surface active:opacity-80"
-            >
-              <Users size={20} color={colors.textPrimary} strokeWidth={2} />
-              {pendingRequestsCount > 0 ? (
-                <View
-                  testID="inicio-social-badge"
-                  className="absolute -right-1 -top-1 min-w-[20px] items-center justify-center rounded-pill bg-brand-wine px-1 py-0"
-                >
-                  <Text className="font-body-medium text-label-sm text-status-on-dark">
-                    {pendingRequestsCount > 99 ? '99+' : pendingRequestsCount}
-                  </Text>
-                </View>
-              ) : null}
-            </Pressable>
-          </View>
-        </View>
-      </View>
-
-      <ScrollView
-        className="flex-1 bg-background"
-        contentContainerClassName="mx-auto w-full max-w-2xl flex-grow gap-4 px-4 py-4 pb-8"
+      <View
+        className={`flex-1 ${
+          isDesktop
+            ? `mx-auto w-full flex-row justify-center gap-6 px-4 ${
+                isWideDesktop ? 'max-w-[992px]' : 'max-w-[668px]'
+              }`
+            : ''
+        }`}
       >
-        {/* Seletor segmentado: Em andamento | Atividade (Stitch InicioAtividadeClaro/Escuro) */}
         <View
-          accessibilityRole="tablist"
-          accessibilityLabel="Visão do Início"
-          className="flex-row gap-1 rounded-pill border border-border bg-surface-elevated p-1"
+          className={`flex-1 ${
+            isDesktop
+              ? 'max-w-[636px] border-x border-border bg-background'
+              : ''
+          }`}
         >
-          {(
-            [
-              { key: 'em_andamento', label: 'Em andamento' },
-              { key: 'atividade', label: 'Atividade' },
-            ] as const
-          ).map((tab) => {
-            const selected = activeTab === tab.key;
-            const activeBg = isDark ? 'bg-brand-amber' : 'bg-brand-navy';
-            const activeText = isDark
-              ? 'text-brand-navy'
-              : 'text-status-on-dark';
-
-            return (
-              <Pressable
-                key={tab.key}
-                onPress={() => {
-                  setActiveTab(tab.key);
-                  setActivityActionError(null);
-                  setActivityActionSuccess(null);
-                }}
-                accessibilityRole="tab"
-                accessibilityLabel={tab.label}
-                accessibilityState={{ selected }}
-                aria-selected={selected}
-                testID={`inicio-tab-${tab.key}`}
-                className={`min-h-[44px] flex-1 items-center justify-center rounded-pill px-3 py-2 ${
-                  selected ? activeBg : ''
-                }`}
-              >
+          {/* Cabeçalho com atalho social e alternância de tema */}
+          <View className="border-b border-border bg-background">
+            <View
+              className={`flex-row items-center justify-between gap-3 px-4 pb-3 pt-4 ${
+                isDesktop ? '' : 'mx-auto w-full max-w-2xl'
+              }`}
+            >
+              <View className="min-w-0 flex-1 gap-1">
+                {firstName ? (
+                  <Text
+                    numberOfLines={1}
+                    className="font-body text-body-sm text-text-secondary"
+                  >
+                    Olá, {firstName}
+                  </Text>
+                ) : null}
                 <Text
-                  className={`font-body-medium text-label-md ${
-                    selected ? activeText : 'text-text-secondary'
-                  }`}
+                  accessibilityRole="header"
+                  className="font-headline text-headline-lg text-text-primary"
                 >
-                  {tab.label}
+                  Início
                 </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+              </View>
+
+              <View className="flex-row items-center gap-2">
+                <ThemeToggleButton compact />
+                {!isWideDesktop ? (
+                  <Pressable
+                    onPress={() => router.push('/social')}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      pendingRequestsCount > 0
+                        ? `Amigos e solicitações (${pendingRequestsCount} ${pendingRequestsCount === 1 ? 'pendente' : 'pendentes'})`
+                        : 'Amigos e solicitações'
+                    }
+                    testID="inicio-social-button"
+                    className="relative h-11 w-11 items-center justify-center rounded-pill border border-border bg-surface active:opacity-80"
+                  >
+                    <Users
+                      size={20}
+                      color={colors.textPrimary}
+                      strokeWidth={2}
+                    />
+                    {pendingRequestsCount > 0 ? (
+                      <View
+                        testID="inicio-social-badge"
+                        className="absolute -right-1 -top-1 min-w-[20px] items-center justify-center rounded-pill bg-brand-wine px-1 py-0"
+                      >
+                        <Text className="font-body-medium text-label-sm text-status-on-dark">
+                          {pendingRequestsCount > 99
+                            ? '99+'
+                            : pendingRequestsCount}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+
+            {isDesktop ? tabsControl : null}
+          </View>
+
+          <ScrollView
+            className="flex-1 bg-background"
+            contentContainerClassName={`flex-grow gap-4 px-4 py-4 pb-8 ${
+              isDesktop ? '' : 'mx-auto w-full max-w-2xl'
+            }`}
+          >
+            {!isDesktop ? tabsControl : null}
 
         {activeTab === 'em_andamento' ? (
           /* === ABA 1: EM ANDAMENTO (Entrega 1 preservada integralmente) === */
@@ -874,7 +959,102 @@ export default function InicioScreen() {
             )}
           </>
         )}
-      </ScrollView>
+          </ScrollView>
+        </View>
+
+        {/* Painel direito leve (estilo X Web) exibido apenas em desktop largo (>= 1280px) */}
+        {isWideDesktop ? (
+          <View
+            testID="inicio-desktop-aside"
+            accessibilityLabel="Painel auxiliar"
+            className="w-[300px] shrink-0 gap-4 pt-4"
+          >
+            <View className="gap-3 rounded-card border border-border bg-surface p-4">
+              <View className="flex-row items-center justify-between gap-2">
+                <Text
+                  accessibilityRole="header"
+                  className="font-headline-semibold text-title-md text-text-primary"
+                >
+                  Social e solicitações
+                </Text>
+                {pendingRequestsCount > 0 ? (
+                  <View
+                    testID="inicio-social-badge"
+                    className="rounded-pill bg-brand-wine px-2 py-0.5"
+                  >
+                    <Text className="font-body-medium text-label-sm text-status-on-dark">
+                      {pendingRequestsCount > 99 ? '99+' : pendingRequestsCount}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text className="font-body text-body-sm text-text-secondary">
+                {pendingRequestsCount > 0
+                  ? `${pendingRequestsCount} ${
+                      pendingRequestsCount === 1
+                        ? 'solicitação pendente'
+                        : 'solicitações pendentes'
+                    } aguardando sua resposta.`
+                  : 'Encontre amigos, gerencie seguidores e compartilhe seu link de convite.'}
+              </Text>
+              <Pressable
+                onPress={() => router.push('/social')}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  pendingRequestsCount > 0
+                    ? `Amigos e solicitações (${pendingRequestsCount} ${pendingRequestsCount === 1 ? 'pendente' : 'pendentes'})`
+                    : 'Amigos e solicitações'
+                }
+                testID="inicio-social-button"
+                className="min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill border border-border bg-surface-elevated px-4 py-2 active:opacity-80"
+              >
+                <Users size={16} color={colors.textPrimary} strokeWidth={2} />
+                <Text className="font-body-medium text-label-md text-text-primary">
+                  Abrir
+                </Text>
+              </Pressable>
+            </View>
+
+            <View className="gap-3 rounded-card border border-border bg-surface p-4">
+              <Text
+                accessibilityRole="header"
+                className="font-headline-semibold text-title-md text-text-primary"
+              >
+                Resumo rápido
+              </Text>
+              <Text className="font-body text-body-sm text-text-secondary">
+                {inProgressEntries.length === 1
+                  ? '1 item em andamento agora.'
+                  : `${inProgressEntries.length} itens em andamento agora.`}
+              </Text>
+              <View className="flex-row gap-2">
+                <Pressable
+                  onPress={() => router.navigate('/(tabs)/biblioteca')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Abrir Biblioteca"
+                  testID="inicio-aside-biblioteca-button"
+                  className="min-h-[44px] flex-1 items-center justify-center rounded-pill border border-border bg-background px-3 py-2 active:bg-surface-elevated"
+                >
+                  <Text className="font-body-medium text-label-sm text-text-primary">
+                    Biblioteca
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => router.navigate('/(tabs)/resumo')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Abrir Resumo"
+                  testID="inicio-aside-resumo-button"
+                  className="min-h-[44px] flex-1 items-center justify-center rounded-pill border border-border bg-background px-3 py-2 active:bg-surface-elevated"
+                >
+                  <Text className="font-body-medium text-label-sm text-text-primary">
+                    Resumo
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }

@@ -1,14 +1,25 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { Tabs } from 'expo-router';
 
-import { TrilouTabBar } from '@/components/TrilouTabBar';
+import { TrilouSidebar } from '@/components/TrilouSidebar';
+import { TrilouTabBar, type TrilouTabBarProps } from '@/components/TrilouTabBar';
+import { useResponsiveLayout } from '@/lib/responsive';
 
 export default function TabsLayout() {
+  const { isDesktop } = useResponsiveLayout();
+
+  const renderTabBar = useCallback(
+    (props: TrilouTabBarProps) =>
+      isDesktop ? <TrilouSidebar {...props} /> : <TrilouTabBar {...props} />,
+    [isDesktop]
+  );
+
   return (
     <Tabs
-      tabBar={(props) => <TrilouTabBar {...props} />}
+      tabBar={renderTabBar}
       screenOptions={{
         headerShown: false,
+        tabBarPosition: isDesktop ? 'left' : 'bottom',
       }}
     >
       <Tabs.Screen
