@@ -99,17 +99,18 @@ function RootNavigator() {
     <View className="flex-1 bg-background">
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <View
-        className={redirectTarget ? 'flex-1 opacity-0' : 'flex-1'}
+        className={
+          redirectTarget
+            ? Platform.OS === 'web'
+              ? 'flex-1 invisible opacity-0'
+              : 'flex-1 opacity-0'
+            : 'flex-1'
+        }
         pointerEvents={redirectTarget ? 'none' : 'auto'}
         aria-hidden={Boolean(redirectTarget)}
         accessibilityElementsHidden={Boolean(redirectTarget)}
         importantForAccessibility={
           redirectTarget ? 'no-hide-descendants' : 'auto'
-        }
-        style={
-          Platform.OS === 'web' && redirectTarget
-            ? { visibility: 'hidden' }
-            : undefined
         }
         testID="root-stack-container"
       >
