@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -29,9 +29,12 @@ type CompleteProfileField = 'nome' | 'username';
 
 export default function CompletarPerfilScreen() {
   const insets = useSafeAreaInsets();
-  const { colors, brand } = useTheme();
+  const { isDark, colors, brand } = useTheme();
   const { user, profile, usernameCollision, completeProfile, signOut } =
     useAuth();
+  const nomeInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const usernameInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const inputSurfaceClass = isDark ? 'bg-surface-elevated' : 'bg-background';
 
   const initialNome = useMemo(() => {
     if (profile?.nome) return profile.nome;
@@ -75,7 +78,14 @@ export default function CompletarPerfilScreen() {
     });
 
     if (!parsed.success) {
-      setFieldErrors(extractZodFieldErrors<CompleteProfileField>(parsed.error));
+      const nextErrors =
+        extractZodFieldErrors<CompleteProfileField>(parsed.error);
+      setFieldErrors(nextErrors);
+      if (nextErrors.nome) {
+        nomeInputRef.current?.focus();
+      } else if (nextErrors.username) {
+        usernameInputRef.current?.focus();
+      }
       return;
     }
 
@@ -90,6 +100,7 @@ export default function CompletarPerfilScreen() {
               result.error ??
               'Este nome de usuário já está em uso. Tente outro.',
           });
+          usernameInputRef.current?.focus();
         } else {
           setFormError(
             result.error ??
@@ -164,26 +175,20 @@ export default function CompletarPerfilScreen() {
           </View>
         ) : null}
 
-        {formError ? (
-          <View
-            accessibilityRole="alert"
-            testID="complete-profile-error-banner"
-            className="flex-row items-start gap-3 rounded-card border border-error bg-error/10 px-4 py-3"
-          >
-            <AlertCircle size={20} color={colors.error} strokeWidth={2} />
-            <Text className="flex-1 font-body-medium text-body-sm text-error">
-              {formError}
-            </Text>
-          </View>
-        ) : null}
-
-        <View className="gap-4">
+        <View className="gap-4 rounded-card border border-border bg-surface p-5">
           {/* Nome */}
           <View className="gap-2">
-            <Text className="font-body-medium text-label-md text-text-primary">
-              Nome
-            </Text>
+            <Pressable
+              onPress={() => nomeInputRef.current?.focus()}
+              accessible={false}
+              tabIndex={-1}
+            >
+              <Text className="font-body-medium text-label-md text-text-primary">
+                Nome
+              </Text>
+            </Pressable>
             <TextInput
+              ref={nomeInputRef}
               value={nome}
               onChangeText={(text) => {
                 setNomeDraft(text);
@@ -193,11 +198,14 @@ export default function CompletarPerfilScreen() {
               }}
               placeholder="Como você quer aparecer"
               placeholderTextColor={colors.textSecondary}
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => usernameInputRef.current?.focus()}
               editable={!submitting}
               accessibilityLabel="Nome"
               aria-invalid={Boolean(fieldErrors.nome)}
               testID="complete-profile-name-input"
-              className={`min-h-[44px] w-full rounded-card bg-surface px-4 py-3 font-body text-body-md text-text-primary ${
+              className={`min-h-[44px] w-full rounded-card px-4 py-3 font-body text-body-md text-text-primary ${inputSurfaceClass} ${
                 fieldErrors.nome
                   ? 'border-2 border-error'
                   : 'border border-border'
@@ -212,11 +220,17 @@ export default function CompletarPerfilScreen() {
 
           {/* Nome de usuário */}
           <View className="gap-2">
-            <Text className="font-body-medium text-label-md text-text-primary">
-              Nome de usuário
-            </Text>
+            <Pressable
+              onPress={() => usernameInputRef.current?.focus()}
+              accessible={false}
+              tabIndex={-1}
+            >
+              <Text className="font-body-medium text-label-md text-text-primary">
+                Nome de usuário
+              </Text>
+            </Pressable>
             <View
-              className={`flex-row items-center rounded-card bg-surface ${
+              className={`flex-row items-center rounded-card ${inputSurfaceClass} ${
                 fieldErrors.username
                   ? 'border-2 border-error'
                   : 'border border-border'
@@ -224,11 +238,12 @@ export default function CompletarPerfilScreen() {
             >
               <Text
                 accessible={false}
-                className="pl-4 pr-1 font-body text-body-md text-text-secondary"
+                className="pl-4 pr-0 font-body text-body-md text-text-secondary"
               >
                 @
               </Text>
               <TextInput
+                ref={usernameInputRef}
                 value={username}
                 onChangeText={(text) => {
                   setUsernameDraft(text.replace(/^@+/, '').toLowerCase());
@@ -243,12 +258,13 @@ export default function CompletarPerfilScreen() {
                 placeholderTextColor={colors.textSecondary}
                 autoCapitalize="none"
                 autoCorrect={false}
+                returnKeyType="done"
                 editable={!submitting}
                 onSubmitEditing={handleSubmit}
                 accessibilityLabel="Nome de usuário"
                 aria-invalid={Boolean(fieldErrors.username)}
                 testID="complete-profile-username-input"
-                className="min-h-[44px] flex-1 py-3 pr-4 font-body text-body-md text-text-primary"
+                className="min-h-[44px] flex-1 py-3 pl-0.5 pr-4 font-body text-body-md text-text-primary"
               />
             </View>
             {fieldErrors.username ? (
@@ -271,6 +287,19 @@ export default function CompletarPerfilScreen() {
             disabled={submitting}
           />
 
+          {formError ? (
+            <View
+              accessibilityRole="alert"
+              testID="complete-profile-error-banner"
+              className="flex-row items-start gap-3 rounded-card border border-error bg-error/10 px-4 py-3"
+            >
+              <AlertCircle size={20} color={colors.error} strokeWidth={2} />
+              <Text className="flex-1 font-body-medium text-body-sm text-error">
+                {formError}
+              </Text>
+            </View>
+          ) : null}
+
           <Pressable
             onPress={handleSubmit}
             disabled={submitting}
@@ -281,7 +310,7 @@ export default function CompletarPerfilScreen() {
             accessibilityState={{ disabled: submitting, busy: submitting }}
             aria-busy={submitting}
             testID="complete-profile-submit-button"
-            className={`mt-2 min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3 ${
+            className={`mt-1 min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3 ${
               submitting ? 'opacity-75' : ''
             }`}
           >
@@ -292,19 +321,19 @@ export default function CompletarPerfilScreen() {
               {submitting ? 'Salvando...' : 'Concluir cadastro'}
             </Text>
           </Pressable>
-
-          <Pressable
-            onPress={() => void signOut()}
-            disabled={submitting}
-            accessibilityRole="button"
-            accessibilityLabel="Sair e usar outra conta"
-            className="min-h-[44px] items-center justify-center rounded-pill px-4 py-2"
-          >
-            <Text className="font-body-medium text-body-sm text-text-secondary underline">
-              Usar outra conta
-            </Text>
-          </Pressable>
         </View>
+
+        <Pressable
+          onPress={() => void signOut()}
+          disabled={submitting}
+          accessibilityRole="button"
+          accessibilityLabel="Sair e usar outra conta"
+          className="min-h-[44px] items-center justify-center rounded-pill px-4 py-2"
+        >
+          <Text className="font-body-medium text-body-sm text-text-secondary underline">
+            Usar outra conta
+          </Text>
+        </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );

@@ -126,4 +126,14 @@ describe('Polimento Web e PWA (Tarefa 1.4)', () => {
     expect(css).toContain('font-size: max(16px, 1rem) !important;');
     expect(css).toContain('line-height: max(24px, 1.5rem) !important;');
   });
+
+  it('public/favicon.svg usa o emblema 2:3 oficial de TrilouBrandMark (sem círculo antigo)', () => {
+    const faviconPath = path.join(ROOT_DIR, 'public', 'favicon.svg');
+    const svg = fs.readFileSync(faviconPath, 'utf8');
+
+    expect(svg).toContain('<rect');
+    expect(svg).toContain('#F2B53A');
+    expect(svg).toContain('#14213D');
+    expect(svg).not.toContain('<circle');
+  });
 });

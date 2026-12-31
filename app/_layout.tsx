@@ -1,7 +1,7 @@
 import '../global.css';
 
 import React, { useEffect, useRef } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -98,16 +98,33 @@ function RootNavigator() {
   return (
     <View className="flex-1 bg-background">
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="(auth)" />
-        <Stack.Screen name="auth/callback" />
-        <Stack.Screen name="jornada/[id]" />
-        <Stack.Screen name="social" />
-        <Stack.Screen name="bloqueados" />
-        <Stack.Screen name="configuracoes" />
-        <Stack.Screen name="u/[username]" />
-      </Stack>
+      <View
+        className={
+          redirectTarget
+            ? Platform.OS === 'web'
+              ? 'flex-1 invisible opacity-0'
+              : 'flex-1 opacity-0'
+            : 'flex-1'
+        }
+        pointerEvents={redirectTarget ? 'none' : 'auto'}
+        aria-hidden={Boolean(redirectTarget)}
+        accessibilityElementsHidden={Boolean(redirectTarget)}
+        importantForAccessibility={
+          redirectTarget ? 'no-hide-descendants' : 'auto'
+        }
+        testID="root-stack-container"
+      >
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="(auth)" />
+          <Stack.Screen name="auth/callback" />
+          <Stack.Screen name="jornada/[id]" />
+          <Stack.Screen name="social" />
+          <Stack.Screen name="bloqueados" />
+          <Stack.Screen name="configuracoes" />
+          <Stack.Screen name="u/[username]" />
+        </Stack>
+      </View>
       {redirectTarget ? (
         <View className="absolute inset-0 z-50 bg-background">
           <SessionLoadingView />

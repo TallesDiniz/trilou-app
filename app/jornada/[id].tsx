@@ -729,10 +729,12 @@ export default function JornadaDetailScreen() {
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       className="flex-1 bg-background"
-      style={{ paddingTop: insets.top }}
     >
       {/* Cabeçalho empilhado com Voltar */}
-      <View className="border-b border-border bg-background">
+      <View
+        className="border-b border-border bg-surface"
+        style={{ paddingTop: insets.top }}
+      >
         <View className="mx-auto w-full max-w-2xl flex-row items-center justify-between gap-2 px-4 py-3">
           <Pressable
             onPress={handleBack}

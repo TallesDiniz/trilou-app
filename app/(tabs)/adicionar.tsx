@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -58,6 +58,8 @@ export default function AdicionarScreen() {
   const insets = useSafeAreaInsets();
   const { isDark, colors, brand } = useTheme();
   const auth = useOptionalAuth();
+
+  const titleInputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const [tipo, setTipo] = useState<ItemTipo>('livro');
   const [titulo, setTitulo] = useState('');
@@ -220,6 +222,9 @@ export default function AdicionarScreen() {
       if (errors.totalText || errors.unidade || errors.inicioData || errors.nota) {
         setDetailsOpen(true);
       }
+      if (errors.titulo) {
+        titleInputRef.current?.focus();
+      }
       return;
     }
 
@@ -258,10 +263,12 @@ export default function AdicionarScreen() {
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       className="flex-1 bg-background"
-      style={{ paddingTop: insets.top }}
     >
       {/* Cabeçalho fixo */}
-      <View className="border-b border-border bg-background">
+      <View
+        className="border-b border-border bg-surface"
+        style={{ paddingTop: insets.top }}
+      >
         <View className="mx-auto w-full max-w-2xl flex-row items-center justify-between gap-3 px-4 py-3">
           <Pressable
             onPress={() => router.navigate('/(tabs)/biblioteca')}
@@ -290,10 +297,9 @@ export default function AdicionarScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerClassName="mx-auto w-full max-w-2xl gap-5 px-4 py-4 pb-8"
       >
-        {/* Banner de erro no topo */}
+        {/* Banner de erro no topo (anúncio acessível fica exclusivamente no rodapé fixo) */}
         {formError ? (
           <View
-            accessibilityRole="alert"
             testID="add-error-banner"
             className="flex-row items-start gap-3 rounded-card border border-error bg-error/10 px-4 py-3"
           >
@@ -500,6 +506,7 @@ export default function AdicionarScreen() {
             Título <Text className="text-error">*</Text>
           </Text>
           <TextInput
+            ref={titleInputRef}
             value={titulo}
             onChangeText={(text) => {
               setTitulo(text);
@@ -905,8 +912,25 @@ export default function AdicionarScreen() {
       </ScrollView>
 
       {/* Rodapé fixo com botão Salvar item */}
-      <View className="border-t border-border bg-background px-4 py-3">
-        <View className="mx-auto w-full max-w-2xl">
+      <View className="border-t border-border bg-surface px-4 py-3">
+        <View className="mx-auto w-full max-w-2xl gap-2">
+          {formError ? (
+            <Text
+              accessibilityRole="alert"
+              testID="add-footer-error"
+              className="text-center font-body-medium text-label-sm text-error"
+            >
+              {formError}
+            </Text>
+          ) : Object.values(fieldErrors).some(Boolean) ? (
+            <Text
+              accessibilityRole="alert"
+              testID="add-footer-error"
+              className="text-center font-body-medium text-label-sm text-error"
+            >
+              Revise os campos destacados acima.
+            </Text>
+          ) : null}
           <Pressable
             onPress={() => void handleSubmit()}
             disabled={isBusy}

@@ -271,12 +271,12 @@ export default function ConfiguracoesScreen() {
   const isSystemSelected = preference === 'system';
 
   return (
-    <View
-      className="flex-1 bg-background"
-      style={{ paddingTop: insets.top }}
-    >
+    <View className="flex-1 bg-background">
       {/* Cabeçalho dedicado fora da navbar */}
-      <View className="border-b border-border bg-background">
+      <View
+        className="border-b border-border bg-surface"
+        style={{ paddingTop: insets.top }}
+      >
         <View className="mx-auto w-full max-w-2xl flex-row items-center gap-3 px-4 py-3">
           <Pressable
             onPress={handleBack}

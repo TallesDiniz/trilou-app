@@ -226,6 +226,9 @@ describe('Tela Adicionar item — validação Zod, capa opcional e salvamento', 
     );
     await waitFor(() => {
       expect(getByTestId('add-error-banner')).toBeTruthy();
+      expect(getByTestId('add-error-banner').props.accessibilityRole).toBeUndefined();
+      expect(getByTestId('add-footer-error')).toBeTruthy();
+      expect(getByTestId('add-footer-error').props.accessibilityRole).toBe('alert');
     });
   });
 

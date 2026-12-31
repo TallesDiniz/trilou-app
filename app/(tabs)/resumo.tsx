@@ -258,12 +258,12 @@ export default function ResumoScreen() {
   const starStrokeColor = isDark ? brand.amber : brand.navy;
 
   return (
-    <View
-      className="flex-1 bg-background"
-      style={{ paddingTop: insets.top }}
-    >
+    <View className="flex-1 bg-background">
       {/* Cabeçalho editorial */}
-      <View className="border-b border-border bg-background">
+      <View
+        className="border-b border-border bg-surface"
+        style={{ paddingTop: insets.top }}
+      >
         <View
           className={`mx-auto w-full ${containerMaxWidth} flex-row items-center justify-between gap-3 px-4 pb-3 pt-4`}
         >

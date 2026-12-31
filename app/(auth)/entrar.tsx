@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -30,6 +30,9 @@ export default function EntrarScreen() {
   const insets = useSafeAreaInsets();
   const { isDark, colors, brand } = useTheme();
   const { signInWithEmail, signInWithGoogle } = useAuth();
+
+  const emailInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordInputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -90,7 +93,7 @@ export default function EntrarScreen() {
       <ScrollView
         className="flex-1 bg-background"
         keyboardShouldPersistTaps="handled"
-        contentContainerClassName="mx-auto min-h-full w-full max-w-md justify-between gap-8 px-4 pb-8 pt-10"
+        contentContainerClassName="mx-auto min-h-full w-full max-w-md justify-center gap-6 px-4 py-10"
       >
         <View className="gap-6">
           {/* Topo editorial com marca Trilou e alternância de tema */}
@@ -147,10 +150,17 @@ export default function EntrarScreen() {
             <View className="gap-4">
               {/* E-mail */}
               <View className="gap-2">
-                <Text className="font-body-medium text-label-md text-text-primary">
-                  E-mail
-                </Text>
+                <Pressable
+                  onPress={() => emailInputRef.current?.focus()}
+                  accessible={false}
+                  tabIndex={-1}
+                >
+                  <Text className="font-body-medium text-label-md text-text-primary">
+                    E-mail
+                  </Text>
+                </Pressable>
                 <TextInput
+                  ref={emailInputRef}
                   value={email}
                   onChangeText={(text) => {
                     setEmail(text);
@@ -164,6 +174,9 @@ export default function EntrarScreen() {
                   autoComplete="email"
                   keyboardType="email-address"
                   textContentType="emailAddress"
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => passwordInputRef.current?.focus()}
                   editable={!isBusy}
                   accessibilityLabel="E-mail"
                   aria-invalid={Boolean(fieldErrors.email)}
@@ -186,9 +199,15 @@ export default function EntrarScreen() {
 
               {/* Senha */}
               <View className="gap-2">
-                <Text className="font-body-medium text-label-md text-text-primary">
-                  Senha
-                </Text>
+                <Pressable
+                  onPress={() => passwordInputRef.current?.focus()}
+                  accessible={false}
+                  tabIndex={-1}
+                >
+                  <Text className="font-body-medium text-label-md text-text-primary">
+                    Senha
+                  </Text>
+                </Pressable>
                 <View
                   className={`flex-row items-center rounded-card ${inputSurfaceClass} ${
                     fieldErrors.password
@@ -197,6 +216,7 @@ export default function EntrarScreen() {
                   }`}
                 >
                   <TextInput
+                    ref={passwordInputRef}
                     value={password}
                     onChangeText={(text) => {
                       setPassword(text);
@@ -213,6 +233,7 @@ export default function EntrarScreen() {
                     autoCapitalize="none"
                     autoComplete="password"
                     textContentType="password"
+                    returnKeyType="done"
                     editable={!isBusy}
                     onSubmitEditing={handleSubmit}
                     accessibilityLabel="Senha"
