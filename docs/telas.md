@@ -92,16 +92,59 @@ A Onda 2 é executada em 3 tarefas ordenadas (uma por branch), preservando todas
   - Tarefa 2.3 adiciona `fonte_externa`, `external_id` e `capa_externa_url` **juntos** na exportação JSON (LGPD em `lib/account.ts`).
   - Testes Jest (schemas, fallback, atribuição e exportação LGPD) + `npm run test:rls` cobrindo **negação** de `SELECT` para `anon` e de `INSERT`/`UPDATE`/`DELETE` para `authenticated` em `catalogo_cache`, além da rejeição de URL não-HTTPS (ex.: `http://`) em `itens.capa_externa_url`.
 
-### Onda 3 — Identidade + Gamificação + Retrospectiva
-- Foto de perfil com seleção de presets SVG locais ou upload comprimido para o bucket `avatares`.
-- Perfil reformulado no estilo Instagram (avatar, bio, contadores e grade de consumo).
-- **Badges/Conquistas evolutivas estilo GitHub** e **Rewind estilo Spotify (Mensal e Anual)**.
+### Onda 3 (`v1.3`) — Gestão de Obra, Identidade, Gamificação & Retrospectiva
+Executada em 4 tarefas ordenadas (uma por branch), mantendo a restrição **100% gratuito e não-comercial**.
 
-### Onda 4 — Social Essencial
-- **Notificações in-app** estilo Instagram alimentadas por triggers no banco.
-- **Feed público de resenhas/resumos** e botão **"+ Quero consumir"** a partir de itens/resenhas de outros usuários (somando aos seguidores, solicitações, convites e bloqueios já entregues na v1.0.0).
+- **Tarefa 3.1 — Excluir item da biblioteca + Metadados ricos (autor, diretor/produtor e duração):**
+  - **Migração incremental:** adicionar `public.itens.criador_texto` (autor em livros, diretor em filmes, diretor/produtor/criador em séries) e `public.itens.duracao_minutos` (duração de filme em minutos ou duração média por episódio de série; nunca `0`), regenerar `lib/database.types.ts` e cobrir constraints e exclusão segura (apenas dono) em `npm run test:rls`.
+  - **Excluir item / ciclo (escopo na tela Detalhe `/jornada/[id]`):**
+    - Ação **Excluir** em **Detalhe** (`/jornada/[id]`), sempre com **modal de confirmação explícita** (sem exclusão acidental). *(Atalho direto no card da `Biblioteca` fica fora do escopo da 3.1 para manter os cards limpos; o usuário acessa pelo toque no card.)*
+    - Quando a **contagem de jornadas/ciclos do mesmo `item_id` for `> 1`**, permitir escolher entre **excluir apenas este ciclo** (`DELETE` em `public.jornadas`) ou **excluir a obra inteira** (`DELETE` em `public.itens`, cascade em todas as jornadas).
+    - Quando houver apenas **1 jornada restante** (independentemente do `numero_ciclo`), executar `DELETE` em **`public.itens`** (nunca apenas em `public.jornadas`, evitando item/capa órfãos).
+    - **Somente após** o sucesso do `DELETE` em `public.itens`, remover em *best-effort* o arquivo `itens.capa` (lido antes da exclusão) no bucket privado `capas`.
+    - **Redirecionamento pós-exclusão:** obra inteira / único ciclo → `/biblioteca`; exclusão de 1 de N ciclos → ciclo mais recente restante (ou `/biblioteca` se indisponível), disparando `notifyLibraryChanged()`.
+  - **Metadados ricos (catálogo + edição manual):**
+    - Estender a Edge Function `buscar-midia`:
+      - **Livros (Google Books):** preencher `criadorTexto` a partir de `volumeInfo.authors`.
+      - **Livros (Open Library):** preencher `criadorTexto` a partir de `author_name` já na busca (`search.json`) e preservá-lo no cliente durante o merge do `detail` (o endpoint `/works/{id}.json` não retorna `author_name`; evita chamadas extras por autor).
+      - **Filmes (TMDB):** consultar `/movie/{id}?append_to_response=credits` para preencher `duracaoMinutos` (`runtime > 0`, senão `null`) e `criadorTexto` (membros com `job = 'Director'`).
+      - **Séries (TMDB):** consultar `/tv/{id}?append_to_response=credits` para preencher `duracaoMinutos` (primeiro valor positivo ou média arredondada de `episode_run_time`; se `[]`, `null`) e `criadorTexto` (`created_by`, com fallback para `Executive Producer`/`Director`).
+    - **Regra única de cache (`catalogo_cache`):** considerar cache *miss* quando `tipo in ('livro', 'filme', 'serie')` e as **chaves** `criadorTexto` ou `duracaoMinutos` estiverem **ausentes** no `payload_json` (diferenciando chave ausente de valor `null`, para não reconsultar obras sem diretor/duração e proteger as cotas gratuitas).
+    - **Formulário e edição:** em **Adicionar** (bloco *Mais detalhes*) e **Detalhe** (`/jornada/[id]`), permitir edição manual de `criador_texto` (livros, filmes, séries e opcional em cursos) e `duracao_minutos` (filmes e séries; oculto para livros/jogos/cursos). Explicitar na UI de **Detalhe** que editar esses campos em uma obra com múltiplos ciclos atualiza **todos os ciclos** da obra.
+    - Exibir de forma limpa no cartão de resumo em **Detalhe** (ex.: *Autor: Frank Herbert*, *Diretor: Denis Villeneuve · 2h 35min*, *Criadores: Dan Erickson · ~50min/ep.*) e incluir `criador_texto` e `duracao_minutos` na exportação JSON (LGPD em `lib/account.ts`).
+  - **Critérios de validação:** testes Jest (schemas, exclusão com 1 ciclo vs N ciclos + remoção de capa após sucesso + redirecionamento, merge Open Library `criadorTexto`, hidratação TMDB com `episode_run_time` vazio, cache *miss* por chave ausente vs `null`, edição manual e LGPD), `npm run test:rls`, `npx tsc --noEmit`, `npm run lint`, `npm run export:web` e conferência web (`desktop >= 1280px` e `mobile 375/390px`).
 
-### Onda 5 — Comunidade Aberta
-- **Posts estilo Reddit/X** (**somente texto + card opcional de obra**, com tag de spoiler e sem upload livre de imagens).
-- **Comentários sociais** em atividades e posts (1 nível de resposta, em tabela separada de `comentarios`).
-- **Moderação básica** (denunciar conteúdo e apagar próprio post/comentário).
+- **Tarefa 3.2 — Foto de perfil (presets SVG + upload) e Perfil estilo Instagram:**
+  - Modal/seletor no Perfil permitindo escolher entre **presets SVG locais** (`perfis.avatar_preset`) ou **upload comprimido** (`<= 300 KB`, JPG/PNG/WebP) no bucket privado `avatares` (`perfis.avatar_url`, removendo arquivo anterior ao trocar).
+  - Reformular **Perfil** (`/perfil`) e **Perfil de Amigo** (`/u/[username]`) com estética inspirada no Instagram: avatar protagonista, nome, `@username`, `bio` editável (`<= 160` chars), contadores (obras, concluídos, seguidores/seguindo) e grade de capas `2:3` limpa.
+  - Garantir URLs assinadas apenas para `avatar_url` próprio/visível, respeito rigoroso a bloqueio bidirecional (RLS) e **inclusão de `perfis.bio`, `perfis.avatar_preset` e `perfis.avatar_url` na exportação JSON (LGPD em `lib/account.ts`)**.
+
+- **Tarefa 3.3 — Badges / Conquistas evolutivas estilo GitHub:**
+  - Sistema de conquistas com **níveis evolutivos** (ex.: *Leitor de Fôlego*: 100 → 500 → 700 → 1.000 páginas; *Maratonista de Livros/Filmes/Jogos*: marcos anuais de quantidade concluída; nomes e selos visuais estilo GitHub).
+  - Cálculo determinístico e puro no cliente na v1.3 (sem tabela extra nem Edge Function), com regra explícita para evitar dupla contagem em múltiplos ciclos, vitrine no Perfil (próprio e de amigo quando visível) e modal detalhando progresso até o próximo nível.
+
+- **Tarefa 3.4 — Rewind estilo Spotify (Mensal e Anual):**
+  - Retrospectiva visual interativa por **mês** e por **ano** acessível a partir do **Resumo** / **Perfil**.
+  - Cards sequenciais animados com Reanimated v4 (respeitando `prefers-reduced-motion`): total concluído, top tipo de mídia, obra melhor avaliada, tempo (incluindo soma opcional de `duracao_minutos` em filmes)/páginas/episódios acumulados e destaques de badges do período. Itens com `fim_precisao = 'desconhecida'` ficam fora dos recortes mensal/anual.
+
+### Onda 4 (`v1.4`) — Social Essencial
+Executada em 2 tarefas ordenadas (uma por branch), somando aos seguidores, solicitações, convites e bloqueios da `v1.0.0`.
+
+- **Tarefa 4.1 — Notificações in-app estilo Instagram:**
+  - Migração incremental criando `public.notificacoes` + triggers `security definer` (`set search_path = ''`, sem auto-notificação nem notificação sob bloqueio bidirecional) para novo seguidor, solicitação, aceitação e reação.
+  - RLS restrita ao destinatário (`INSERT` direto pelo cliente bloqueado, `UPDATE` apenas para marcar leitura), inclusão na exportação JSON (LGPD), rota dedicada `/notificacoes` (sino com badge de não lidas), estados carregando/vazio/erro e testes `npm run test:rls`.
+
+- **Tarefa 4.2 — Feed público de resenhas/resumos + botão "+ Quero consumir":**
+  - Nova aba/seção `Explorar` exibindo **resenhas e resumos públicos** (`jornadas.privado = false` E `comentario_publico = true` E perfil público E sem bloqueio bidirecional via RLS), mantendo `Seguindo` separado de `Explorar`.
+  - Botão **"+ Quero consumir"** em cards de outros usuários (`Explorar`, `Atividade` e `/u/[username]`), adicionando a obra com status `quero_consumir` na biblioteca própria (copiando título, tipo, total/unidade, `fonte_externa`, `external_id`, `capa_externa_url`, `criador_texto` e `duracao_minutos` — **nunca** `itens.capa` privada alheia — e evitando duplicidade óbvia por fonte/ID).
+
+### Onda 5 (`v1.5`) — Comunidade Aberta
+Executada em 2 tarefas ordenadas (uma por branch), protegendo os limites gratuitos do Supabase.
+
+- **Tarefa 5.1 — Posts estilo Reddit/X (somente texto + card opcional + spoiler):**
+  - Tabela `public.posts` com RLS (sem upload livre de imagens para preservar 1 GB Storage / 5 GB egress, com `ON DELETE CASCADE` e exportação LGPD).
+  - Compositor com texto limitado, **card opcional de obra** (sem expor item privado alheio) e flag **contém spoiler** (oculta conteúdo até o clique), além de exclusão do próprio post.
+
+- **Tarefa 5.2 — Comentários sociais (1 nível) e moderação básica:**
+  - Tabela `public.comentarios_sociais` (1 nível de resposta em atividades e posts, **separada** de `public.comentarios`, que permanece resenha 1:1 do dono, `ON DELETE CASCADE` + exportação LGPD) com RLS respeitando visibilidade e bloqueio bidirecional.
+  - Tabela `public.denuncias` (`SELECT` restrito para não vazar quem denunciou) e ação **Denunciar** em posts/comentários sociais/resenhas públicas, além de exclusão do próprio comentário social.
