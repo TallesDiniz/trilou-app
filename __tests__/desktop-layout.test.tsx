@@ -415,15 +415,27 @@ describe('Layout Desktop Responsivo (Tarefa 2.1)', () => {
     ).toHaveLength(3);
   });
 
-  it('Adicionar exibe coluna lateral de capa no desktop (1280px) e oculta no mobile (390px)', async () => {
+  it('Adicionar exibe coluna lateral de capa em desktop largo (1280px) e coluna única em 1024px e 390px', async () => {
     mockViewportWidth = 1280;
-    const desktopView = await render(
+    const wideView = await render(
       <ThemeProvider initialPreference="light">
         <AdicionarScreen />
       </ThemeProvider>
     );
-    expect(desktopView.getByTestId('add-desktop-cover-column')).toBeTruthy();
-    await desktopView.unmount();
+    expect(wideView.getByTestId('add-desktop-cover-column')).toBeTruthy();
+    await wideView.unmount();
+
+    mockViewportWidth = 1024;
+    const compactDesktopView = await render(
+      <ThemeProvider initialPreference="light">
+        <AdicionarScreen />
+      </ThemeProvider>
+    );
+    expect(
+      compactDesktopView.queryByTestId('add-desktop-cover-column')
+    ).toBeNull();
+    expect(compactDesktopView.getByTestId('add-cover-button')).toBeTruthy();
+    await compactDesktopView.unmount();
 
     mockViewportWidth = 390;
     const mobileView = await render(

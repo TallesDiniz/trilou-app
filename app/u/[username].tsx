@@ -567,7 +567,7 @@ export default function FriendProfileScreen() {
               </View>
               <SkeletonShimmer className="h-11 w-full rounded-pill bg-surface-elevated" />
             </View>
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               {skeletonCols.map((idx) => (
                 <View key={idx} className="flex-1">
                   <SkeletonShimmer className="aspect-[2/3] w-full rounded-cover border border-border bg-surface-elevated" />
@@ -901,7 +901,7 @@ export default function FriendProfileScreen() {
               </View>
             ) : (
               <>
-                {/* Jornadas visíveis (grade 3 colunas com capas 2:3 protagonistas) */}
+                {/* Jornadas visíveis (grade responsiva 2/3/4 colunas com capas 2:3 protagonistas) */}
                 <View testID="friend-journeys-section" className="gap-3">
                   <View className="flex-row items-center justify-between gap-2">
                     <Text className="font-headline-semibold text-title-md text-text-primary">
@@ -937,7 +937,7 @@ export default function FriendProfileScreen() {
                                 return (
                                   <View
                                     key={`spacer-${rowKey}-${slotIdx}`}
-                                    className="flex-1"
+                                    className="min-w-0 flex-1"
                                   />
                                 );
                               }
@@ -963,7 +963,7 @@ export default function FriendProfileScreen() {
                                   ) : null}
                                 </View>
                                 <View
-                                  className={`max-w-full flex-row items-center gap-1 self-start rounded-pill px-1 py-1 ${statusToken.bgClassName}`}
+                                  className={`max-w-full flex-row items-center gap-1 self-start rounded-pill px-2 py-1 ${statusToken.bgClassName}`}
                                 >
                                   <StatusIcon
                                     name={statusToken.iconName}

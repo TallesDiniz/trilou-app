@@ -48,7 +48,11 @@ function renderSidebarIcon(
 
 const TAB_ROUTES: Record<
   TabRouteName,
-  '/(tabs)' | '/(tabs)/biblioteca' | '/(tabs)/adicionar' | '/(tabs)/resumo' | '/(tabs)/perfil'
+  | '/(tabs)'
+  | '/(tabs)/biblioteca'
+  | '/(tabs)/adicionar'
+  | '/(tabs)/resumo'
+  | '/(tabs)/perfil'
 > = {
   index: '/(tabs)',
   biblioteca: '/(tabs)/biblioteca',
@@ -59,6 +63,7 @@ const TAB_ROUTES: Record<
 
 interface TrilouSidebarFrameProps {
   readonly testID: string;
+  readonly mode: 'tabs' | 'navigation';
   readonly items: readonly NavTabConfig[];
   readonly activeTabName: string | null;
   readonly isSettingsActive?: boolean;
@@ -72,6 +77,7 @@ interface TrilouSidebarFrameProps {
 
 function TrilouSidebarFrame({
   testID,
+  mode,
   items,
   activeTabName,
   isSettingsActive = false,
@@ -87,10 +93,13 @@ function TrilouSidebarFrame({
   const auth = useOptionalAuth();
   const profile = auth?.profile ?? null;
 
+  const isTabsMode = mode === 'tabs';
   const regularItems = items.filter((tab) => !tab.featured);
   const featuredConfig = items.find((tab) => tab.featured);
   const isFeaturedFocused =
-    Boolean(featuredConfig) && activeTabName === featuredConfig?.name;
+    isTabsMode &&
+    Boolean(featuredConfig) &&
+    activeTabName === featuredConfig?.name;
 
   return (
     <View
@@ -113,22 +122,22 @@ function TrilouSidebarFrame({
         </Text>
       </Pressable>
 
-      {/* Lista semântica ARIA contendo apenas role="tab" (4 itens + CTA Adicionar) */}
+      {/* Em modo tabs mantém estritamente tablist/tab; em modo navigation usa lista de links */}
       <View
-        accessibilityRole="tablist"
-        accessibilityLabel="Abas principais"
-        testID="sidebar-tablist"
+        accessibilityRole={isTabsMode ? 'tablist' : undefined}
+        accessibilityLabel={isTabsMode ? 'Abas principais' : 'Seções principais'}
+        testID={isTabsMode ? 'sidebar-tablist' : 'sidebar-nav-list'}
         className="gap-1"
       >
         {regularItems.map((config) => {
-          const isFocused = activeTabName === config.name;
+          const isFocused = isTabsMode && activeTabName === config.name;
 
           return (
             <Pressable
               key={config.name}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isFocused }}
-              aria-selected={isFocused}
+              accessibilityRole={isTabsMode ? 'tab' : 'link'}
+              accessibilityState={isTabsMode ? { selected: isFocused } : undefined}
+              aria-selected={isTabsMode ? isFocused : undefined}
               accessibilityLabel={getAccessibilityLabel(config)}
               testID={`tab-${config.name}`}
               onPress={() => onTabPress(config, isFocused)}
@@ -164,9 +173,11 @@ function TrilouSidebarFrame({
             <AnimatedPressable
               scaleTo={MOTION_SCALE.buttonPress}
               containerClassName="w-full"
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isFeaturedFocused }}
-              aria-selected={isFeaturedFocused}
+              accessibilityRole={isTabsMode ? 'tab' : 'link'}
+              accessibilityState={
+                isTabsMode ? { selected: isFeaturedFocused } : undefined
+              }
+              aria-selected={isTabsMode ? isFeaturedFocused : undefined}
               accessibilityLabel={getAccessibilityLabel(featuredConfig)}
               testID={`tab-${featuredConfig.name}`}
               onPress={() => onTabPress(featuredConfig, isFeaturedFocused)}
@@ -199,7 +210,6 @@ function TrilouSidebarFrame({
           onPress={onSettingsPress}
           accessibilityRole="button"
           accessibilityLabel="Abrir configurações"
-          accessibilityState={isSettingsActive ? { selected: true } : undefined}
           aria-current={isSettingsActive ? 'page' : undefined}
           testID="sidebar-configuracoes-button"
           className={`min-h-[44px] flex-row items-center gap-4 rounded-pill px-3 py-2 hover:bg-surface-elevated active:bg-surface-elevated ${
@@ -302,6 +312,7 @@ export function TrilouSidebar({
   return (
     <TrilouSidebarFrame
       testID="trilou-sidebar"
+      mode="tabs"
       items={items}
       activeTabName={activeTabName}
       getAccessibilityLabel={(tab) => {
@@ -358,6 +369,7 @@ export function DesktopStandaloneSidebar({
   return (
     <TrilouSidebarFrame
       testID="desktop-standalone-sidebar"
+      mode="navigation"
       items={NAV_TABS}
       activeTabName={null}
       isSettingsActive={isSettingsActive}

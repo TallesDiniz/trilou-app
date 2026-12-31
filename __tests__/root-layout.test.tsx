@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from '@testing-library/react-native';
+import { fireEvent, render, within } from '@testing-library/react-native';
 
 import RootLayout from '@/app/_layout';
 
@@ -18,6 +18,7 @@ jest.mock('expo-font', () => ({
   useFonts: jest.fn(() => [true, null]),
 }));
 
+const mockNavigate = jest.fn();
 let mockSegments: string[] = ['(tabs)'];
 let mockAuthStatus: 'unauthenticated' | 'authenticated' = 'unauthenticated';
 let mockViewportWidth = 390;
@@ -34,7 +35,11 @@ jest.mock('expo-router', () => {
 
   return {
     Stack: MockStack,
-    router: { replace: jest.fn(), navigate: jest.fn(), push: jest.fn() },
+    router: {
+      replace: jest.fn(),
+      navigate: (...args: unknown[]) => mockNavigate(...args),
+      push: jest.fn(),
+    },
     useSegments: () => mockSegments,
   };
 });
@@ -100,6 +105,7 @@ jest.mock('@/lib/theme', () => ({
 
 describe('RootLayout (UX-02 & UX-03)', () => {
   beforeEach(() => {
+    mockNavigate.mockClear();
     mockSegments = ['(tabs)'];
     mockAuthStatus = 'unauthenticated';
     mockViewportWidth = 390;
@@ -120,25 +126,50 @@ describe('RootLayout (UX-02 & UX-03)', () => {
     );
   });
 
-  it('exibe DesktopStandaloneSidebar em /configuracoes no desktop com item ativo', async () => {
+  it('exibe DesktopStandaloneSidebar em /configuracoes no desktop com ARIA válida', async () => {
     mockAuthStatus = 'authenticated';
     mockSegments = ['configuracoes'];
     mockViewportWidth = 1280;
 
     const { getByTestId } = await render(<RootLayout />);
-    expect(getByTestId('desktop-standalone-sidebar')).toBeTruthy();
-    const settingsBtn = getByTestId('sidebar-configuracoes-button');
+    const sidebar = getByTestId('desktop-standalone-sidebar');
+    const scoped = within(sidebar);
+
+    expect(scoped.queryByTestId('sidebar-tablist')).toBeNull();
+    expect(scoped.getByTestId('sidebar-nav-list')).toBeTruthy();
+
+    const settingsBtn = scoped.getByTestId('sidebar-configuracoes-button');
     expect(settingsBtn.props['aria-current']).toBe('page');
-    expect(settingsBtn.props.accessibilityState).toMatchObject({
-      selected: true,
-    });
+    expect(settingsBtn.props.accessibilityState?.selected).toBeUndefined();
+
+    const bibliotecaLink = scoped.getByTestId('tab-biblioteca');
+    expect(bibliotecaLink.props.accessibilityRole).toBe('link');
+    expect(bibliotecaLink.props['aria-selected']).toBeUndefined();
+
+    await fireEvent.press(bibliotecaLink);
+    expect(mockNavigate).toHaveBeenCalledWith('/(tabs)/biblioteca');
   });
 
-  it('não exibe DesktopStandaloneSidebar em (tabs) nem no mobile', async () => {
+  it('exibe sidebar em /social sem aria-current em Configurações e não exibe em segments vazio, (tabs) ou mobile', async () => {
     mockAuthStatus = 'authenticated';
-    mockSegments = ['(tabs)'];
     mockViewportWidth = 1280;
 
+    mockSegments = ['social'];
+    const socialView = await render(<RootLayout />);
+    const socialSidebar = socialView.getByTestId('desktop-standalone-sidebar');
+    expect(
+      within(socialSidebar).getByTestId('sidebar-configuracoes-button').props[
+        'aria-current'
+      ]
+    ).toBeUndefined();
+    await socialView.unmount();
+
+    mockSegments = [];
+    const emptyView = await render(<RootLayout />);
+    expect(emptyView.queryByTestId('desktop-standalone-sidebar')).toBeNull();
+    await emptyView.unmount();
+
+    mockSegments = ['(tabs)'];
     const tabsView = await render(<RootLayout />);
     expect(tabsView.queryByTestId('desktop-standalone-sidebar')).toBeNull();
     await tabsView.unmount();

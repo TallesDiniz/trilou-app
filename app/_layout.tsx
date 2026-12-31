@@ -17,6 +17,14 @@ import { resolveAuthRedirect } from '@/lib/auth-schemas';
 import { useResponsiveLayout } from '@/lib/responsive';
 import { ThemeProvider, useTheme } from '@/lib/theme';
 
+const STANDALONE_SIDEBAR_SEGMENTS = new Set([
+  'jornada',
+  'social',
+  'bloqueados',
+  'configuracoes',
+  'u',
+]);
+
 function RootNavigator() {
   const { isDark, setThemePreference } = useTheme();
   const { isDesktop } = useResponsiveLayout();
@@ -98,14 +106,11 @@ function RootNavigator() {
     );
   }
 
-  const inTabsGroup = firstSegment === '(tabs)';
   const showStandaloneDesktopSidebar =
     isDesktop &&
     status === 'authenticated' &&
     !redirectTarget &&
-    !inAuthGroup &&
-    !isCallbackRoute &&
-    !inTabsGroup;
+    Boolean(firstSegment && STANDALONE_SIDEBAR_SEGMENTS.has(firstSegment));
 
   return (
     <View className="flex-1 bg-background">

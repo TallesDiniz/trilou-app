@@ -285,8 +285,8 @@ export default function EntrarScreen() {
                 accessibilityState={{ disabled: isBusy, busy: submitting }}
                 aria-busy={submitting}
                 testID="login-submit-button"
-                className={`mt-1 min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3 hover:opacity-90 active:opacity-85 ${
-                  isBusy ? 'opacity-75' : ''
+                className={`mt-1 min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3 ${
+                  isBusy ? 'opacity-75' : 'hover:opacity-90 active:opacity-85'
                 }`}
               >
                 {submitting ? (

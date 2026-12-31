@@ -61,7 +61,7 @@ type SaveStage = 'idle' | 'uploading' | 'saving';
 export default function AdicionarScreen() {
   const insets = useSafeAreaInsets();
   const { isDark, colors, brand } = useTheme();
-  const { isDesktop } = useResponsiveLayout();
+  const { isDesktop, isWideDesktop } = useResponsiveLayout();
   const auth = useOptionalAuth();
   const containerMaxWidth = isDesktop
     ? DESKTOP_MAX_WIDTH_CLASS.grid
@@ -271,14 +271,14 @@ export default function AdicionarScreen() {
     <View className="gap-2">
       <View
         className={
-          isDesktop
+          isWideDesktop
             ? 'gap-4 rounded-card border border-border bg-surface p-4'
             : 'flex-row items-center gap-4 rounded-card border border-border bg-surface p-4'
         }
       >
         <View
           className={
-            isDesktop
+            isWideDesktop
               ? 'aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-cover border border-dashed border-border bg-surface-elevated'
               : 'aspect-[2/3] w-20 items-center justify-center overflow-hidden rounded-cover border border-dashed border-border bg-surface-elevated'
           }
@@ -295,7 +295,7 @@ export default function AdicionarScreen() {
           ) : (
             <View className="items-center gap-1">
               <ImagePlus
-                size={isDesktop ? 28 : 22}
+                size={isWideDesktop ? 28 : 22}
                 color={colors.textSecondary}
                 strokeWidth={1.75}
               />
@@ -306,7 +306,7 @@ export default function AdicionarScreen() {
           )}
         </View>
 
-        <View className={isDesktop ? 'gap-2' : 'flex-1 gap-2'}>
+        <View className={isWideDesktop ? 'gap-2' : 'flex-1 gap-2'}>
           <Text className="font-body-medium text-label-md text-text-primary">
             {saveStage === 'uploading' ? 'Enviando capa...' : 'Capa (opcional)'}
           </Text>
@@ -449,10 +449,10 @@ export default function AdicionarScreen() {
 
         <View
           className={
-            isDesktop ? 'flex-row items-start gap-6' : 'gap-5'
+            isWideDesktop ? 'flex-row items-start gap-6' : 'gap-5'
           }
         >
-          {isDesktop ? (
+          {isWideDesktop ? (
             <View
               testID="add-desktop-cover-column"
               className="w-[260px] shrink-0 gap-3"
@@ -461,7 +461,7 @@ export default function AdicionarScreen() {
             </View>
           ) : null}
 
-          <View className={isDesktop ? 'min-w-0 flex-1 gap-5' : 'gap-5'}>
+          <View className={isWideDesktop ? 'min-w-0 flex-1 gap-5' : 'gap-5'}>
             {/* Indicação de campos obrigatórios */}
             <View className="flex-row items-center gap-3 rounded-card border border-border bg-surface-elevated px-4 py-3">
               <Info size={16} color={colors.textSecondary} strokeWidth={2} />
@@ -479,7 +479,7 @@ export default function AdicionarScreen() {
               </Text>
             </View>
 
-            {!isDesktop ? coverBlock : null}
+            {!isWideDesktop ? coverBlock : null}
 
         {/* Seletor obrigatório de Tipo */}
         <View className="gap-2">
@@ -509,7 +509,9 @@ export default function AdicionarScreen() {
                   aria-checked={selected}
                   testID={`add-tipo-${item.key}`}
                   className={`min-h-[44px] flex-row items-center gap-2 rounded-pill border px-4 py-2 ${
-                    selected ? activeChipClass : 'border-border bg-surface'
+                    selected
+                      ? `${activeChipClass} hover:opacity-90`
+                      : 'border-border bg-surface hover:border-tab-active/50'
                   }`}
                 >
                   <MediaTypeIcon
@@ -983,8 +985,8 @@ export default function AdicionarScreen() {
             accessibilityState={{ disabled: isBusy, busy: isBusy }}
             aria-busy={isBusy}
             testID="add-submit-button"
-            className={`min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3 hover:opacity-90 active:opacity-85 ${
-              isBusy ? 'opacity-75' : ''
+            className={`min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3 ${
+              isBusy ? 'opacity-75' : 'hover:opacity-90 active:opacity-85'
             }`}
           >
             {isBusy ? (
