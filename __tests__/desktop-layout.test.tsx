@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
 
 import TabsLayout from '@/app/(tabs)/_layout';
+import AdicionarScreen from '@/app/(tabs)/adicionar';
 import BibliotecaScreen from '@/app/(tabs)/biblioteca';
 import InicioScreen from '@/app/(tabs)/index';
 import ResumoScreen from '@/app/(tabs)/resumo';
@@ -412,5 +413,37 @@ describe('Layout Desktop Responsivo (Tarefa 2.1)', () => {
       mobileResumo.getByTestId('resumo-covers-grid').props.children[0].props
         .children
     ).toHaveLength(3);
+  });
+
+  it('Adicionar exibe coluna lateral de capa em desktop largo (1280px) e coluna única em 1024px e 390px', async () => {
+    mockViewportWidth = 1280;
+    const wideView = await render(
+      <ThemeProvider initialPreference="light">
+        <AdicionarScreen />
+      </ThemeProvider>
+    );
+    expect(wideView.getByTestId('add-desktop-cover-column')).toBeTruthy();
+    await wideView.unmount();
+
+    mockViewportWidth = 1024;
+    const compactDesktopView = await render(
+      <ThemeProvider initialPreference="light">
+        <AdicionarScreen />
+      </ThemeProvider>
+    );
+    expect(
+      compactDesktopView.queryByTestId('add-desktop-cover-column')
+    ).toBeNull();
+    expect(compactDesktopView.getByTestId('add-cover-button')).toBeTruthy();
+    await compactDesktopView.unmount();
+
+    mockViewportWidth = 390;
+    const mobileView = await render(
+      <ThemeProvider initialPreference="light">
+        <AdicionarScreen />
+      </ThemeProvider>
+    );
+    expect(mobileView.queryByTestId('add-desktop-cover-column')).toBeNull();
+    expect(mobileView.getByTestId('add-cover-button')).toBeTruthy();
   });
 });

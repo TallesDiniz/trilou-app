@@ -78,7 +78,7 @@ export function LibraryCard({ entry }: LibraryCardProps) {
       accessibilityRole="button"
       accessibilityLabel={`Abrir detalhes de ${entry.titulo}, ${statusToken.label}`}
       testID={`library-card-${entry.jornadaId}`}
-      className="flex-1 gap-2 rounded-card border border-border bg-surface p-3 active:opacity-90"
+      className="flex-1 gap-2 rounded-card border border-border bg-surface p-3 hover:border-tab-active/50 active:opacity-90"
     >
       {/* Capa 2:3 protagonista com badge de status e indicador de privacidade */}
       <View className="relative w-full">

@@ -32,7 +32,11 @@ import {
   type LibraryEntry,
   type LibraryFilters,
 } from '@/lib/library-schemas';
-import { chunkIntoColumns, useResponsiveLayout } from '@/lib/responsive';
+import {
+  DESKTOP_MAX_WIDTH_CLASS,
+  chunkIntoColumns,
+  useResponsiveLayout,
+} from '@/lib/responsive';
 import { useTheme } from '@/lib/theme';
 
 const SKELETON_ROW_INDICES = [0, 1] as const;
@@ -148,7 +152,9 @@ export default function BibliotecaScreen() {
     [libraryColumns]
   );
 
-  const containerMaxWidth = isDesktop ? 'max-w-[935px]' : 'max-w-2xl';
+  const containerMaxWidth = isDesktop
+    ? DESKTOP_MAX_WIDTH_CLASS.grid
+    : DESKTOP_MAX_WIDTH_CLASS.reading;
 
   const activeFilters = hasActiveLibraryFilters(filters);
   const countLabel =

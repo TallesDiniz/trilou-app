@@ -85,8 +85,8 @@ export function LibraryFiltersBar({
           testID="filter-tipo-todos"
           className={`min-h-[44px] items-center justify-center rounded-pill border px-4 py-2 ${
             filters.tipo === 'todos'
-              ? activeChipClass
-              : 'border-border bg-surface'
+              ? `${activeChipClass} hover:opacity-90`
+              : 'border-border bg-surface hover:border-tab-active/50'
           }`}
         >
           <Text
@@ -112,7 +112,9 @@ export function LibraryFiltersBar({
               aria-pressed={selected}
               testID={`filter-tipo-${item.key}`}
               className={`min-h-[44px] items-center justify-center rounded-pill border px-4 py-2 ${
-                selected ? activeChipClass : 'border-border bg-surface'
+                selected
+                  ? `${activeChipClass} hover:opacity-90`
+                  : 'border-border bg-surface hover:border-tab-active/50'
               }`}
             >
               <Text
@@ -142,7 +144,7 @@ export function LibraryFiltersBar({
           }}
           aria-expanded={openMenu === 'status'}
           testID="filter-status-trigger"
-          className={`min-h-[44px] flex-row items-center gap-2 rounded-pill border bg-surface-elevated px-4 py-2 ${
+          className={`min-h-[44px] flex-row items-center gap-2 rounded-pill border bg-surface-elevated px-4 py-2 hover:border-tab-active/50 ${
             filters.status !== 'todos' || openMenu === 'status'
               ? 'border-tab-active'
               : 'border-border'
@@ -175,7 +177,7 @@ export function LibraryFiltersBar({
           }}
           aria-expanded={openMenu === 'periodo'}
           testID="filter-periodo-trigger"
-          className={`min-h-[44px] flex-row items-center gap-2 rounded-pill border bg-surface-elevated px-4 py-2 ${
+          className={`min-h-[44px] flex-row items-center gap-2 rounded-pill border bg-surface-elevated px-4 py-2 hover:border-tab-active/50 ${
             filters.periodo !== 'todos' || openMenu === 'periodo'
               ? 'border-tab-active'
               : 'border-border'
@@ -205,7 +207,7 @@ export function LibraryFiltersBar({
             accessibilityRole="button"
             accessibilityLabel="Limpar filtros"
             testID="filter-reset-button"
-            className="min-h-[44px] flex-row items-center gap-1 rounded-pill border border-border bg-surface px-3 py-2"
+            className="min-h-[44px] flex-row items-center gap-1 rounded-pill border border-border bg-surface px-3 py-2 hover:border-tab-active/50"
           >
             <X size={14} color={colors.textSecondary} strokeWidth={2} />
             <Text className="font-body-medium text-label-sm text-text-secondary">

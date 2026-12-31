@@ -41,21 +41,22 @@ import {
   type FriendProfileDetail,
   type ReactionTipo,
 } from '@/lib/social-schemas';
+import {
+  DESKTOP_MAX_WIDTH_CLASS,
+  chunkIntoColumns,
+  useResponsiveLayout,
+} from '@/lib/responsive';
 import { formatRatingPtBr } from '@/lib/summary';
 import { useTheme } from '@/lib/theme';
 import { STATUS_TOKENS } from '@/lib/theme-tokens';
 
-function chunkIntoThree<T>(items: readonly T[]): [T, T | null, T | null][] {
-  const rows: [T, T | null, T | null][] = [];
-  for (let i = 0; i < items.length; i += 3) {
-    rows.push([items[i]!, items[i + 1] ?? null, items[i + 2] ?? null]);
-  }
-  return rows;
-}
-
 export default function FriendProfileScreen() {
   const insets = useSafeAreaInsets();
   const { isDark, colors, brand } = useTheme();
+  const { isDesktop, libraryColumns } = useResponsiveLayout();
+  const containerMaxWidth = isDesktop
+    ? DESKTOP_MAX_WIDTH_CLASS.grid
+    : DESKTOP_MAX_WIDTH_CLASS.reading;
   const auth = useOptionalAuth();
   const params = useLocalSearchParams<{ username?: string | string[] }>();
 
@@ -239,8 +240,13 @@ export default function FriendProfileScreen() {
   );
 
   const journeyRows = useMemo(
-    () => chunkIntoThree<FriendJourneyCard>(detail?.journeys ?? []),
-    [detail?.journeys]
+    () => chunkIntoColumns<FriendJourneyCard>(detail?.journeys ?? [], libraryColumns),
+    [detail?.journeys, libraryColumns]
+  );
+
+  const skeletonCols = useMemo(
+    () => Array.from({ length: libraryColumns }, (_, idx) => idx),
+    [libraryColumns]
   );
 
   const handleBack = () => {
@@ -470,7 +476,9 @@ export default function FriendProfileScreen() {
         className="border-b border-border bg-surface"
         style={{ paddingTop: insets.top }}
       >
-        <View className="mx-auto w-full max-w-2xl flex-row items-center justify-between gap-2 px-4 py-3">
+        <View
+          className={`mx-auto w-full ${containerMaxWidth} flex-row items-center justify-between gap-2 px-4 py-3`}
+        >
           <Pressable
             onPress={handleBack}
             accessibilityRole="button"
@@ -513,7 +521,7 @@ export default function FriendProfileScreen() {
 
       <ScrollView
         className="flex-1 bg-background"
-        contentContainerClassName="mx-auto w-full max-w-2xl flex-grow gap-4 px-4 py-4 pb-8"
+        contentContainerClassName={`mx-auto w-full ${containerMaxWidth} flex-grow gap-4 px-4 py-4 pb-8`}
       >
         {scopedUi.actionError ? (
           <View
@@ -559,8 +567,8 @@ export default function FriendProfileScreen() {
               </View>
               <SkeletonShimmer className="h-11 w-full rounded-pill bg-surface-elevated" />
             </View>
-            <View className="flex-row gap-3">
-              {[0, 1, 2].map((idx) => (
+            <View className="flex-row gap-2">
+              {skeletonCols.map((idx) => (
                 <View key={idx} className="flex-1">
                   <SkeletonShimmer className="aspect-[2/3] w-full rounded-cover border border-border bg-surface-elevated" />
                 </View>
@@ -893,7 +901,7 @@ export default function FriendProfileScreen() {
               </View>
             ) : (
               <>
-                {/* Jornadas visíveis (grade 3 colunas com capas 2:3 protagonistas) */}
+                {/* Jornadas visíveis (grade responsiva 2/3/4 colunas com capas 2:3 protagonistas) */}
                 <View testID="friend-journeys-section" className="gap-3">
                   <View className="flex-row items-center justify-between gap-2">
                     <Text className="font-headline-semibold text-title-md text-text-primary">
@@ -917,20 +925,22 @@ export default function FriendProfileScreen() {
                     </View>
                   ) : (
                     <View testID="friend-journeys-grid" className="gap-3">
-                      {journeyRows.map(([first, second, third]) => (
-                        <View
-                          key={first.jornadaId}
-                          className="flex-row items-start gap-2"
-                        >
-                          {[first, second, third].map((card, slotIdx) => {
-                            if (!card) {
-                              return (
-                                <View
-                                  key={`spacer-${first.jornadaId}-${slotIdx}`}
-                                  className="flex-1"
-                                />
-                              );
-                            }
+                      {journeyRows.map((row, rowIdx) => {
+                        const rowKey = row[0]?.jornadaId ?? `row-${rowIdx}`;
+                        return (
+                          <View
+                            key={rowKey}
+                            className="flex-row items-start gap-2"
+                          >
+                            {row.map((card, slotIdx) => {
+                              if (!card) {
+                                return (
+                                  <View
+                                    key={`spacer-${rowKey}-${slotIdx}`}
+                                    className="min-w-0 flex-1"
+                                  />
+                                );
+                              }
                             const statusToken = STATUS_TOKENS[card.status];
                             return (
                               <View
@@ -953,7 +963,7 @@ export default function FriendProfileScreen() {
                                   ) : null}
                                 </View>
                                 <View
-                                  className={`max-w-full flex-row items-center gap-1 self-start rounded-pill px-1 py-1 ${statusToken.bgClassName}`}
+                                  className={`max-w-full flex-row items-center gap-1 self-start rounded-pill px-2 py-1 ${statusToken.bgClassName}`}
                                 >
                                   <StatusIcon
                                     name={statusToken.iconName}
@@ -976,8 +986,9 @@ export default function FriendProfileScreen() {
                               </View>
                             );
                           })}
-                        </View>
-                      ))}
+                          </View>
+                        );
+                      })}
                     </View>
                   )}
                 </View>

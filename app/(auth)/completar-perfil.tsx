@@ -311,7 +311,7 @@ export default function CompletarPerfilScreen() {
             aria-busy={submitting}
             testID="complete-profile-submit-button"
             className={`mt-1 min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3 ${
-              submitting ? 'opacity-75' : ''
+              submitting ? 'opacity-75' : 'hover:opacity-90 active:opacity-85'
             }`}
           >
             {submitting ? (

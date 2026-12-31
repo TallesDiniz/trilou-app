@@ -49,6 +49,10 @@ import {
   type ItemTipo,
   type ItemUnidade,
 } from '@/lib/library-schemas';
+import {
+  DESKTOP_MAX_WIDTH_CLASS,
+  useResponsiveLayout,
+} from '@/lib/responsive';
 import { useTheme } from '@/lib/theme';
 import { STATUS_LIST, type StatusKey } from '@/lib/theme-tokens';
 
@@ -57,7 +61,11 @@ type SaveStage = 'idle' | 'uploading' | 'saving';
 export default function AdicionarScreen() {
   const insets = useSafeAreaInsets();
   const { isDark, colors, brand } = useTheme();
+  const { isDesktop, isWideDesktop } = useResponsiveLayout();
   const auth = useOptionalAuth();
+  const containerMaxWidth = isDesktop
+    ? DESKTOP_MAX_WIDTH_CLASS.grid
+    : DESKTOP_MAX_WIDTH_CLASS.reading;
 
   const titleInputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -259,6 +267,133 @@ export default function AdicionarScreen() {
     }
   };
 
+  const coverBlock = (
+    <View className="gap-2">
+      <View
+        className={
+          isWideDesktop
+            ? 'gap-4 rounded-card border border-border bg-surface p-4'
+            : 'flex-row items-center gap-4 rounded-card border border-border bg-surface p-4'
+        }
+      >
+        <View
+          className={
+            isWideDesktop
+              ? 'aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-cover border border-dashed border-border bg-surface-elevated'
+              : 'aspect-[2/3] w-20 items-center justify-center overflow-hidden rounded-cover border border-dashed border-border bg-surface-elevated'
+          }
+        >
+          {saveStage === 'uploading' ? (
+            <ActivityIndicator size="small" color={colors.tabActive} />
+          ) : cover ? (
+            <Image
+              source={{ uri: cover.uri }}
+              accessibilityLabel="Pré-visualização da capa"
+              resizeMode="cover"
+              className="h-full w-full"
+            />
+          ) : (
+            <View className="items-center gap-1">
+              <ImagePlus
+                size={isWideDesktop ? 28 : 22}
+                color={colors.textSecondary}
+                strokeWidth={1.75}
+              />
+              <Text className="font-body text-label-sm text-text-secondary">
+                2:3
+              </Text>
+            </View>
+          )}
+        </View>
+
+        <View className={isWideDesktop ? 'gap-2' : 'flex-1 gap-2'}>
+          <Text className="font-body-medium text-label-md text-text-primary">
+            {saveStage === 'uploading' ? 'Enviando capa...' : 'Capa (opcional)'}
+          </Text>
+
+          {saveStage === 'uploading' && cover ? (
+            <View className="gap-2">
+              <View className="h-2 w-full overflow-hidden rounded-pill bg-surface-elevated">
+                <View className="h-full w-2/3 rounded-pill bg-tab-active" />
+              </View>
+              <Text
+                numberOfLines={1}
+                className="font-body text-label-sm text-text-secondary"
+              >
+                {cover.fileName}
+                {cover.fileSize
+                  ? ` · ${formatFileSizePtBr(cover.fileSize)}`
+                  : ''}
+              </Text>
+            </View>
+          ) : (
+            <>
+              <View className="flex-row flex-wrap items-center gap-2">
+                <Pressable
+                  onPress={() => void handlePickCover()}
+                  disabled={isBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    cover ? 'Trocar imagem de capa' : 'Adicionar capa'
+                  }
+                  testID="add-cover-button"
+                  className="min-h-[44px] flex-row items-center gap-2 rounded-pill border border-border bg-surface-elevated px-4 py-2 hover:border-tab-active/50 active:opacity-80"
+                >
+                  <Upload
+                    size={16}
+                    color={colors.textPrimary}
+                    strokeWidth={2}
+                  />
+                  <Text className="font-body-medium text-label-md text-text-primary">
+                    {cover ? 'Trocar capa' : 'Adicionar capa'}
+                  </Text>
+                </Pressable>
+
+                {cover ? (
+                  <Pressable
+                    onPress={() => {
+                      setCover(null);
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        capa: undefined,
+                      }));
+                    }}
+                    disabled={isBusy}
+                    accessibilityRole="button"
+                    accessibilityLabel="Remover capa selecionada"
+                    testID="remove-cover-button"
+                    className="min-h-[44px] min-w-[44px] items-center justify-center rounded-pill border border-border bg-surface hover:border-error/60"
+                  >
+                    <Trash2 size={16} color={colors.error} strokeWidth={2} />
+                  </Pressable>
+                ) : null}
+              </View>
+
+              <Text className="font-body text-label-sm text-text-secondary">
+                {cover
+                  ? `${cover.fileName}${
+                      cover.fileSize
+                        ? ` · ${formatFileSizePtBr(cover.fileSize)}`
+                        : ''
+                    }`
+                  : 'JPG, PNG ou WebP · até 2 MB'}
+              </Text>
+            </>
+          )}
+        </View>
+      </View>
+
+      {fieldErrors.capa ? (
+        <View testID="add-cover-error" className="flex-row items-center gap-2">
+          <AlertCircle size={16} color={colors.error} strokeWidth={2} />
+          <Text className="flex-1 font-body-medium text-label-sm text-error">
+            {fieldErrors.capa}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -269,14 +404,16 @@ export default function AdicionarScreen() {
         className="border-b border-border bg-surface"
         style={{ paddingTop: insets.top }}
       >
-        <View className="mx-auto w-full max-w-2xl flex-row items-center justify-between gap-3 px-4 py-3">
+        <View
+          className={`mx-auto w-full ${containerMaxWidth} flex-row items-center justify-between gap-3 px-4 py-3`}
+        >
           <Pressable
             onPress={() => router.navigate('/(tabs)/biblioteca')}
             disabled={isBusy}
             accessibilityRole="button"
             accessibilityLabel="Fechar e voltar para Biblioteca"
             testID="add-close-button"
-            className="min-h-[44px] min-w-[44px] items-center justify-center rounded-pill active:bg-surface-elevated"
+            className="min-h-[44px] min-w-[44px] items-center justify-center rounded-pill hover:bg-surface-elevated active:bg-surface-elevated"
           >
             <X size={20} color={colors.textPrimary} strokeWidth={2} />
           </Pressable>
@@ -295,7 +432,7 @@ export default function AdicionarScreen() {
       <ScrollView
         className="flex-1 bg-background"
         keyboardShouldPersistTaps="handled"
-        contentContainerClassName="mx-auto w-full max-w-2xl gap-5 px-4 py-4 pb-8"
+        contentContainerClassName={`mx-auto w-full ${containerMaxWidth} gap-5 px-4 py-4 pb-8`}
       >
         {/* Banner de erro no topo (anúncio acessível fica exclusivamente no rodapé fixo) */}
         {formError ? (
@@ -310,140 +447,39 @@ export default function AdicionarScreen() {
           </View>
         ) : null}
 
-        {/* Indicação de campos obrigatórios */}
-        <View className="flex-row items-center gap-3 rounded-card border border-border bg-surface-elevated px-4 py-3">
-          <Info size={16} color={colors.textSecondary} strokeWidth={2} />
-          <Text className="flex-1 font-body text-body-sm text-text-secondary">
-            Apenas{' '}
-            <Text className="font-body-medium text-text-primary">Tipo</Text>,{' '}
-            <Text className="font-body-medium text-text-primary">Título</Text> e{' '}
-            <Text className="font-body-medium text-text-primary">Status</Text>{' '}
-            são obrigatórios.
-          </Text>
-        </View>
-
-        {/* Bloco de capa opcional 2:3 */}
-        <View className="gap-2">
-          <View className="flex-row items-center gap-4 rounded-card border border-border bg-surface p-4">
-            <View className="aspect-[2/3] w-20 items-center justify-center overflow-hidden rounded-cover border border-dashed border-border bg-surface-elevated">
-              {saveStage === 'uploading' ? (
-                <ActivityIndicator size="small" color={colors.tabActive} />
-              ) : cover ? (
-                <Image
-                  source={{ uri: cover.uri }}
-                  accessibilityLabel="Pré-visualização da capa"
-                  resizeMode="cover"
-                  className="h-full w-full"
-                />
-              ) : (
-                <View className="items-center gap-1">
-                  <ImagePlus
-                    size={22}
-                    color={colors.textSecondary}
-                    strokeWidth={1.75}
-                  />
-                  <Text className="font-body text-label-sm text-text-secondary">
-                    2:3
-                  </Text>
-                </View>
-              )}
-            </View>
-
-            <View className="flex-1 gap-2">
-              <Text className="font-body-medium text-label-md text-text-primary">
-                {saveStage === 'uploading'
-                  ? 'Enviando capa...'
-                  : 'Capa (opcional)'}
-              </Text>
-
-              {saveStage === 'uploading' && cover ? (
-                <View className="gap-2">
-                  <View className="h-2 w-full overflow-hidden rounded-pill bg-surface-elevated">
-                    <View className="h-full w-2/3 rounded-pill bg-tab-active" />
-                  </View>
-                  <Text
-                    numberOfLines={1}
-                    className="font-body text-label-sm text-text-secondary"
-                  >
-                    {cover.fileName}
-                    {cover.fileSize
-                      ? ` · ${formatFileSizePtBr(cover.fileSize)}`
-                      : ''}
-                  </Text>
-                </View>
-              ) : (
-                <>
-                  <View className="flex-row flex-wrap items-center gap-2">
-                    <Pressable
-                      onPress={() => void handlePickCover()}
-                      disabled={isBusy}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        cover ? 'Trocar imagem de capa' : 'Adicionar capa'
-                      }
-                      testID="add-cover-button"
-                      className="min-h-[44px] flex-row items-center gap-2 rounded-pill border border-border bg-surface-elevated px-4 py-2 active:opacity-80"
-                    >
-                      <Upload
-                        size={16}
-                        color={colors.textPrimary}
-                        strokeWidth={2}
-                      />
-                      <Text className="font-body-medium text-label-md text-text-primary">
-                        {cover ? 'Trocar capa' : 'Adicionar capa'}
-                      </Text>
-                    </Pressable>
-
-                    {cover ? (
-                      <Pressable
-                        onPress={() => {
-                          setCover(null);
-                          setFieldErrors((prev) => ({
-                            ...prev,
-                            capa: undefined,
-                          }));
-                        }}
-                        disabled={isBusy}
-                        accessibilityRole="button"
-                        accessibilityLabel="Remover capa selecionada"
-                        testID="remove-cover-button"
-                        className="min-h-[44px] min-w-[44px] items-center justify-center rounded-pill border border-border bg-surface"
-                      >
-                        <Trash2
-                          size={16}
-                          color={colors.error}
-                          strokeWidth={2}
-                        />
-                      </Pressable>
-                    ) : null}
-                  </View>
-
-                  <Text className="font-body text-label-sm text-text-secondary">
-                    {cover
-                      ? `${cover.fileName}${
-                          cover.fileSize
-                            ? ` · ${formatFileSizePtBr(cover.fileSize)}`
-                            : ''
-                        }`
-                      : 'JPG, PNG ou WebP · até 2 MB'}
-                  </Text>
-                </>
-              )}
-            </View>
-          </View>
-
-          {fieldErrors.capa ? (
+        <View
+          className={
+            isWideDesktop ? 'flex-row items-start gap-6' : 'gap-5'
+          }
+        >
+          {isWideDesktop ? (
             <View
-              testID="add-cover-error"
-              className="flex-row items-center gap-2"
+              testID="add-desktop-cover-column"
+              className="w-[260px] shrink-0 gap-3"
             >
-              <AlertCircle size={16} color={colors.error} strokeWidth={2} />
-              <Text className="flex-1 font-body-medium text-label-sm text-error">
-                {fieldErrors.capa}
-              </Text>
+              {coverBlock}
             </View>
           ) : null}
-        </View>
+
+          <View className={isWideDesktop ? 'min-w-0 flex-1 gap-5' : 'gap-5'}>
+            {/* Indicação de campos obrigatórios */}
+            <View className="flex-row items-center gap-3 rounded-card border border-border bg-surface-elevated px-4 py-3">
+              <Info size={16} color={colors.textSecondary} strokeWidth={2} />
+              <Text className="flex-1 font-body text-body-sm text-text-secondary">
+                Apenas{' '}
+                <Text className="font-body-medium text-text-primary">Tipo</Text>,{' '}
+                <Text className="font-body-medium text-text-primary">
+                  Título
+                </Text>{' '}
+                e{' '}
+                <Text className="font-body-medium text-text-primary">
+                  Status
+                </Text>{' '}
+                são obrigatórios.
+              </Text>
+            </View>
+
+            {!isWideDesktop ? coverBlock : null}
 
         {/* Seletor obrigatório de Tipo */}
         <View className="gap-2">
@@ -473,7 +509,9 @@ export default function AdicionarScreen() {
                   aria-checked={selected}
                   testID={`add-tipo-${item.key}`}
                   className={`min-h-[44px] flex-row items-center gap-2 rounded-pill border px-4 py-2 ${
-                    selected ? activeChipClass : 'border-border bg-surface'
+                    selected
+                      ? `${activeChipClass} hover:opacity-90`
+                      : 'border-border bg-surface hover:border-tab-active/50'
                   }`}
                 >
                   <MediaTypeIcon
@@ -908,12 +946,14 @@ export default function AdicionarScreen() {
               </View>
             </View>
           ) : null}
+            </View>
+          </View>
         </View>
       </ScrollView>
 
       {/* Rodapé fixo com botão Salvar item */}
       <View className="border-t border-border bg-surface px-4 py-3">
-        <View className="mx-auto w-full max-w-2xl gap-2">
+        <View className={`mx-auto w-full ${containerMaxWidth} gap-2`}>
           {formError ? (
             <Text
               accessibilityRole="alert"
@@ -946,7 +986,7 @@ export default function AdicionarScreen() {
             aria-busy={isBusy}
             testID="add-submit-button"
             className={`min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3 ${
-              isBusy ? 'opacity-75' : ''
+              isBusy ? 'opacity-75' : 'hover:opacity-90 active:opacity-85'
             }`}
           >
             {isBusy ? (

@@ -17,7 +17,13 @@ import type { TrilouTabBarProps } from './TrilouTabBar';
 import { useOptionalAuth } from '@/lib/auth';
 import { getUserInitials } from '@/lib/journey-schemas';
 import { MOTION_SCALE } from '@/lib/motion';
-import { getTabConfig, type TabIconName } from '@/lib/navigation';
+import {
+  NAV_TABS,
+  getTabConfig,
+  type NavTabConfig,
+  type TabIconName,
+  type TabRouteName,
+} from '@/lib/navigation';
 import { useTheme } from '@/lib/theme';
 
 function renderSidebarIcon(
@@ -40,70 +46,75 @@ function renderSidebarIcon(
   }
 }
 
-/**
- * Rail lateral fixa para desktop (>= 1024px) inspirada no Instagram Web e X Web:
- * fundo contínuo separado por borda 1px, itens espaçados sem caixas, CTA pílula
- * âmbar "+ Adicionar" (estilo "Postar"), atalho discreto Configurações no rodapé
- * (não é 6ª aba) e chip compacto da conta.
- */
-export function TrilouSidebar({
-  state,
-  descriptors,
-  emitter,
-  navigateToTab,
-}: TrilouTabBarProps) {
+const TAB_ROUTES: Record<
+  TabRouteName,
+  | '/(tabs)'
+  | '/(tabs)/biblioteca'
+  | '/(tabs)/adicionar'
+  | '/(tabs)/resumo'
+  | '/(tabs)/perfil'
+> = {
+  index: '/(tabs)',
+  biblioteca: '/(tabs)/biblioteca',
+  adicionar: '/(tabs)/adicionar',
+  resumo: '/(tabs)/resumo',
+  perfil: '/(tabs)/perfil',
+};
+
+interface TrilouSidebarFrameProps {
+  readonly testID: string;
+  readonly mode: 'tabs' | 'navigation';
+  readonly items: readonly NavTabConfig[];
+  readonly activeTabName: string | null;
+  readonly isSettingsActive?: boolean;
+  readonly getAccessibilityLabel: (tab: NavTabConfig) => string;
+  readonly onBrandPress: () => void;
+  readonly onTabPress: (tab: NavTabConfig, isFocused: boolean) => void;
+  readonly onTabLongPress?: (tab: NavTabConfig) => void;
+  readonly onSettingsPress: () => void;
+  readonly onProfilePress: () => void;
+}
+
+function TrilouSidebarFrame({
+  testID,
+  mode,
+  items,
+  activeTabName,
+  isSettingsActive = false,
+  getAccessibilityLabel,
+  onBrandPress,
+  onTabPress,
+  onTabLongPress,
+  onSettingsPress,
+  onProfilePress,
+}: TrilouSidebarFrameProps) {
   const { colors, brand, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const auth = useOptionalAuth();
   const profile = auth?.profile ?? null;
 
-  const emitAndNavigate = (routeKey: string, isFocused: boolean) => {
-    const event = emitter.emit({
-      type: 'tabPress',
-      target: routeKey,
-      canPreventDefault: true,
-    });
-
-    if (!isFocused && !event.defaultPrevented) {
-      navigateToTab(routeKey);
-    }
-  };
-
-  const featuredRouteIndex = state.routes.findIndex(
-    (route) => getTabConfig(route.name)?.featured
-  );
-  const featuredRoute =
-    featuredRouteIndex >= 0 ? state.routes[featuredRouteIndex] : undefined;
-  const featuredConfig = featuredRoute
-    ? getTabConfig(featuredRoute.name)
-    : undefined;
+  const isTabsMode = mode === 'tabs';
+  const regularItems = items.filter((tab) => !tab.featured);
+  const featuredConfig = items.find((tab) => tab.featured);
   const isFeaturedFocused =
-    featuredRouteIndex >= 0 && state.index === featuredRouteIndex;
-
-  const homeRouteIndex = state.routes.findIndex((r) => r.name === 'index');
-  const homeRoute = homeRouteIndex >= 0 ? state.routes[homeRouteIndex] : undefined;
-  const profileRouteIndex = state.routes.findIndex((r) => r.name === 'perfil');
-  const profileRoute =
-    profileRouteIndex >= 0 ? state.routes[profileRouteIndex] : undefined;
+    isTabsMode &&
+    Boolean(featuredConfig) &&
+    activeTabName === featuredConfig?.name;
 
   return (
     <View
-      testID="trilou-sidebar"
+      testID={testID}
       accessibilityLabel="Navegação principal"
       className="h-full w-[244px] shrink-0 border-r border-border bg-background px-4 pb-5"
       style={{ paddingTop: Math.max(insets.top, 20) }}
     >
       {/* Marca Trilou */}
       <Pressable
-        onPress={() => {
-          if (homeRoute) {
-            emitAndNavigate(homeRoute.key, state.index === homeRouteIndex);
-          }
-        }}
+        onPress={onBrandPress}
         accessibilityRole="button"
         accessibilityLabel="Ir para Início — Trilou"
         testID="sidebar-brand-button"
-        className="mb-6 min-h-[44px] flex-row items-center gap-3 self-start rounded-pill px-2 py-1 hover:bg-surface-elevated"
+        className="mb-6 min-h-[44px] flex-row items-center gap-3 self-start rounded-pill px-2 py-1 hover:bg-surface-elevated active:bg-surface-elevated"
       >
         <TrilouBrandMark size="sm" />
         <Text className="font-headline text-headline-md text-text-primary">
@@ -111,36 +122,27 @@ export function TrilouSidebar({
         </Text>
       </Pressable>
 
-      {/* Lista semântica ARIA contendo apenas role="tab" (4 itens + CTA Adicionar) */}
+      {/* Em modo tabs mantém estritamente tablist/tab; em modo navigation usa lista de links */}
       <View
-        accessibilityRole="tablist"
-        accessibilityLabel="Abas principais"
-        testID="sidebar-tablist"
+        accessibilityRole={isTabsMode ? 'tablist' : undefined}
+        accessibilityLabel={isTabsMode ? 'Abas principais' : 'Seções principais'}
+        testID={isTabsMode ? 'sidebar-tablist' : 'sidebar-nav-list'}
         className="gap-1"
       >
-        {state.routes.map((route, index) => {
-          const config = getTabConfig(route.name);
-          if (!config || config.featured) {
-            return null;
-          }
-
-          const descriptor = descriptors[route.key];
-          const isFocused = state.index === index;
+        {regularItems.map((config) => {
+          const isFocused = isTabsMode && activeTabName === config.name;
 
           return (
             <Pressable
-              key={route.key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isFocused }}
-              aria-selected={isFocused}
-              accessibilityLabel={
-                descriptor?.options.tabBarAccessibilityLabel ??
-                config.accessibilityLabel
-              }
+              key={config.name}
+              accessibilityRole={isTabsMode ? 'tab' : 'link'}
+              accessibilityState={isTabsMode ? { selected: isFocused } : undefined}
+              aria-selected={isTabsMode ? isFocused : undefined}
+              accessibilityLabel={getAccessibilityLabel(config)}
               testID={`tab-${config.name}`}
-              onPress={() => emitAndNavigate(route.key, isFocused)}
-              onLongPress={() =>
-                emitter.emit({ type: 'tabLongPress', target: route.key })
+              onPress={() => onTabPress(config, isFocused)}
+              onLongPress={
+                onTabLongPress ? () => onTabLongPress(config) : undefined
               }
               className={`min-h-[48px] flex-row items-center gap-4 rounded-pill px-3 py-2 hover:bg-surface-elevated active:bg-surface-elevated ${
                 isFocused ? 'bg-surface-elevated/70' : ''
@@ -166,27 +168,23 @@ export function TrilouSidebar({
         })}
 
         {/* CTA pílula largo "+ Adicionar" (estilo botão "Postar" do X Web) */}
-        {featuredRoute && featuredConfig ? (
+        {featuredConfig ? (
           <View className="mt-4">
             <AnimatedPressable
               scaleTo={MOTION_SCALE.buttonPress}
               containerClassName="w-full"
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isFeaturedFocused }}
-              aria-selected={isFeaturedFocused}
-              accessibilityLabel={
-                descriptors[featuredRoute.key]?.options
-                  .tabBarAccessibilityLabel ?? featuredConfig.accessibilityLabel
+              accessibilityRole={isTabsMode ? 'tab' : 'link'}
+              accessibilityState={
+                isTabsMode ? { selected: isFeaturedFocused } : undefined
               }
+              aria-selected={isTabsMode ? isFeaturedFocused : undefined}
+              accessibilityLabel={getAccessibilityLabel(featuredConfig)}
               testID={`tab-${featuredConfig.name}`}
-              onPress={() =>
-                emitAndNavigate(featuredRoute.key, isFeaturedFocused)
-              }
-              onLongPress={() =>
-                emitter.emit({
-                  type: 'tabLongPress',
-                  target: featuredRoute.key,
-                })
+              onPress={() => onTabPress(featuredConfig, isFeaturedFocused)}
+              onLongPress={
+                onTabLongPress
+                  ? () => onTabLongPress(featuredConfig)
+                  : undefined
               }
               className="min-h-[48px] w-full flex-row items-center justify-center rounded-pill hover:opacity-90 active:opacity-80"
             >
@@ -209,28 +207,34 @@ export function TrilouSidebar({
       {/* Rodapé: atalho Configurações (fora das 5 abas) + chip da conta */}
       <View className="mt-auto gap-2 pt-4">
         <Pressable
-          onPress={() => router.push('/configuracoes')}
+          onPress={onSettingsPress}
           accessibilityRole="button"
           accessibilityLabel="Abrir configurações"
+          aria-current={isSettingsActive ? 'page' : undefined}
           testID="sidebar-configuracoes-button"
-          className="min-h-[44px] flex-row items-center gap-4 rounded-pill px-3 py-2 hover:bg-surface-elevated active:bg-surface-elevated"
+          className={`min-h-[44px] flex-row items-center gap-4 rounded-pill px-3 py-2 hover:bg-surface-elevated active:bg-surface-elevated ${
+            isSettingsActive ? 'bg-surface-elevated/70' : ''
+          }`}
         >
-          <Settings size={20} color={colors.textSecondary} strokeWidth={1.9} />
-          <Text className="font-body-medium text-body-sm text-text-secondary">
+          <Settings
+            size={20}
+            color={isSettingsActive ? colors.tabActive : colors.textSecondary}
+            strokeWidth={isSettingsActive ? 2.3 : 1.9}
+          />
+          <Text
+            className={`text-body-sm ${
+              isSettingsActive
+                ? 'font-headline-semibold text-text-primary'
+                : 'font-body-medium text-text-secondary'
+            }`}
+          >
             Configurações
           </Text>
         </Pressable>
 
         {profile ? (
           <Pressable
-            onPress={() => {
-              if (profileRoute) {
-                emitAndNavigate(
-                  profileRoute.key,
-                  state.index === profileRouteIndex
-                );
-              }
-            }}
+            onPress={onProfilePress}
             accessibilityRole="button"
             accessibilityLabel={`Abrir perfil de ${profile.nome}`}
             testID="sidebar-profile-chip"
@@ -267,5 +271,119 @@ export function TrilouSidebar({
         ) : null}
       </View>
     </View>
+  );
+}
+
+/**
+ * Rail lateral fixa para desktop (>= 1024px) dentro de `(tabs)`,
+ * inspirada no Instagram Web e X Web.
+ */
+export function TrilouSidebar({
+  state,
+  descriptors,
+  emitter,
+  navigateToTab,
+}: TrilouTabBarProps) {
+  const emitAndNavigate = (routeKey: string, isFocused: boolean) => {
+    const event = emitter.emit({
+      type: 'tabPress',
+      target: routeKey,
+      canPreventDefault: true,
+    });
+
+    if (!isFocused && !event.defaultPrevented) {
+      navigateToTab(routeKey);
+    }
+  };
+
+  const items = state.routes
+    .map((route) => getTabConfig(route.name))
+    .filter((config): config is NavTabConfig => Boolean(config));
+
+  const activeRoute = state.routes[state.index];
+  const activeTabName = activeRoute ? activeRoute.name : null;
+
+  const findRoute = (name: TabRouteName) => {
+    const idx = state.routes.findIndex((r) => r.name === name);
+    const route = idx >= 0 ? state.routes[idx] : undefined;
+    return route ? { route, index: idx } : null;
+  };
+
+  return (
+    <TrilouSidebarFrame
+      testID="trilou-sidebar"
+      mode="tabs"
+      items={items}
+      activeTabName={activeTabName}
+      getAccessibilityLabel={(tab) => {
+        const entry = findRoute(tab.name);
+        return (
+          (entry
+            ? descriptors[entry.route.key]?.options.tabBarAccessibilityLabel
+            : undefined) ?? tab.accessibilityLabel
+        );
+      }}
+      onBrandPress={() => {
+        const home = findRoute('index');
+        if (home) {
+          emitAndNavigate(home.route.key, state.index === home.index);
+        }
+      }}
+      onTabPress={(tab, isFocused) => {
+        const entry = findRoute(tab.name);
+        if (entry) {
+          emitAndNavigate(entry.route.key, isFocused);
+        }
+      }}
+      onTabLongPress={(tab) => {
+        const entry = findRoute(tab.name);
+        if (entry) {
+          emitter.emit({ type: 'tabLongPress', target: entry.route.key });
+        }
+      }}
+      onSettingsPress={() => router.push('/configuracoes')}
+      onProfilePress={() => {
+        const prof = findRoute('perfil');
+        if (prof) {
+          emitAndNavigate(prof.route.key, state.index === prof.index);
+        }
+      }}
+    />
+  );
+}
+
+export interface DesktopStandaloneSidebarProps {
+  readonly activeSegment?: string;
+}
+
+/**
+ * Rail lateral persistente exibida no desktop (>= 1024px) em rotas
+ * autenticadas fora de `(tabs)` (`/configuracoes`, `/social`, `/bloqueados`,
+ * `/jornada/[id]`, `/u/[username]`).
+ */
+export function DesktopStandaloneSidebar({
+  activeSegment,
+}: DesktopStandaloneSidebarProps) {
+  const isSettingsActive = activeSegment === 'configuracoes';
+
+  return (
+    <TrilouSidebarFrame
+      testID="desktop-standalone-sidebar"
+      mode="navigation"
+      items={NAV_TABS}
+      activeTabName={null}
+      isSettingsActive={isSettingsActive}
+      getAccessibilityLabel={(tab) => tab.accessibilityLabel}
+      onBrandPress={() => router.navigate('/(tabs)')}
+      onTabPress={(tab) => {
+        router.navigate(TAB_ROUTES[tab.name]);
+      }}
+      onSettingsPress={() => {
+        if (!isSettingsActive) {
+          router.navigate('/configuracoes');
+        }
+      }}
+      onProfilePress={() => router.navigate('/(tabs)/perfil')}
+    />
   );
 }
