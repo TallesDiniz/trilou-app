@@ -91,6 +91,8 @@ describe('lib/account — privacidade, tema, exportação JSON e exclusão LGPD'
           fonte_externa: 'google_books',
           external_id: 'gb-123',
           capa_externa_url: 'https://books.google.com/capa.jpg',
+          criador_texto: 'Itamar Vieira Junior',
+          duracao_minutos: null,
         },
       ],
       error: null,
@@ -144,6 +146,8 @@ describe('lib/account — privacidade, tema, exportação JSON e exclusão LGPD'
     expect(exported.json).toContain(
       '"capa_externa_url": "https://books.google.com/capa.jpg"'
     );
+    expect(exported.json).toContain('"criador_texto": "Itamar Vieira Junior"');
+    expect(exported.json).toContain('"duracao_minutos": null');
   });
 
   it('invoca a Edge Function excluir-conta na exclusão LGPD e extrai erro real de FunctionsHttpError (error.context)', async () => {

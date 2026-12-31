@@ -275,6 +275,8 @@ export function CatalogSearchPanel({
         ano: detailRes.item.ano ?? item.ano,
         capaUrl: detailRes.item.capaUrl ?? item.capaUrl,
         totalSugerido: detailRes.item.totalSugerido ?? item.totalSugerido,
+        criadorTexto: detailRes.item.criadorTexto ?? item.criadorTexto,
+        duracaoMinutos: detailRes.item.duracaoMinutos ?? item.duracaoMinutos,
       });
     } else {
       // Fallback silencioso usando os dados já retornados pela busca

@@ -34,6 +34,8 @@ interface CatalogItemPayload {
   capaUrl: string | null;
   totalSugerido: number | null;
   unidadeSugerida: CatalogUnidade;
+  criadorTexto: string | null;
+  duracaoMinutos: number | null;
 }
 
 class UpstreamError extends Error {
@@ -97,7 +99,7 @@ function toPositiveInteger(raw: unknown): number | null {
 
 function trimText(raw: unknown, maxLen: number): string {
   if (typeof raw !== 'string') return '';
-  return raw.trim().slice(0, maxLen);
+  return raw.trim().slice(0, maxLen).trim();
 }
 
 async function fetchJsonWithTimeout(
@@ -214,6 +216,92 @@ function buildTmdbPosterUrl(rawPosterPath: unknown): string | null {
   return sanitizeExternalCoverUrl(`https://image.tmdb.org/t/p/w500${trimmed}`);
 }
 
+function toPositiveDurationMinutes(raw: unknown): number | null {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return null;
+  const rounded = Math.round(raw);
+  return rounded > 0 && rounded <= 10000 ? rounded : null;
+}
+
+function joinUniqueNames(names: readonly unknown[], maxCount = 2): string | null {
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of names) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(trimmed);
+    if (unique.length >= maxCount) break;
+  }
+  return unique.length > 0 ? trimText(unique.join(', '), 160) : null;
+}
+
+function extractTmdbSeriesEpisodeMinutes(raw: unknown): number | null {
+  if (!Array.isArray(raw)) return null;
+  const valid = raw
+    .map(toPositiveDurationMinutes)
+    .filter((n): n is number => n !== null);
+  if (valid.length === 0) return null;
+  const avg = Math.round(valid.reduce((sum, n) => sum + n, 0) / valid.length);
+  return toPositiveDurationMinutes(avg);
+}
+
+function extractTmdbCreator(
+  tipo: 'filme' | 'serie',
+  rec: Record<string, unknown>
+): string | null {
+  const credits =
+    rec.credits && typeof rec.credits === 'object'
+      ? (rec.credits as Record<string, unknown>)
+      : null;
+  const crew = Array.isArray(credits?.crew) ? credits.crew : [];
+
+  if (tipo === 'filme') {
+    const directors = crew
+      .filter(
+        (m): m is Record<string, unknown> =>
+          Boolean(m && typeof m === 'object' && (m as Record<string, unknown>).job === 'Director')
+      )
+      .map((m) => m.name);
+    return joinUniqueNames(directors, 2);
+  }
+
+  // Série: prioriza created_by; fallback para Executive Producer / Director em credits.crew
+  const createdBy = Array.isArray(rec.created_by)
+    ? rec.created_by
+        .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+        .map((c) => c.name)
+    : [];
+  const fromCreatedBy = joinUniqueNames(createdBy, 2);
+  if (fromCreatedBy) return fromCreatedBy;
+
+  const execProducers = crew
+    .filter(
+      (m): m is Record<string, unknown> =>
+        Boolean(m && typeof m === 'object' && (m as Record<string, unknown>).job === 'Executive Producer')
+    )
+    .map((m) => m.name);
+  const directors = crew
+    .filter(
+      (m): m is Record<string, unknown> =>
+        Boolean(m && typeof m === 'object' && (m as Record<string, unknown>).job === 'Director')
+    )
+    .map((m) => m.name);
+  return joinUniqueNames([...execProducers, ...directors], 2);
+}
+
+function hasRichMetadataKeys(payload: unknown, tipo: CatalogMediaType): boolean {
+  if (!payload || typeof payload !== 'object') return false;
+  if (tipo === 'jogo') return true;
+  const obj = payload as Record<string, unknown>;
+  return (
+    Object.prototype.hasOwnProperty.call(obj, 'criadorTexto') &&
+    Object.prototype.hasOwnProperty.call(obj, 'duracaoMinutos')
+  );
+}
+
 async function searchTmdb(
   tipo: 'filme' | 'serie',
   query: string,
@@ -258,6 +346,8 @@ async function searchTmdb(
       capaUrl,
       totalSugerido: null,
       unidadeSugerida: tipo === 'filme' ? 'visto' : 'episodios',
+      criadorTexto: null,
+      duracaoMinutos: null,
     });
 
     if (items.length >= MAX_RESULTS) break;
@@ -272,7 +362,9 @@ async function fetchTmdbDetail(
   apiKey: string
 ): Promise<CatalogItemPayload> {
   const endpoint = tipo === 'filme' ? `/movie/${externalId}` : `/tv/${externalId}`;
-  const req = buildTmdbRequest(endpoint, apiKey);
+  const req = buildTmdbRequest(endpoint, apiKey, {
+    append_to_response: 'credits',
+  });
   const rec = await fetchJsonWithTimeout(req.url, req.headers);
 
   const titulo = trimText(tipo === 'filme' ? rec.title : rec.name, 200);
@@ -300,6 +392,11 @@ async function fetchTmdbDetail(
     totalSugerido:
       tipo === 'serie' ? toPositiveInteger(rec.number_of_episodes) : null,
     unidadeSugerida: tipo === 'filme' ? 'visto' : 'episodios',
+    criadorTexto: extractTmdbCreator(tipo, rec),
+    duracaoMinutos:
+      tipo === 'filme'
+        ? toPositiveDurationMinutes(rec.runtime)
+        : extractTmdbSeriesEpisodeMinutes(rec.episode_run_time),
   };
 }
 
@@ -351,6 +448,8 @@ function mapGoogleBookVolume(rec: Record<string, unknown>): CatalogItemPayload |
     capaUrl: sanitizeExternalCoverUrl(cleanedThumb),
     totalSugerido: toPositiveInteger(info.pageCount),
     unidadeSugerida: 'paginas',
+    criadorTexto: subtitulo,
+    duracaoMinutos: null,
   };
 }
 
@@ -434,17 +533,21 @@ async function searchOpenLibrary(query: string): Promise<CatalogItemPayload[]> {
         )
       : null;
 
+    const olAuthors =
+      authors.length > 0 ? trimText(authors.slice(0, 2).join(', '), 160) : null;
+
     items.push({
       fonte: 'open_library',
       externalId,
       tipo: 'livro',
       titulo,
-      subtitulo:
-        authors.length > 0 ? trimText(authors.slice(0, 2).join(', '), 160) : null,
+      subtitulo: olAuthors,
       ano: extractYear(rec.first_publish_year),
       capaUrl,
       totalSugerido: toPositiveInteger(rec.number_of_pages_median),
       unidadeSugerida: 'paginas',
+      criadorTexto: olAuthors,
+      duracaoMinutos: null,
     });
     if (items.length >= MAX_RESULTS) break;
   }
@@ -486,6 +589,8 @@ async function fetchOpenLibraryDetail(
     capaUrl,
     totalSugerido: null,
     unidadeSugerida: 'paginas',
+    criadorTexto: null,
+    duracaoMinutos: null,
   };
 }
 
@@ -531,6 +636,8 @@ async function searchRawg(
       capaUrl: sanitizeExternalCoverUrl(rec.background_image),
       totalSugerido: toPositiveInteger(rec.playtime),
       unidadeSugerida: 'horas',
+      criadorTexto: null,
+      duracaoMinutos: null,
     });
     if (items.length >= MAX_RESULTS) break;
   }
@@ -571,6 +678,8 @@ async function fetchRawgDetail(
     capaUrl: sanitizeExternalCoverUrl(rec.background_image),
     totalSugerido: toPositiveInteger(rec.playtime),
     unidadeSugerida: 'horas',
+    criadorTexto: null,
+    duracaoMinutos: null,
   };
 }
 
@@ -740,7 +849,9 @@ Deno.serve(async (req: Request) => {
 
     if (cachedRow?.payload_json && cachedRow.atualizado_em) {
       const updatedAtMs = Date.parse(cachedRow.atualizado_em);
-      if (Number.isFinite(updatedAtMs) && Date.now() - updatedAtMs < CACHE_TTL_MS) {
+      const isFresh =
+        Number.isFinite(updatedAtMs) && Date.now() - updatedAtMs < CACHE_TTL_MS;
+      if (isFresh && hasRichMetadataKeys(cachedRow.payload_json, tipo)) {
         return jsonResponse({
           ok: true,
           item: cachedRow.payload_json,

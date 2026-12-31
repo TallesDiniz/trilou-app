@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   CATALOG_FONTES,
   isAllowedExternalCoverUrl,
+  validateItemRichMetadata,
   type CatalogFonte,
 } from './catalog-schemas';
 import type { StatusKey } from './theme-tokens';
@@ -355,6 +356,8 @@ export interface CreateItemFormValues {
   readonly fonteExterna?: CatalogFonte | null;
   readonly externalId?: string | null;
   readonly capaExternaUrl?: string | null;
+  readonly criadorTexto?: string;
+  readonly duracaoMinutosText?: string;
 }
 
 export interface ValidatedCreateItemPayload {
@@ -370,6 +373,8 @@ export interface ValidatedCreateItemPayload {
   readonly fonteExterna: CatalogFonte | null;
   readonly externalId: string | null;
   readonly capaExternaUrl: string | null;
+  readonly criadorTexto: string | null;
+  readonly duracaoMinutos: number | null;
 }
 
 export const createItemFormSchema = z
@@ -392,6 +397,8 @@ export const createItemFormSchema = z
     fonteExterna: fonteExternaSchema.nullable().optional().default(null),
     externalId: z.string().nullable().optional().default(null),
     capaExternaUrl: z.string().nullable().optional().default(null),
+    criadorTexto: z.string().optional().default(''),
+    duracaoMinutosText: z.string().optional().default(''),
   })
   .superRefine((data, ctx) => {
     const trimmedTotal = data.totalText.trim();
@@ -473,6 +480,26 @@ export const createItemFormSchema = z
         });
       }
     }
+
+    const richMeta = validateItemRichMetadata(
+      data.tipo,
+      data.criadorTexto,
+      data.duracaoMinutosText
+    );
+    if (richMeta.criadorError) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['criadorTexto'],
+        message: richMeta.criadorError,
+      });
+    }
+    if (richMeta.duracaoError) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['duracaoMinutosText'],
+        message: richMeta.duracaoError,
+      });
+    }
   })
   .transform((data): ValidatedCreateItemPayload => {
     const trimmedTotal = data.totalText.trim();
@@ -495,6 +522,11 @@ export const createItemFormSchema = z
     const trimmedExternalId = (data.externalId ?? '').trim();
     const trimmedCapaExterna = (data.capaExternaUrl ?? '').trim();
     const hasPair = data.fonteExterna !== null && trimmedExternalId.length > 0;
+    const richMeta = validateItemRichMetadata(
+      data.tipo,
+      data.criadorTexto,
+      data.duracaoMinutosText
+    );
 
     return {
       tipo: data.tipo,
@@ -510,6 +542,8 @@ export const createItemFormSchema = z
       externalId: hasPair ? trimmedExternalId : null,
       capaExternaUrl:
         hasPair && trimmedCapaExterna.length > 0 ? trimmedCapaExterna : null,
+      criadorTexto: richMeta.criadorTexto,
+      duracaoMinutos: richMeta.duracaoMinutos,
     };
   });
 
@@ -521,7 +555,9 @@ export type CreateItemField =
   | 'unidade'
   | 'inicioData'
   | 'nota'
-  | 'capa';
+  | 'capa'
+  | 'criadorTexto'
+  | 'duracaoMinutosText';
 
 export interface LatestProgressSummary {
   readonly valorAtual: number | null;
@@ -540,6 +576,8 @@ export interface LibraryEntry {
   readonly fonteExterna?: CatalogFonte | null;
   readonly externalId?: string | null;
   readonly capaExternaUrl?: string | null;
+  readonly criadorTexto?: string | null;
+  readonly duracaoMinutos?: number | null;
   readonly total: number | null;
   readonly unidade: ItemUnidade | null;
   readonly status: StatusKey;

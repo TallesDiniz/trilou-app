@@ -109,6 +109,8 @@ export type Database = {
           capa_externa_url: string | null
           created_at: string
           criado_por: string
+          criador_texto: string | null
+          duracao_minutos: number | null
           external_id: string | null
           fonte_externa: string | null
           id: string
@@ -124,6 +126,8 @@ export type Database = {
           capa_externa_url?: string | null
           created_at?: string
           criado_por: string
+          criador_texto?: string | null
+          duracao_minutos?: number | null
           external_id?: string | null
           fonte_externa?: string | null
           id?: string
@@ -138,6 +142,8 @@ export type Database = {
           capa_externa_url?: string | null
           created_at?: string
           criado_por?: string
+          criador_texto?: string | null
+          duracao_minutos?: number | null
           external_id?: string | null
           fonte_externa?: string | null
           id?: string

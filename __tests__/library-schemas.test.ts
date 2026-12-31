@@ -35,6 +35,8 @@ describe('Validação Zod — Adicionar item (createItemFormSchema)', () => {
         fonteExterna: null,
         externalId: null,
         capaExternaUrl: null,
+        criadorTexto: null,
+        duracaoMinutos: null,
       });
     }
   });

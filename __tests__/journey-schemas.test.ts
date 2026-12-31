@@ -1,4 +1,5 @@
 import {
+  buildItemMetadataSchema,
   buildProgressRecordSchema,
   computeJourneyProgress,
   computeNextCycleNumber,
@@ -38,6 +39,22 @@ describe('Validação Zod — Progresso, encerramento e avaliação (lib/journey
       expect(ok.data.dateIso).toBe('2026-12-26');
       expect(ok.data.temporada).toBeNull();
       expect(ok.data.episodio).toBeNull();
+    }
+
+    const metaSerie = buildItemMetadataSchema('serie');
+    expect(metaSerie.safeParse({ criadorTexto: '  Dan Erickson  ', duracaoMinutosText: '50' }).success).toBe(true);
+    expect(metaSerie.safeParse({ criadorTexto: '', duracaoMinutosText: '0' }).success).toBe(false);
+    expect(metaSerie.safeParse({ criadorTexto: 'a'.repeat(161), duracaoMinutosText: '' }).success).toBe(false);
+    const metaLivro = buildItemMetadataSchema('livro').safeParse({
+      criadorTexto: 'Frank Herbert',
+      duracaoMinutosText: '999', // ignorado em livros
+    });
+    expect(metaLivro.success).toBe(true);
+    if (metaLivro.success) {
+      expect(metaLivro.data).toEqual({
+        criadorTexto: 'Frank Herbert',
+        duracaoMinutos: null,
+      });
     }
 
     const badDate = parsePtBrRecordDate('31/02/2026', fixedNow);

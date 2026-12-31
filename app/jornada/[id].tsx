@@ -25,6 +25,7 @@ import {
 } from 'lucide-react-native';
 
 import { CoverImage } from '@/components/CoverImage';
+import { DeleteItemModal } from '@/components/DeleteItemModal';
 import { MediaTypeIcon } from '@/components/MediaTypeIcon';
 import {
   AnimatedProgressBar,
@@ -38,14 +39,23 @@ import { useOptionalAuth } from '@/lib/auth';
 import { extractZodFieldErrors, type FieldErrors } from '@/lib/auth-schemas';
 import {
   addProgressRecord,
+  deleteJourneyOrItem,
   deleteProgressRecord,
   fetchJourneyDetail,
   saveJourneyReviewAndVisibility,
   startReconsumeJourney,
+  updateItemMetadata,
   updateJourneyStatusAndEndDate,
   updateJourneyVisibility,
+  type DeleteJourneyScope,
 } from '@/lib/journey';
 import {
+  formatDurationMinutesPtBr,
+  getCreatorFieldMeta,
+  supportsDurationField,
+} from '@/lib/catalog-schemas';
+import {
+  buildItemMetadataSchema,
   buildProgressRecordSchema,
   computeJourneyProgress,
   formatCycleChipLabel,
@@ -62,6 +72,7 @@ import {
   journeyEndDateSchema,
   journeyReviewSchema,
   splitIsoDateForInputs,
+  type ItemMetadataField,
   type JourneyDetail,
   type JourneyReviewField,
   type ProgressRecordField,
@@ -93,6 +104,11 @@ interface JourneyFormDrafts {
   readonly actionError: string | null;
   readonly actionSuccess: string | null;
   readonly confirmDeleteRecordId: string | null;
+  readonly criadorDraft: string | null;
+  readonly duracaoDraft: string | null;
+  readonly metadataErrors: FieldErrors<ItemMetadataField>;
+  readonly deleteModalOpen: boolean;
+  readonly deleteItemError: string | null;
 }
 
 function createEmptyDrafts(entityKey: string | null): JourneyFormDrafts {
@@ -115,6 +131,11 @@ function createEmptyDrafts(entityKey: string | null): JourneyFormDrafts {
     actionError: null,
     actionSuccess: null,
     confirmDeleteRecordId: null,
+    criadorDraft: null,
+    duracaoDraft: null,
+    metadataErrors: {},
+    deleteModalOpen: false,
+    deleteItemError: null,
   };
 }
 
@@ -173,9 +194,13 @@ export default function JornadaDetailScreen() {
   const [savingReview, setSavingReview] = useState(false);
   const [savingVisibility, setSavingVisibility] = useState(false);
   const [creatingCycle, setCreatingCycle] = useState(false);
+  const [savingMetadata, setSavingMetadata] = useState(false);
+  const [deletingItemScope, setDeletingItemScope] =
+    useState<DeleteJourneyScope | null>(null);
 
   const requestIdRef = useRef(0);
   const creatingCycleRef = useRef(false);
+  const deletingItemRef = useRef(false);
   const activeEntityKeyRef = useRef<string | null>(entityKey);
 
   useEffect(() => {
@@ -279,6 +304,11 @@ export default function JornadaDetailScreen() {
     actionError,
     actionSuccess,
     confirmDeleteRecordId,
+    criadorDraft,
+    duracaoDraft,
+    metadataErrors,
+    deleteModalOpen,
+    deleteItemError,
   } = drafts;
 
   const latestRecord = detail?.registros[0] ?? null;
@@ -911,6 +941,26 @@ export default function JornadaDetailScreen() {
                     </Text>
                   ) : null}
                 </View>
+
+                {(() => {
+                  const meta = getCreatorFieldMeta(detail.tipo);
+                  const durLabel = supportsDurationField(detail.tipo)
+                    ? formatDurationMinutesPtBr(detail.duracaoMinutos, detail.tipo)
+                    : null;
+                  const creatorLine =
+                    meta && detail.criadorTexto
+                      ? `${meta.label}: ${detail.criadorTexto}`
+                      : null;
+                  if (!creatorLine && !durLabel) return null;
+                  return (
+                    <Text
+                      testID="detail-rich-metadata"
+                      className="font-body text-body-sm text-text-secondary"
+                    >
+                      {[creatorLine, durLabel].filter(Boolean).join(' · ')}
+                    </Text>
+                  );
+                })()}
 
                 <View className="flex-row flex-wrap items-center gap-2 pt-1">
                   <StatusBadge status={detail.status} />
@@ -1959,6 +2009,314 @@ export default function JornadaDetailScreen() {
                 </View>
               )}
             </View>
+
+            {/* Cartão: Detalhes da obra (autor / diretor / produtor e duração) */}
+            {(() => {
+              const creatorMeta = getCreatorFieldMeta(detail.tipo);
+              const showDuration = supportsDurationField(detail.tipo);
+              if (!creatorMeta && !showDuration) return null;
+
+              const currentCriador = criadorDraft ?? detail.criadorTexto ?? '';
+              const currentDuracao =
+                duracaoDraft ??
+                (detail.duracaoMinutos !== null
+                  ? String(detail.duracaoMinutos)
+                  : '');
+
+              const handleSaveMetadata = async () => {
+                if (!userId || savingMetadata || !entityKey) return;
+                const currentKey = entityKey;
+                const schema = buildItemMetadataSchema(detail.tipo);
+                const parsed = schema.safeParse({
+                  criadorTexto: currentCriador,
+                  duracaoMinutosText: showDuration ? currentDuracao : '',
+                });
+                if (!parsed.success) {
+                  const errs = extractZodFieldErrors<ItemMetadataField>(
+                    parsed.error
+                  );
+                  updateDrafts((d) => ({ ...d, metadataErrors: errs }));
+                  return;
+                }
+
+                setSavingMetadata(true);
+                updateDrafts((d) => ({
+                  ...d,
+                  metadataErrors: {},
+                  actionError: null,
+                  actionSuccess: null,
+                }));
+
+                const res = await updateItemMetadata({
+                  userId,
+                  itemId: detail.itemId,
+                  criadorTexto: parsed.data.criadorTexto,
+                  duracaoMinutos: parsed.data.duracaoMinutos,
+                });
+
+                if (activeEntityKeyRef.current !== currentKey) {
+                  setSavingMetadata(false);
+                  return;
+                }
+
+                setSavingMetadata(false);
+                if (!res.ok) {
+                  updateDrafts((d) => ({
+                    ...d,
+                    actionError:
+                      res.error ??
+                      'Não foi possível salvar os detalhes da obra.',
+                  }));
+                  return;
+                }
+
+                // Atualiza otimisticamente o detalhe atual para evitar flash de valor antigo
+                setDetailState((prev) =>
+                  prev.entityKey === currentKey && prev.detail
+                    ? {
+                        ...prev,
+                        detail: {
+                          ...prev.detail,
+                          criadorTexto: parsed.data.criadorTexto,
+                          duracaoMinutos: parsed.data.duracaoMinutos,
+                        },
+                      }
+                    : prev
+                );
+                updateDrafts((d) => ({
+                  ...d,
+                  criadorDraft: null,
+                  duracaoDraft: null,
+                  metadataErrors: {},
+                  actionSuccess: 'Detalhes da obra atualizados.',
+                }));
+                setReloadNonce((n) => n + 1);
+              };
+
+              return (
+                <View
+                  testID="detail-metadata-card"
+                  className="gap-3 rounded-card border border-border bg-surface p-4"
+                >
+                  <Text className="font-headline-semibold text-title-md text-text-primary">
+                    Detalhes da obra
+                  </Text>
+
+                  {detail.ciclos.length > 1 ? (
+                    <Text className="font-body text-label-sm text-text-secondary">
+                      Alterações aqui valem para todos os {detail.ciclos.length}{' '}
+                      ciclos desta obra.
+                    </Text>
+                  ) : null}
+
+                  {creatorMeta ? (
+                    <View className="gap-2">
+                      <Text className="font-body-medium text-label-sm text-text-secondary">
+                        {creatorMeta.label}
+                      </Text>
+                      <TextInput
+                        value={currentCriador}
+                        onChangeText={(text) =>
+                          updateDrafts((d) => ({
+                            ...d,
+                            criadorDraft: text,
+                            metadataErrors: {
+                              ...d.metadataErrors,
+                              criadorTexto: undefined,
+                            },
+                          }))
+                        }
+                        placeholder={creatorMeta.placeholder}
+                        placeholderTextColor={colors.textSecondary}
+                        maxLength={160}
+                        editable={!savingMetadata}
+                        accessibilityLabel={creatorMeta.label}
+                        aria-invalid={Boolean(metadataErrors.criadorTexto)}
+                        testID="detail-criador-input"
+                        className={`min-h-[44px] w-full rounded-card bg-background px-3 py-2 font-body text-body-md text-text-primary ${
+                          metadataErrors.criadorTexto
+                            ? 'border-2 border-error'
+                            : 'border border-border'
+                        }`}
+                      />
+                      {metadataErrors.criadorTexto ? (
+                        <Text
+                          testID="detail-criador-error"
+                          className="font-body-medium text-label-sm text-error"
+                        >
+                          {metadataErrors.criadorTexto}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+
+                  {showDuration ? (
+                    <View className="gap-2">
+                      <Text className="font-body-medium text-label-sm text-text-secondary">
+                        {detail.tipo === 'serie'
+                          ? 'Duração média por episódio (min)'
+                          : 'Duração (minutos)'}
+                      </Text>
+                      <TextInput
+                        value={currentDuracao}
+                        onChangeText={(text) =>
+                          updateDrafts((d) => ({
+                            ...d,
+                            duracaoDraft: text.replace(/[^0-9]/g, ''),
+                            metadataErrors: {
+                              ...d.metadataErrors,
+                              duracaoMinutosText: undefined,
+                            },
+                          }))
+                        }
+                        placeholder={
+                          detail.tipo === 'serie' ? 'Ex.: 50' : 'Ex.: 155'
+                        }
+                        placeholderTextColor={colors.textSecondary}
+                        keyboardType="number-pad"
+                        maxLength={5}
+                        editable={!savingMetadata}
+                        accessibilityLabel={
+                          detail.tipo === 'serie'
+                            ? 'Duração média por episódio em minutos'
+                            : 'Duração em minutos'
+                        }
+                        aria-invalid={Boolean(metadataErrors.duracaoMinutosText)}
+                        testID="detail-duracao-input"
+                        className={`min-h-[44px] w-full rounded-card bg-background px-3 py-2 font-body text-body-md text-text-primary ${
+                          metadataErrors.duracaoMinutosText
+                            ? 'border-2 border-error'
+                            : 'border border-border'
+                        }`}
+                      />
+                      {metadataErrors.duracaoMinutosText ? (
+                        <Text
+                          testID="detail-duracao-error"
+                          className="font-body-medium text-label-sm text-error"
+                        >
+                          {metadataErrors.duracaoMinutosText}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+
+                  <Pressable
+                    onPress={() => void handleSaveMetadata()}
+                    disabled={savingMetadata}
+                    accessibilityRole="button"
+                    accessibilityLabel="Salvar detalhes da obra"
+                    testID="detail-save-metadata-button"
+                    className={`min-h-[44px] flex-row items-center justify-center gap-2 rounded-pill border px-5 py-2.5 ${
+                      isDark
+                        ? 'border-brand-amber bg-brand-amber'
+                        : 'border-brand-navy bg-brand-navy'
+                    } ${savingMetadata ? 'opacity-70' : 'hover:opacity-90'}`}
+                  >
+                    {savingMetadata ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={isDark ? brand.navy : colors.surface}
+                      />
+                    ) : null}
+                    <Text
+                      className={`font-body-medium text-label-md ${
+                        isDark ? 'text-brand-navy' : 'text-status-on-dark'
+                      }`}
+                    >
+                      {savingMetadata ? 'Salvando...' : 'Salvar detalhes'}
+                    </Text>
+                  </Pressable>
+                </View>
+              );
+            })()}
+
+            {/* Seção discreta: Excluir da biblioteca */}
+            <View className="gap-2 rounded-card border border-border bg-surface p-4">
+              <Text className="font-body text-body-sm text-text-secondary">
+                {detail.ciclos.length > 1
+                  ? 'Remover apenas este ciclo ou apagar a obra inteira da biblioteca.'
+                  : 'Remover esta obra permanentemente da sua biblioteca.'}
+              </Text>
+              <Pressable
+                onPress={() => {
+                  updateDrafts((d) => ({
+                    ...d,
+                    deleteItemError: null,
+                    deleteModalOpen: true,
+                  }));
+                }}
+                disabled={Boolean(deletingItemScope)}
+                accessibilityRole="button"
+                accessibilityLabel="Excluir item da biblioteca"
+                testID="detail-delete-button"
+                className="min-h-[44px] flex-row items-center justify-center gap-2 rounded-pill border border-error bg-surface px-5 py-2.5 hover:bg-error/10"
+              >
+                <Trash2 size={16} color={colors.error} strokeWidth={2} />
+                <Text className="font-body-medium text-label-md text-error">
+                  Excluir da biblioteca
+                </Text>
+              </Pressable>
+            </View>
+
+            <DeleteItemModal
+              visible={deleteModalOpen}
+              titulo={detail.titulo}
+              cyclesCount={detail.ciclos.length}
+              deletingScope={deletingItemScope}
+              errorMessage={deleteItemError}
+              onCancel={() => {
+                if (deletingItemRef.current || deletingItemScope) return;
+                updateDrafts((d) => ({
+                  ...d,
+                  deleteModalOpen: false,
+                  deleteItemError: null,
+                }));
+              }}
+              onConfirm={(scope) => {
+                if (!userId || !entityKey || deletingItemRef.current) return;
+                const currentKey = entityKey;
+                deletingItemRef.current = true;
+                void (async () => {
+                  setDeletingItemScope(scope);
+                  updateDrafts((d) => ({ ...d, deleteItemError: null }));
+                  try {
+                    const res = await deleteJourneyOrItem({
+                      userId,
+                      detail,
+                      scope,
+                    });
+                    if (activeEntityKeyRef.current !== currentKey) {
+                      return;
+                    }
+                    if (!res.ok) {
+                      updateDrafts((d) => ({
+                        ...d,
+                        deleteItemError:
+                          res.error ??
+                          'Não foi possível concluir a exclusão. Tente novamente.',
+                      }));
+                      return;
+                    }
+                    updateDrafts((d) => ({
+                      ...d,
+                      deleteModalOpen: false,
+                      deleteItemError: null,
+                    }));
+                    if (res.deletedScope === 'cycle' && res.nextJornadaId) {
+                      router.replace({
+                        pathname: '/jornada/[id]',
+                        params: { id: res.nextJornadaId },
+                      });
+                    } else {
+                      router.replace('/(tabs)/biblioteca');
+                    }
+                  } finally {
+                    deletingItemRef.current = false;
+                    setDeletingItemScope(null);
+                  }
+                })();
+              }}
+            />
           </>
         )}
       </ScrollView>

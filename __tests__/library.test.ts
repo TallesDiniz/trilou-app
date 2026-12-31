@@ -77,6 +77,8 @@ const BASE_PAYLOAD: ValidatedCreateItemPayload = {
   fonteExterna: null,
   externalId: null,
   capaExternaUrl: null,
+  criadorTexto: null,
+  duracaoMinutos: null,
 };
 
 const SAMPLE_COVER: SelectedCoverAsset = {

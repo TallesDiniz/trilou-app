@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { validateItemRichMetadata } from './catalog-schemas';
 import {
   isValidHalfStepRating,
   parsePrecisionDate,
@@ -39,6 +40,8 @@ export interface JourneyDetail {
   readonly titulo: string;
   readonly capaPath: string | null;
   readonly coverUrl: string | null;
+  readonly criadorTexto: string | null;
+  readonly duracaoMinutos: number | null;
   readonly total: number | null;
   readonly unidade: ItemUnidade | null;
   readonly status: StatusKey;
@@ -792,4 +795,46 @@ export function formatCycleChipLabel(
       : undefined;
   const year = fimYear ?? inicioYear;
   return year ? `${base} · ${year}` : base;
+}
+
+export type ItemMetadataField = 'criadorTexto' | 'duracaoMinutosText';
+
+export function buildItemMetadataSchema(tipo: ItemTipo) {
+  return z
+    .object({
+      criadorTexto: z.string().optional().default(''),
+      duracaoMinutosText: z.string().optional().default(''),
+    })
+    .superRefine((data, ctx) => {
+      const richMeta = validateItemRichMetadata(
+        tipo,
+        data.criadorTexto,
+        data.duracaoMinutosText
+      );
+      if (richMeta.criadorError) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['criadorTexto'],
+          message: richMeta.criadorError,
+        });
+      }
+      if (richMeta.duracaoError) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['duracaoMinutosText'],
+          message: richMeta.duracaoError,
+        });
+      }
+    })
+    .transform((data) => {
+      const richMeta = validateItemRichMetadata(
+        tipo,
+        data.criadorTexto,
+        data.duracaoMinutosText
+      );
+      return {
+        criadorTexto: richMeta.criadorTexto,
+        duracaoMinutos: richMeta.duracaoMinutos,
+      };
+    });
 }

@@ -1,5 +1,7 @@
 import {
   catalogItemSchema,
+  formatDurationMinutesPtBr,
+  getCreatorFieldMeta,
   isAllowedExternalCoverUrl,
   isHttpsExternalCoverUrl,
   resolveItemCoverUrl,
@@ -210,5 +212,52 @@ describe('lib/catalog — schemas, allowlist HTTPS, prioridade de capa e Edge Fu
     });
     const errRes = await searchCatalog('livro', 'Duna');
     expect(errRes.ok).toBe(false);
+  });
+
+  it('formata duração e rótulos de criador por tipo e valida criadorTexto/duracaoMinutos (Onda 3.1)', () => {
+    expect(getCreatorFieldMeta('livro')?.label).toBe('Autor');
+    expect(getCreatorFieldMeta('filme')?.label).toBe('Diretor');
+    expect(getCreatorFieldMeta('serie')?.label).toBe('Diretor / Produtor');
+    expect(getCreatorFieldMeta('jogo')).toBeNull();
+
+    expect(formatDurationMinutesPtBr(155, 'filme')).toBe('2h 35min');
+    expect(formatDurationMinutesPtBr(120, 'filme')).toBe('2h');
+    expect(formatDurationMinutesPtBr(45, 'filme')).toBe('45min');
+    expect(formatDurationMinutesPtBr(50, 'serie')).toBe('~50min/ep.');
+    expect(formatDurationMinutesPtBr(0, 'filme')).toBeNull();
+    expect(formatDurationMinutesPtBr(null, 'filme')).toBeNull();
+
+    const parsed = catalogItemSchema.parse({
+      fonte: 'tmdb',
+      externalId: '438631',
+      tipo: 'filme',
+      titulo: 'Duna',
+      unidadeSugerida: 'visto',
+      criadorTexto: '  Denis Villeneuve  ',
+      duracaoMinutos: 155,
+    });
+    expect(parsed.criadorTexto).toBe('Denis Villeneuve');
+    expect(parsed.duracaoMinutos).toBe(155);
+
+    const formBadDur = createItemFormSchema.safeParse({
+      tipo: 'filme',
+      titulo: 'Duna',
+      status: 'quero_consumir',
+      duracaoMinutosText: '0',
+    });
+    expect(formBadDur.success).toBe(false);
+
+    const formOk = createItemFormSchema.safeParse({
+      tipo: 'filme',
+      titulo: 'Duna',
+      status: 'concluido',
+      criadorTexto: 'Denis Villeneuve',
+      duracaoMinutosText: '155',
+    });
+    expect(formOk.success).toBe(true);
+    if (formOk.success) {
+      expect(formOk.data.criadorTexto).toBe('Denis Villeneuve');
+      expect(formOk.data.duracaoMinutos).toBe(155);
+    }
   });
 });
