@@ -91,7 +91,9 @@ export function RatingSelector({
                 accessibilityState={{ selected: isLit, disabled }}
                 aria-pressed={isLit}
                 testID={`rating-star-${star}`}
-                className="min-h-[44px] min-w-[44px] items-center justify-center rounded-pill hover:bg-surface-elevated active:bg-surface-elevated"
+                className={`min-h-[44px] min-w-[44px] items-center justify-center rounded-pill active:bg-surface-elevated ${
+                  disabled ? '' : 'hover:bg-surface-elevated'
+                }`}
               >
                 <Star
                   size={22}
@@ -142,7 +144,9 @@ export function RatingSelector({
               accessibilityRole="button"
               accessibilityLabel="Limpar nota"
               testID="rating-clear-button"
-              className="min-h-[44px] min-w-[44px] items-center justify-center rounded-pill border border-border bg-background hover:border-error/60"
+              className={`min-h-[44px] min-w-[44px] items-center justify-center rounded-pill border border-border bg-background ${
+                disabled ? 'opacity-40' : 'hover:border-error/60'
+              }`}
             >
               <X size={16} color={colors.textSecondary} strokeWidth={2} />
             </Pressable>

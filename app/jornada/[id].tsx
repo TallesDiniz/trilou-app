@@ -1671,7 +1671,7 @@ export default function JornadaDetailScreen() {
               testID="detail-visibility-card"
               className="gap-3 rounded-card border border-border bg-surface p-4"
             >
-              <View className="flex-row items-center justify-between gap-2">
+              <View className="flex-row flex-wrap items-center justify-between gap-2">
                 <Text className="font-headline-semibold text-title-md text-text-primary">
                   Visibilidade
                 </Text>
@@ -1794,7 +1794,7 @@ export default function JornadaDetailScreen() {
               </View>
             </View>
 
-            {/* Cartão 4: Histórico de registros */}
+            {/* Cartão 5: Histórico de registros */}
             <View className="gap-3 rounded-card border border-border bg-surface p-4">
               <View className="flex-row items-center justify-between gap-2">
                 <Text className="font-headline-semibold text-title-md text-text-primary">

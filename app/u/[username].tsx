@@ -964,6 +964,7 @@ export default function FriendProfileScreen() {
                                   ) : null}
                                 </View>
                                 <View
+                                  accessibilityRole="text"
                                   accessibilityLabel={`Status: ${statusToken.label}`}
                                   className={`max-w-full flex-row items-center gap-1 self-start rounded-pill px-2 py-1 ${statusToken.bgClassName}`}
                                 >

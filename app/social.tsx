@@ -835,26 +835,51 @@ export default function SocialScreen() {
                     accessibilityState={{ selected }}
                     aria-selected={selected}
                     testID={`social-tab-${tab.key}`}
-                    className={`min-h-[44px] min-w-0 flex-1 flex-row items-center justify-center gap-1 rounded-pill px-2 py-2 ${
+                    className={`min-h-[44px] min-w-0 flex-1 flex-row items-center justify-center gap-1 rounded-pill px-1 py-2 ${
                       selected ? 'bg-brand-wine' : 'hover:bg-surface'
                     }`}
                   >
-                    <Text
-                      numberOfLines={1}
-                      className={`shrink font-body-medium text-label-sm ${
-                        selected
-                          ? 'text-status-on-dark'
-                          : 'text-text-secondary'
-                      }`}
-                    >
-                      {tab.shortLabel}
-                    </Text>
+                    {tab.shortLabel !== tab.fullLabel ? (
+                      <>
+                        <Text
+                          numberOfLines={1}
+                          className={`shrink font-body-medium text-label-sm sm:hidden ${
+                            selected
+                              ? 'text-status-on-dark'
+                              : 'text-text-secondary'
+                          }`}
+                        >
+                          {tab.shortLabel}
+                        </Text>
+                        <Text
+                          numberOfLines={1}
+                          className={`hidden shrink font-body-medium text-label-sm sm:flex ${
+                            selected
+                              ? 'text-status-on-dark'
+                              : 'text-text-secondary'
+                          }`}
+                        >
+                          {tab.fullLabel}
+                        </Text>
+                      </>
+                    ) : (
+                      <Text
+                        numberOfLines={1}
+                        className={`shrink font-body-medium text-label-sm ${
+                          selected
+                            ? 'text-status-on-dark'
+                            : 'text-text-secondary'
+                        }`}
+                      >
+                        {tab.shortLabel}
+                      </Text>
+                    )}
                     {tab.count !== null ? (
                       <View
-                        className={`rounded-pill px-1.5 py-0.5 ${
+                        className={`shrink-0 rounded-pill px-1 py-0.5 ${
                           selected
                             ? 'bg-status-on-dark/20'
-                            : 'bg-surface border border-border'
+                            : 'border border-border bg-surface'
                         }`}
                       >
                         <Text

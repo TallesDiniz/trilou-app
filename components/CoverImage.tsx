@@ -44,9 +44,12 @@ export function CoverImage({ uri, tipo, titulo, testID }: CoverImageProps) {
             <View
               testID={testID ? `${testID}-skeleton` : 'cover-image-skeleton'}
               pointerEvents="none"
-              className="absolute inset-0"
+              className="absolute inset-0 bg-surface-elevated"
             >
-              <SkeletonShimmer className="h-full w-full bg-surface-elevated" />
+              <SkeletonShimmer
+                style={{ width: '100%', height: '100%' }}
+                className="h-full w-full bg-border/60"
+              />
             </View>
           ) : null}
         </>
