@@ -399,6 +399,9 @@ describe('Telas Social (Conexões), Contas Bloqueadas e Perfil de Amigo', () => 
     expect(getByTestId('social-following-card-claranunes')).toBeTruthy();
 
     // Busca exibe indicador "Pediu para seguir você" quando incomingPending === true
+    expect(getByTestId('social-search-input-group').props.className).toContain(
+      'trilou-input-group'
+    );
     await fireEvent.changeText(getByTestId('social-search-input'), 'rafa');
     await waitFor(() => {
       expect(getByTestId('social-search-incoming-rafacosta')).toBeTruthy();

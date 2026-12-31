@@ -40,3 +40,18 @@
   outline: 2px solid rgb(var(--color-tab-active));
   outline-offset: 2px;
 }
+
+/* Barras de busca/input compostas: contorno no container arredondado externo, sem retângulo interno */
+.trilou-input-group:focus-within {
+  outline: 2px solid rgb(var(--color-tab-active));
+  outline-offset: 2px;
+}
+
+.trilou-input-group input:focus,
+.trilou-input-group input:focus-visible {
+  outline: none;
+}
+
+.trilou-input-group [role="button"]:focus-visible {
+  outline-offset: -2px;
+}

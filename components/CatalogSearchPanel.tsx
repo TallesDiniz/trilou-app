@@ -324,7 +324,10 @@ export function CatalogSearchPanel({
 
       {/* Linha de busca */}
       <View className="flex-row items-center gap-2">
-        <View className="min-w-0 flex-1 flex-row items-center gap-2 rounded-card border border-border bg-background px-3">
+        <View
+          testID="catalog-search-input-group"
+          className="trilou-input-group min-w-0 flex-1 flex-row items-center gap-2 rounded-card border border-border bg-background px-3"
+        >
           <Search size={16} color={colors.textSecondary} strokeWidth={2} />
           <TextInput
             value={query}

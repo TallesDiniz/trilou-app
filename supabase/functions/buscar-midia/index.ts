@@ -328,6 +328,19 @@ function mapGoogleBookVolume(rec: Record<string, unknown>): CatalogItemPayload |
     (typeof imageLinks?.smallThumbnail === 'string' && imageLinks.smallThumbnail) ||
     null;
 
+  let cleanedThumb = rawThumb;
+  if (cleanedThumb) {
+    try {
+      const parsedThumb = new URL(cleanedThumb);
+      if (parsedThumb.searchParams.get('edge') === 'curl') {
+        parsedThumb.searchParams.delete('edge');
+      }
+      cleanedThumb = parsedThumb.toString();
+    } catch {
+      cleanedThumb = rawThumb;
+    }
+  }
+
   return {
     fonte: 'google_books',
     externalId: id,
@@ -335,7 +348,7 @@ function mapGoogleBookVolume(rec: Record<string, unknown>): CatalogItemPayload |
     titulo,
     subtitulo,
     ano: extractYear(info.publishedDate),
-    capaUrl: sanitizeExternalCoverUrl(rawThumb),
+    capaUrl: sanitizeExternalCoverUrl(cleanedThumb),
     totalSugerido: toPositiveInteger(info.pageCount),
     unidadeSugerida: 'paginas',
   };
@@ -416,7 +429,9 @@ async function searchOpenLibrary(query: string): Promise<CatalogItemPayload[]> {
       : [];
     const coverId = toPositiveInteger(rec.cover_i);
     const capaUrl = coverId
-      ? sanitizeExternalCoverUrl(`https://covers.openlibrary.org/b/id/${coverId}-L.jpg`)
+      ? sanitizeExternalCoverUrl(
+          `https://covers.openlibrary.org/b/id/${coverId}-M.jpg?default=false`
+        )
       : null;
 
     items.push({
@@ -434,7 +449,11 @@ async function searchOpenLibrary(query: string): Promise<CatalogItemPayload[]> {
     if (items.length >= MAX_RESULTS) break;
   }
 
-  return items;
+  // Prioriza livros com capa mantendo a ordem relativa da Open Library dentro de cada grupo
+  return [
+    ...items.filter((item) => item.capaUrl !== null),
+    ...items.filter((item) => item.capaUrl === null),
+  ];
 }
 
 async function fetchOpenLibraryDetail(
@@ -452,7 +471,9 @@ async function fetchOpenLibraryDetail(
   const covers = Array.isArray(workData.covers) ? workData.covers : [];
   const firstCoverId = covers.map(toPositiveInteger).find((id) => id !== null) ?? null;
   const capaUrl = firstCoverId
-    ? sanitizeExternalCoverUrl(`https://covers.openlibrary.org/b/id/${firstCoverId}-L.jpg`)
+    ? sanitizeExternalCoverUrl(
+        `https://covers.openlibrary.org/b/id/${firstCoverId}-M.jpg?default=false`
+      )
     : null;
 
   return {

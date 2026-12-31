@@ -332,8 +332,8 @@ export default function AdicionarScreen() {
         <View
           className={
             isWideDesktop
-              ? 'aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-cover border border-dashed border-border bg-surface-elevated'
-              : 'aspect-[2/3] w-20 items-center justify-center overflow-hidden rounded-cover border border-dashed border-border bg-surface-elevated'
+              ? 'relative aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-cover border border-dashed border-border bg-surface-elevated'
+              : 'relative aspect-[2/3] w-20 items-center justify-center overflow-hidden rounded-cover border border-dashed border-border bg-surface-elevated'
           }
         >
           {saveStage === 'uploading' ? (
@@ -344,7 +344,8 @@ export default function AdicionarScreen() {
               accessibilityLabel="Pré-visualização da capa"
               resizeMode="cover"
               onError={() => setFailedPreviewUri(previewCoverUri)}
-              className="h-full w-full"
+              style={{ width: '100%', height: '100%' }}
+              className="absolute inset-0 h-full w-full"
             />
           ) : (
             <View className="items-center gap-1">
