@@ -1374,4 +1374,88 @@ describe('RLS e Storage do Trilou — validação real com anon key', () => {
       }
     });
   });
+
+  // ==========================================================================
+  // 9. Onda 2.3 — catalogo_cache e itens.capa_externa_url
+  // ==========================================================================
+  describe('9. Onda 2.3 — catalogo_cache e itens.capa_externa_url', () => {
+    it('bloqueia SELECT para anon e escrita (INSERT/UPDATE/DELETE) para authenticated em catalogo_cache', async () => {
+      const anonSelect = await anon.from('catalogo_cache').select('*').limit(5);
+      expect(anonSelect.error).not.toBeNull();
+
+      const authSelect = await dono.client
+        .from('catalogo_cache')
+        .select('fonte, external_id, tipo')
+        .limit(5);
+      expect(authSelect.error).toBeNull();
+
+      const authInsert = await dono.client.from('catalogo_cache').insert({
+        fonte: 'tmdb',
+        external_id: '999999999',
+        tipo: 'filme',
+        payload_json: { titulo: 'Teste Negado' },
+      });
+      expect(authInsert.error).not.toBeNull();
+
+      const authUpdate = await dono.client
+        .from('catalogo_cache')
+        .update({ payload_json: { titulo: 'Update Negado' } })
+        .eq('fonte', 'tmdb')
+        .eq('external_id', '999999999')
+        .eq('tipo', 'filme')
+        .select('external_id');
+      expect(authUpdate.error).not.toBeNull();
+
+      const authDelete = await dono.client
+        .from('catalogo_cache')
+        .delete()
+        .eq('fonte', 'tmdb')
+        .eq('external_id', '999999999')
+        .eq('tipo', 'filme')
+        .select('external_id');
+      expect(authDelete.error).not.toBeNull();
+    });
+
+    it('rejeita URL não-HTTPS e capa sem fonte em itens.capa_externa_url e aceita HTTPS pareado', async () => {
+      const badHttp = await dono.client.from('itens').insert({
+        criado_por: dono.userId,
+        tipo: 'filme',
+        titulo: 'HTTP Negado',
+        fonte_externa: 'tmdb',
+        external_id: '438631',
+        capa_externa_url: 'http://image.tmdb.org/t/p/w500/inseguro.jpg',
+      });
+      expect(badHttp.error).not.toBeNull();
+
+      const orphanCover = await dono.client.from('itens').insert({
+        criado_por: dono.userId,
+        tipo: 'filme',
+        titulo: 'Capa Sem Fonte',
+        capa_externa_url: 'https://image.tmdb.org/t/p/w500/sem-fonte.jpg',
+      });
+      expect(orphanCover.error).not.toBeNull();
+
+      const validItem = await dono.client
+        .from('itens')
+        .insert({
+          criado_por: dono.userId,
+          tipo: 'filme',
+          titulo: 'Duna Catálogo RLS',
+          fonte_externa: 'tmdb',
+          external_id: '438631',
+          capa_externa_url: 'https://image.tmdb.org/t/p/w500/duna.jpg',
+        })
+        .select('id, fonte_externa, external_id, capa_externa_url')
+        .single();
+
+      expect(validItem.error).toBeNull();
+      expect(validItem.data?.capa_externa_url).toBe(
+        'https://image.tmdb.org/t/p/w500/duna.jpg'
+      );
+
+      if (validItem.data?.id) {
+        await dono.client.from('itens').delete().eq('id', validItem.data.id);
+      }
+    });
+  });
 });

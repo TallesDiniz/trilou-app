@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 
+import { resolveItemCoverUrl, type CatalogFonte } from './catalog-schemas';
 import {
   COVER_MAX_BYTES,
   getCoverExtensionForMime,
@@ -174,6 +175,9 @@ export async function createItemWithJourney(params: {
       total: params.payload.total,
       unidade: params.payload.unidade,
       capa: null,
+      fonte_externa: params.payload.fonteExterna ?? null,
+      external_id: params.payload.externalId ?? null,
+      capa_externa_url: params.payload.capaExternaUrl ?? null,
     })
     .select('id')
     .single();
@@ -276,6 +280,9 @@ interface JornadaWithItemRow {
     readonly tipo: string;
     readonly titulo: string;
     readonly capa: string | null;
+    readonly capa_externa_url?: string | null;
+    readonly fonte_externa?: string | null;
+    readonly external_id?: string | null;
     readonly total: number | null;
     readonly unidade: string | null;
   } | null;
@@ -333,8 +340,8 @@ export async function fetchUserLibrary(
 
   const includeProgress = options?.includeProgress ?? true;
   const selectColumns = includeProgress
-    ? 'id, item_id, status, nota, privado, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade), registros(valor_atual, temporada, episodio, data, created_at)'
-    : 'id, item_id, status, nota, privado, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade)';
+    ? 'id, item_id, status, nota, privado, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, capa_externa_url, fonte_externa, external_id, total, unidade), registros(valor_atual, temporada, episodio, data, created_at)'
+    : 'id, item_id, status, nota, privado, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, capa_externa_url, fonte_externa, external_id, total, unidade)';
 
   let query = supabase
     .from('jornadas')
@@ -393,7 +400,13 @@ export async function fetchUserLibrary(
     tipo: row.item.tipo as ItemTipo,
     titulo: row.item.titulo,
     capaPath: row.item.capa,
-    coverUrl: row.item.capa ? (signedUrlMap.get(row.item.capa) ?? null) : null,
+    coverUrl: resolveItemCoverUrl(
+      row.item.capa ? (signedUrlMap.get(row.item.capa) ?? null) : null,
+      row.item.capa_externa_url ?? null
+    ),
+    fonteExterna: (row.item.fonte_externa as CatalogFonte | null) ?? null,
+    externalId: row.item.external_id ?? null,
+    capaExternaUrl: row.item.capa_externa_url ?? null,
     total: row.item.total,
     unidade: (row.item.unidade as ItemUnidade | null) ?? null,
     status: row.status as StatusKey,

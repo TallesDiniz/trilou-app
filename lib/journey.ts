@@ -1,3 +1,4 @@
+import { resolveItemCoverUrl } from './catalog-schemas';
 import {
   computeNextCycleNumber,
   formatTodayIsoDate,
@@ -52,6 +53,7 @@ interface RawJourneyRow {
     readonly tipo: string;
     readonly titulo: string;
     readonly capa: string | null;
+    readonly capa_externa_url?: string | null;
     readonly total: number | null;
     readonly unidade: string | null;
   } | null;
@@ -132,7 +134,7 @@ export async function fetchJourneyDetail(
     supabase
       .from('jornadas')
       .select(
-        'id, usuario_id, item_id, status, nota, numero_ciclo, privado, comentario_publico, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade)'
+        'id, usuario_id, item_id, status, nota, numero_ciclo, privado, comentario_publico, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, capa_externa_url, total, unidade)'
       )
       .eq('id', jornadaId)
       .eq('usuario_id', userId)
@@ -210,7 +212,10 @@ export async function fetchJourneyDetail(
     };
   }
 
-  const coverUrl: string | null = signedRes.data?.signedUrl ?? null;
+  const coverUrl: string | null = resolveItemCoverUrl(
+    signedRes.data?.signedUrl ?? null,
+    row.item.capa_externa_url ?? null
+  );
 
   const rawRecords = (registrosRes.data ?? []) as RawRecordRow[];
   const registros: ProgressRecord[] = rawRecords.map((rec) => ({

@@ -39,12 +39,19 @@ jest.mock('@/lib/auth', () => ({
 
 const mockCreateItemWithJourney = jest.fn();
 const mockFetchUserLibrary = jest.fn();
+const mockSearchCatalog = jest.fn();
+const mockFetchCatalogDetail = jest.fn();
 
 jest.mock('@/lib/library', () => ({
   createItemWithJourney: (...args: unknown[]) =>
     mockCreateItemWithJourney(...args),
   fetchUserLibrary: (...args: unknown[]) => mockFetchUserLibrary(...args),
   subscribeLibraryChanged: () => () => undefined,
+}));
+
+jest.mock('@/lib/catalog', () => ({
+  searchCatalog: (...args: unknown[]) => mockSearchCatalog(...args),
+  fetchCatalogDetail: (...args: unknown[]) => mockFetchCatalogDetail(...args),
 }));
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -93,6 +100,289 @@ const SAMPLE_ENTRIES: LibraryEntry[] = [
 
 jest.setTimeout(15000);
 
+describe('Catálogo automático em Adicionar (Onda 2.3)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSearchCatalog.mockReset();
+    mockFetchCatalogDetail.mockReset();
+    mockCreateItemWithJourney.mockReset();
+  });
+
+  it('exibe aviso manual para curso e atribuição oficial do TMDB ao buscar e selecionar filme', async () => {
+    mockSearchCatalog.mockResolvedValueOnce({
+      ok: true,
+      sourceStatus: 'ok',
+      results: [
+        {
+          fonte: 'tmdb',
+          externalId: '438631',
+          tipo: 'filme',
+          titulo: 'Duna',
+          subtitulo: 'Dune',
+          ano: 2021,
+          capaUrl: 'https://image.tmdb.org/t/p/w500/duna.jpg',
+          totalSugerido: null,
+          unidadeSugerida: 'visto',
+        },
+      ],
+    });
+    mockFetchCatalogDetail.mockResolvedValueOnce({
+      ok: true,
+      cached: false,
+      item: {
+        fonte: 'tmdb',
+        externalId: '438631',
+        tipo: 'filme',
+        titulo: 'Duna',
+        subtitulo: 'Dune',
+        ano: 2021,
+        capaUrl: 'https://image.tmdb.org/t/p/w500/duna.jpg',
+        totalSugerido: null,
+        unidadeSugerida: 'visto',
+      },
+    });
+    mockCreateItemWithJourney.mockResolvedValueOnce({
+      ok: true,
+      itemId: 'item-tmdb',
+      jornadaId: 'jornada-tmdb',
+    });
+
+    const { getByTestId, queryByTestId } = await render(
+      <ThemeProvider initialPreference="light">
+        <AdicionarScreen />
+      </ThemeProvider>
+    );
+
+    await fireEvent.press(getByTestId('add-tipo-curso'));
+    expect(getByTestId('catalog-course-manual-notice')).toBeTruthy();
+    expect(queryByTestId('catalog-search-panel')).toBeNull();
+
+    await fireEvent.press(getByTestId('add-tipo-filme'));
+    await fireEvent.changeText(getByTestId('catalog-search-input'), 'Duna');
+    await fireEvent.press(getByTestId('catalog-search-button'));
+
+    await waitFor(() => {
+      expect(getByTestId('catalog-result-tmdb-438631')).toBeTruthy();
+      expect(getByTestId('catalog-attribution-tmdb')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId('catalog-result-tmdb-438631'));
+    await waitFor(() => {
+      expect(getByTestId('catalog-selected-badge')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId('add-submit-button'));
+    expect(mockCreateItemWithJourney).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          tipo: 'filme',
+          titulo: 'Duna',
+          fonteExterna: 'tmdb',
+          externalId: '438631',
+          capaExternaUrl: 'https://image.tmdb.org/t/p/w500/duna.jpg',
+        }),
+      })
+    );
+  });
+
+  it('exibe atribuição ativa do RAWG em jogos e fallback manual quando a chave não está configurada', async () => {
+    mockSearchCatalog
+      .mockResolvedValueOnce({
+        ok: true,
+        sourceStatus: 'ok',
+        results: [
+          {
+            fonte: 'rawg',
+            externalId: '9767',
+            tipo: 'jogo',
+            titulo: 'Hollow Knight',
+            subtitulo: 'Indie',
+            ano: 2017,
+            capaUrl: 'https://media.rawg.io/media/games/hk.jpg',
+            totalSugerido: 32,
+            unidadeSugerida: 'horas',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        sourceStatus: 'missing_key',
+        results: [],
+        message: 'Busca automática ainda não configurada.',
+      });
+
+    const { getByTestId } = await render(
+      <ThemeProvider initialPreference="dark">
+        <AdicionarScreen />
+      </ThemeProvider>
+    );
+
+    await fireEvent.press(getByTestId('add-tipo-jogo'));
+    await fireEvent.changeText(getByTestId('catalog-search-input'), 'Hollow');
+    await fireEvent.press(getByTestId('catalog-search-button'));
+
+    await waitFor(() => {
+      expect(getByTestId('catalog-attribution-rawg')).toBeTruthy();
+      expect(getByTestId('catalog-attribution-rawg-link')).toBeTruthy();
+    });
+
+    await fireEvent.changeText(getByTestId('catalog-search-input'), 'Celeste');
+    await fireEvent.press(getByTestId('catalog-search-button'));
+
+    await waitFor(() => {
+      expect(getByTestId('catalog-missing-key-notice')).toBeTruthy();
+    });
+  });
+
+  it('preserva subtitulo e totalSugerido da busca ao hidratar livro da Open Library com campos nulos', async () => {
+    mockSearchCatalog.mockResolvedValueOnce({
+      ok: true,
+      sourceStatus: 'ok',
+      results: [
+        {
+          fonte: 'open_library',
+          externalId: 'OL12345W',
+          tipo: 'livro',
+          titulo: 'Duna',
+          subtitulo: 'Frank Herbert',
+          ano: 1965,
+          capaUrl: 'https://covers.openlibrary.org/b/id/100-L.jpg',
+          totalSugerido: 680,
+          unidadeSugerida: 'paginas',
+        },
+      ],
+    });
+    mockFetchCatalogDetail.mockResolvedValueOnce({
+      ok: true,
+      cached: false,
+      item: {
+        fonte: 'open_library',
+        externalId: 'OL12345W',
+        tipo: 'livro',
+        titulo: 'Duna',
+        subtitulo: null,
+        ano: null,
+        capaUrl: null,
+        totalSugerido: null,
+        unidadeSugerida: 'paginas',
+      },
+    });
+    mockCreateItemWithJourney.mockResolvedValueOnce({
+      ok: true,
+      itemId: 'item-ol',
+      jornadaId: 'jornada-ol',
+    });
+
+    const { getByTestId } = await render(
+      <ThemeProvider initialPreference="light">
+        <AdicionarScreen />
+      </ThemeProvider>
+    );
+
+    await fireEvent.changeText(getByTestId('catalog-search-input'), 'Duna');
+    await fireEvent.press(getByTestId('catalog-search-button'));
+
+    await waitFor(() => {
+      expect(getByTestId('catalog-result-open_library-OL12345W')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId('catalog-result-open_library-OL12345W'));
+    await waitFor(() => {
+      expect(getByTestId('catalog-selected-badge')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId('add-submit-button'));
+    expect(mockCreateItemWithJourney).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          tipo: 'livro',
+          titulo: 'Duna',
+          total: 680,
+          unidade: 'paginas',
+          fonteExterna: 'open_library',
+          externalId: 'OL12345W',
+          capaExternaUrl: 'https://covers.openlibrary.org/b/id/100-L.jpg',
+        }),
+      })
+    );
+  });
+
+  it('ignora detalhe atrasado ao trocar tipo e cancela debounce após busca explícita', async () => {
+    jest.useFakeTimers();
+    try {
+      const detailResolverRef: { current: ((val: unknown) => void) | null } = {
+        current: null,
+      };
+      mockSearchCatalog.mockResolvedValueOnce({
+        ok: true,
+        sourceStatus: 'ok',
+        results: [
+          {
+            fonte: 'tmdb',
+            externalId: '438631',
+            tipo: 'filme',
+            titulo: 'Duna',
+            subtitulo: 'Dune',
+            ano: 2021,
+            capaUrl: 'https://image.tmdb.org/t/p/w500/duna.jpg',
+            totalSugerido: null,
+            unidadeSugerida: 'visto',
+          },
+        ],
+      });
+      mockFetchCatalogDetail.mockReturnValueOnce(
+        new Promise((resolve) => {
+          detailResolverRef.current = resolve;
+        })
+      );
+
+      const { getByTestId, queryByTestId } = await render(
+        <ThemeProvider initialPreference="light">
+          <AdicionarScreen />
+        </ThemeProvider>
+      );
+
+      await fireEvent.press(getByTestId('add-tipo-filme'));
+      await fireEvent.changeText(getByTestId('catalog-search-input'), 'Duna');
+      // Busca explícita antes de 450ms deve cancelar o debounce (sem 2ª chamada)
+      await fireEvent.press(getByTestId('catalog-search-button'));
+
+      await waitFor(() => {
+        expect(getByTestId('catalog-result-tmdb-438631')).toBeTruthy();
+      });
+
+      jest.advanceTimersByTime(600);
+      expect(mockSearchCatalog).toHaveBeenCalledTimes(1);
+
+      // Inicia hidratação do filme e troca para Livro antes da resposta
+      await fireEvent.press(getByTestId('catalog-result-tmdb-438631'));
+      await fireEvent.press(getByTestId('add-tipo-livro'));
+
+      detailResolverRef.current?.({
+        ok: true,
+        cached: false,
+        item: {
+          fonte: 'tmdb',
+          externalId: '438631',
+          tipo: 'filme',
+          titulo: 'Duna',
+          subtitulo: 'Dune',
+          ano: 2021,
+          capaUrl: 'https://image.tmdb.org/t/p/w500/duna.jpg',
+          totalSugerido: null,
+          unidadeSugerida: 'visto',
+        },
+      });
+
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(queryByTestId('catalog-selected-badge')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
 describe('Tela Adicionar item — validação Zod, capa opcional e salvamento', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -139,6 +429,9 @@ describe('Tela Adicionar item — validação Zod, capa opcional e salvamento', 
           inicioPrecisao: 'desconhecida',
           nota: null,
           privado: false,
+          fonteExterna: null,
+          externalId: null,
+          capaExternaUrl: null,
         },
       })
     );
