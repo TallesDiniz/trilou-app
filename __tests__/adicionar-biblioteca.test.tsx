@@ -252,6 +252,8 @@ describe('Catálogo automático em Adicionar (Onda 2.3)', () => {
           capaUrl: 'https://covers.openlibrary.org/b/id/100-L.jpg',
           totalSugerido: 680,
           unidadeSugerida: 'paginas',
+          criadorTexto: 'Frank Herbert',
+          duracaoMinutos: null,
         },
       ],
     });
@@ -268,6 +270,8 @@ describe('Catálogo automático em Adicionar (Onda 2.3)', () => {
         capaUrl: null,
         totalSugerido: null,
         unidadeSugerida: 'paginas',
+        criadorTexto: null,
+        duracaoMinutos: null,
       },
     });
     mockCreateItemWithJourney.mockResolvedValueOnce({
@@ -305,6 +309,8 @@ describe('Catálogo automático em Adicionar (Onda 2.3)', () => {
           fonteExterna: 'open_library',
           externalId: 'OL12345W',
           capaExternaUrl: 'https://covers.openlibrary.org/b/id/100-L.jpg',
+          criadorTexto: 'Frank Herbert',
+          duracaoMinutos: null,
         }),
       })
     );
@@ -435,6 +441,8 @@ describe('Tela Adicionar item — validação Zod, capa opcional e salvamento', 
           fonteExterna: null,
           externalId: null,
           capaExternaUrl: null,
+          criadorTexto: null,
+          duracaoMinutos: null,
         },
       })
     );

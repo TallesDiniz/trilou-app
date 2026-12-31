@@ -1458,4 +1458,114 @@ describe('RLS e Storage do Trilou — validação real com anon key', () => {
       }
     });
   });
+
+  // ==========================================================================
+  // 10. Onda 3.1 — criador_texto, duracao_minutos e exclusão segura
+  // ==========================================================================
+  describe('10. Onda 3.1 — criador_texto, duracao_minutos e exclusão segura', () => {
+    it('valida constraints de criador_texto e duracao_minutos e restringe exclusão ao dono', async () => {
+      const blankCreator = await dono.client.from('itens').insert({
+        criado_por: dono.userId,
+        tipo: 'livro',
+        titulo: 'Autor Vazio',
+        criador_texto: '   ',
+      });
+      expect(blankCreator.error).not.toBeNull();
+
+      const longCreator = await dono.client.from('itens').insert({
+        criado_por: dono.userId,
+        tipo: 'livro',
+        titulo: 'Autor Longo',
+        criador_texto: 'a'.repeat(161),
+      });
+      expect(longCreator.error).not.toBeNull();
+
+      const zeroDuration = await dono.client.from('itens').insert({
+        criado_por: dono.userId,
+        tipo: 'filme',
+        titulo: 'Duração Zero',
+        duracao_minutos: 0,
+      });
+      expect(zeroDuration.error).not.toBeNull();
+
+      const overDuration = await dono.client.from('itens').insert({
+        criado_por: dono.userId,
+        tipo: 'serie',
+        titulo: 'Duração Alta',
+        duracao_minutos: 10001,
+      });
+      expect(overDuration.error).not.toBeNull();
+
+      const created = await dono.client
+        .from('itens')
+        .insert({
+          criado_por: dono.userId,
+          tipo: 'filme',
+          titulo: 'Duna Onda 3.1 RLS',
+          criador_texto: 'Denis Villeneuve',
+          duracao_minutos: 155,
+        })
+        .select('id, criador_texto, duracao_minutos')
+        .single();
+
+      expect(created.error).toBeNull();
+      expect(created.data?.criador_texto).toBe('Denis Villeneuve');
+      expect(created.data?.duracao_minutos).toBe(155);
+
+      const itemId = created.data!.id;
+      const coverPath = `${dono.userId}/${itemId}.png`;
+      try {
+        const up = await dono.client.storage
+          .from('capas')
+          .upload(coverPath, TINY_PNG_BYTES, {
+            contentType: 'image/png',
+            upsert: true,
+          });
+        expect(up.error).toBeNull();
+
+        await dono.client
+          .from('itens')
+          .update({ capa: coverPath })
+          .eq('id', itemId);
+
+        // Outro usuário não consegue editar metadados, apagar o item nem a capa
+        const otherUpdItem = await aceito.client
+          .from('itens')
+          .update({ criador_texto: 'Invasor', duracao_minutos: 99 })
+          .eq('id', itemId)
+          .select('id');
+        expect(otherUpdItem.data ?? []).toHaveLength(0);
+
+        const otherDelItem = await aceito.client
+          .from('itens')
+          .delete()
+          .eq('id', itemId)
+          .select('id');
+        expect(otherDelItem.data ?? []).toHaveLength(0);
+
+        const otherDelCover = await aceito.client.storage
+          .from('capas')
+          .remove([coverPath]);
+        expect(otherDelCover.data ?? []).toHaveLength(0);
+
+        // Dono exclui o item e em seguida remove a capa própria com sucesso
+        const donoDelItem = await dono.client
+          .from('itens')
+          .delete()
+          .eq('id', itemId)
+          .select('id');
+        expect(donoDelItem.error).toBeNull();
+        expect(donoDelItem.data).toHaveLength(1);
+
+        const donoDelCover = await dono.client.storage
+          .from('capas')
+          .remove([coverPath]);
+        expect(donoDelCover.error).toBeNull();
+        expect(donoDelCover.data).toHaveLength(1);
+      } finally {
+        await dono.client.from('itens').delete().eq('id', itemId);
+        await dono.client.storage.from('capas').remove([coverPath]);
+      }
+    });
+  });
 });

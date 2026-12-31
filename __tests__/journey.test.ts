@@ -1,13 +1,18 @@
 import {
   addProgressRecord,
+  deleteJourneyOrItem,
   fetchJourneyDetail,
   startReconsumeJourney,
+  updateItemMetadata,
 } from '@/lib/journey';
 import type { JourneyDetail, ValidatedProgressRecord } from '@/lib/journey-schemas';
 
 const mockInsert = jest.fn();
 const mockUpdate = jest.fn();
 const mockUpdateEq = jest.fn();
+const mockDelete = jest.fn();
+const mockDeleteEq = jest.fn();
+const mockStorageRemove = jest.fn();
 const mockSelectSingle = jest.fn();
 const mockSelectMaybeSingle = jest.fn();
 const mockCiclosOrder = jest.fn();
@@ -15,8 +20,47 @@ const mockFreshCyclesQuery = jest.fn();
 const mockRegistrosOrder = jest.fn();
 const mockJornadasEq = jest.fn();
 
+const mockUpdateSelect = jest.fn();
+const mockDeleteSelect = jest.fn();
+
 const mockSupabaseClient = {
   from: jest.fn((table: string) => {
+    if (table === 'itens') {
+      return {
+        update: (payload: unknown) => {
+          mockUpdate(payload);
+          return {
+            eq: (c1: string, v1: unknown) => {
+              mockUpdateEq(c1, v1);
+              return {
+                eq: (c2: string, v2: unknown) => {
+                  mockUpdateEq(c2, v2);
+                  return {
+                    select: () => mockUpdateSelect(),
+                  };
+                },
+              };
+            },
+          };
+        },
+        delete: () => {
+          mockDelete('itens');
+          return {
+            eq: (c1: string, v1: unknown) => {
+              mockDeleteEq('itens', c1, v1);
+              return {
+                eq: (c2: string, v2: unknown) => {
+                  mockDeleteEq('itens', c2, v2);
+                  return {
+                    select: () => mockDeleteSelect('itens'),
+                  };
+                },
+              };
+            },
+          };
+        },
+      };
+    }
     if (table === 'registros') {
       return {
         insert: (...args: unknown[]) => mockInsert(...args),
@@ -54,6 +98,22 @@ const mockSupabaseClient = {
             eq: (...args: unknown[]) => mockUpdateEq(...args),
           };
         },
+        delete: () => {
+          mockDelete('jornadas');
+          return {
+            eq: (c1: string, v1: unknown) => {
+              mockDeleteEq('jornadas', c1, v1);
+              return {
+                eq: (c2: string, v2: unknown) => {
+                  mockDeleteEq('jornadas', c2, v2);
+                  return {
+                    select: () => mockDeleteSelect('jornadas'),
+                  };
+                },
+              };
+            },
+          };
+        },
         select: (cols: string) => ({
           eq: (col1: string, val1: unknown) => {
             mockJornadasEq(cols, col1, val1);
@@ -63,7 +123,10 @@ const mockSupabaseClient = {
                 if (cols.includes('item:itens')) {
                   return { maybeSingle: () => mockSelectMaybeSingle() };
                 }
-                if (cols.trim() === 'numero_ciclo') {
+                if (
+                  cols.trim() === 'numero_ciclo' ||
+                  cols.trim() === 'id, numero_ciclo'
+                ) {
                   return mockFreshCyclesQuery();
                 }
                 return {
@@ -79,6 +142,11 @@ const mockSupabaseClient = {
     }
     throw new Error(`Unexpected table: ${table}`);
   }),
+  storage: {
+    from: jest.fn(() => ({
+      remove: (...args: unknown[]) => mockStorageRemove(...args),
+    })),
+  },
 };
 
 jest.mock('@/lib/supabase', () => ({
@@ -92,6 +160,8 @@ const BASE_MOVIE_DETAIL: JourneyDetail = {
   titulo: 'Ainda Estou Aqui',
   capaPath: null,
   coverUrl: null,
+  criadorTexto: null,
+  duracaoMinutos: null,
   total: null,
   unidade: 'visto',
   status: 'quero_consumir',
@@ -377,5 +447,144 @@ describe('lib/journey — fetchJourneyDetail (ciclos) e startReconsumeJourney', 
     });
     expect(errRes.ok).toBe(false);
     expect(errRes.error).toBeTruthy();
+  });
+});
+
+describe('lib/journey — updateItemMetadata e deleteJourneyOrItem (Onda 3.1)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUpdateEq.mockResolvedValue({ error: null });
+    mockUpdateSelect.mockResolvedValue({ data: [{ id: BASE_MOVIE_DETAIL.itemId }], error: null });
+    mockDeleteSelect.mockResolvedValue({ data: [{ id: 'deleted-1' }], error: null });
+    mockFreshCyclesQuery.mockResolvedValue({
+      data: [{ id: BASE_MOVIE_DETAIL.jornadaId, numero_ciclo: 2 }],
+      error: null,
+    });
+    mockStorageRemove.mockResolvedValue({ data: [], error: null });
+  });
+
+  it('updateItemMetadata atualiza criador_texto e duracao_minutos apenas do dono e falha se 0 linhas', async () => {
+    const res = await updateItemMetadata({
+      userId: 'user-1',
+      itemId: BASE_MOVIE_DETAIL.itemId,
+      criadorTexto: 'Denis Villeneuve',
+      duracaoMinutos: 155,
+    });
+    expect(res).toEqual({ ok: true });
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        criador_texto: 'Denis Villeneuve',
+        duracao_minutos: 155,
+      })
+    );
+    expect(mockUpdateEq).toHaveBeenCalledWith('id', BASE_MOVIE_DETAIL.itemId);
+    expect(mockUpdateEq).toHaveBeenCalledWith('criado_por', 'user-1');
+
+    mockUpdateSelect.mockResolvedValueOnce({ data: [], error: null });
+    const zeroRowsRes = await updateItemMetadata({
+      userId: 'user-1',
+      itemId: BASE_MOVIE_DETAIL.itemId,
+      criadorTexto: 'Denis Villeneuve',
+      duracaoMinutos: 155,
+    });
+    expect(zeroRowsRes.ok).toBe(false);
+  });
+
+  it('deleteJourneyOrItem remove item + capa no único ciclo mesmo com numero_ciclo > 1', async () => {
+    const callOrder: string[] = [];
+    mockDeleteSelect.mockImplementation(async (table: string) => {
+      callOrder.push(`delete:${table}`);
+      return { data: [{ id: BASE_MOVIE_DETAIL.itemId }], error: null };
+    });
+    mockStorageRemove.mockImplementation(async () => {
+      callOrder.push('storage:remove');
+      return { data: [], error: null };
+    });
+
+    const singleWithCycle2: JourneyDetail = {
+      ...BASE_MOVIE_DETAIL,
+      numeroCiclo: 2,
+      capaPath: 'user-1/item-1.jpg',
+      ciclos: [
+        {
+          ...BASE_MOVIE_DETAIL.ciclos[0]!,
+          numeroCiclo: 2,
+        },
+      ],
+    };
+
+    const res = await deleteJourneyOrItem({
+      userId: 'user-1',
+      detail: singleWithCycle2,
+      scope: 'cycle', // banco confirma só 1 ciclo -> força exclusão da obra inteira
+    });
+
+    expect(res).toEqual({
+      ok: true,
+      deletedScope: 'item',
+      nextJornadaId: null,
+    });
+    expect(callOrder).toEqual(['delete:itens', 'storage:remove']);
+    expect(mockStorageRemove).toHaveBeenCalledWith(['user-1/item-1.jpg']);
+  });
+
+  it('deleteJourneyOrItem não remove capa quando DELETE em itens falha ou afeta 0 linhas', async () => {
+    mockDeleteSelect.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'Failed to fetch' },
+    });
+
+    const res = await deleteJourneyOrItem({
+      userId: 'user-1',
+      detail: { ...BASE_MOVIE_DETAIL, capaPath: 'user-1/item-1.jpg' },
+      scope: 'item',
+    });
+
+    expect(res.ok).toBe(false);
+    expect(mockStorageRemove).not.toHaveBeenCalled();
+
+    mockDeleteSelect.mockResolvedValueOnce({ data: [], error: null });
+    const zeroRes = await deleteJourneyOrItem({
+      userId: 'user-1',
+      detail: { ...BASE_MOVIE_DETAIL, capaPath: 'user-1/item-1.jpg' },
+      scope: 'item',
+    });
+    expect(zeroRes.ok).toBe(false);
+    expect(mockStorageRemove).not.toHaveBeenCalled();
+  });
+
+  it('deleteJourneyOrItem consulta ciclos frescos no banco e apaga apenas a jornada escolhida sem remover capa', async () => {
+    mockFreshCyclesQuery.mockResolvedValueOnce({
+      data: [
+        { id: 'j-1', numero_ciclo: 1 },
+        { id: 'j-2', numero_ciclo: 2 },
+        { id: 'j-3', numero_ciclo: 3 },
+      ],
+      error: null,
+    });
+
+    const multiDetail: JourneyDetail = {
+      ...BASE_MOVIE_DETAIL,
+      jornadaId: 'j-2',
+      numeroCiclo: 2,
+      capaPath: 'user-1/item-1.jpg',
+      ciclos: [
+        { ...BASE_MOVIE_DETAIL.ciclos[0]!, jornadaId: 'j-2', numeroCiclo: 2 },
+      ], // snapshot obsoleto propositalmente com 1 ciclo!
+    };
+
+    const cycleRes = await deleteJourneyOrItem({
+      userId: 'user-1',
+      detail: multiDetail,
+      scope: 'cycle',
+    });
+
+    expect(cycleRes).toEqual({
+      ok: true,
+      deletedScope: 'cycle',
+      nextJornadaId: 'j-3',
+    });
+    expect(mockDelete).toHaveBeenCalledWith('jornadas');
+    expect(mockStorageRemove).not.toHaveBeenCalled();
   });
 });

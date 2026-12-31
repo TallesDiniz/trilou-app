@@ -32,7 +32,11 @@ import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import { useOptionalAuth } from '@/lib/auth';
 import { extractZodFieldErrors, type FieldErrors } from '@/lib/auth-schemas';
 import {
+  ITEM_DURATION_MAX_MINUTES,
+  formatDurationMinutesPtBr,
+  getCreatorFieldMeta,
   isCatalogMediaType,
+  supportsDurationField,
   type CatalogItem,
 } from '@/lib/catalog-schemas';
 import {
@@ -88,6 +92,8 @@ export default function AdicionarScreen() {
   const [selectedUnidade, setSelectedUnidade] = useState<ItemUnidade | null>(
     null
   );
+  const [criadorTexto, setCriadorTexto] = useState('');
+  const [duracaoMinutosText, setDuracaoMinutosText] = useState('');
   const [inicioPrecisao, setInicioPrecisao] =
     useState<DataPrecisao>('desconhecida');
   const [inicioDia, setInicioDia] = useState('');
@@ -103,6 +109,8 @@ export default function AdicionarScreen() {
   const [saveStage, setSaveStage] = useState<SaveStage>('idle');
 
   const isBusy = saveStage !== 'idle';
+  const creatorMeta = getCreatorFieldMeta(tipo);
+  const showDurationField = supportsDurationField(tipo);
   const allowedUnits = getAllowedUnitsForTipo(tipo);
   const displayedUnit: ItemUnidade =
     selectedUnidade && isUnitCompatibleWithTipo(tipo, selectedUnidade)
@@ -127,6 +135,8 @@ export default function AdicionarScreen() {
     setDetailsOpen(false);
     setTotalText('');
     setSelectedUnidade(null);
+    setCriadorTexto('');
+    setDuracaoMinutosText('');
     setInicioPrecisao('desconhecida');
     setInicioDia('');
     setInicioMes('');
@@ -143,14 +153,23 @@ export default function AdicionarScreen() {
     setSelectedCatalogItem(null);
     setExternalCoverRemoved(false);
     setFailedPreviewUri(null);
+    setCriadorTexto('');
+    setDuracaoMinutosText('');
     if (nextTipo === 'filme') {
       setTotalText('');
     }
-    if (fieldErrors.unidade || fieldErrors.totalText) {
+    if (
+      fieldErrors.unidade ||
+      fieldErrors.totalText ||
+      fieldErrors.criadorTexto ||
+      fieldErrors.duracaoMinutosText
+    ) {
       setFieldErrors((prev) => ({
         ...prev,
         unidade: undefined,
         totalText: undefined,
+        criadorTexto: undefined,
+        duracaoMinutosText: undefined,
       }));
     }
   };
@@ -166,6 +185,16 @@ export default function AdicionarScreen() {
     if (item.tipo !== 'filme' && item.totalSugerido) {
       setTotalText(String(item.totalSugerido));
       setSelectedUnidade(item.unidadeSugerida);
+      setDetailsOpen(true);
+    }
+    const nextCreator = item.criadorTexto ?? '';
+    setCriadorTexto(nextCreator);
+    const nextDuration =
+      supportsDurationField(item.tipo) && item.duracaoMinutos
+        ? String(item.duracaoMinutos)
+        : '';
+    setDuracaoMinutosText(nextDuration);
+    if (nextCreator || nextDuration) {
       setDetailsOpen(true);
     }
   };
@@ -275,12 +304,21 @@ export default function AdicionarScreen() {
       fonteExterna: hasCatalogLink ? selectedCatalogItem.fonte : null,
       externalId: hasCatalogLink ? selectedCatalogItem.externalId : null,
       capaExternaUrl: hasCatalogLink ? activeExternalCoverUrl : null,
+      criadorTexto,
+      duracaoMinutosText: showDurationField ? duracaoMinutosText : '',
     });
 
     if (!parsed.success) {
       const errors = extractZodFieldErrors<CreateItemField>(parsed.error);
       setFieldErrors(errors);
-      if (errors.totalText || errors.unidade || errors.inicioData || errors.nota) {
+      if (
+        errors.totalText ||
+        errors.unidade ||
+        errors.inicioData ||
+        errors.nota ||
+        errors.criadorTexto ||
+        errors.duracaoMinutosText
+      ) {
         setDetailsOpen(true);
       }
       if (errors.titulo) {
@@ -818,6 +856,110 @@ export default function AdicionarScreen() {
                   ) : null}
                 </View>
               )}
+
+              {/* Metadados ricos (autor / diretor / produtor e duração) */}
+              {creatorMeta || showDurationField ? (
+                <View className="gap-3">
+                  {creatorMeta ? (
+                    <View className="gap-2">
+                      <Text className="font-body-medium text-label-sm text-text-secondary">
+                        {creatorMeta.label}
+                      </Text>
+                      <TextInput
+                        value={criadorTexto}
+                        onChangeText={(text) => {
+                          setCriadorTexto(text);
+                          if (fieldErrors.criadorTexto) {
+                            setFieldErrors((prev) => ({
+                              ...prev,
+                              criadorTexto: undefined,
+                            }));
+                          }
+                        }}
+                        placeholder={creatorMeta.placeholder}
+                        placeholderTextColor={colors.textSecondary}
+                        editable={!isBusy}
+                        maxLength={160}
+                        accessibilityLabel={creatorMeta.label}
+                        aria-invalid={Boolean(fieldErrors.criadorTexto)}
+                        testID="add-criador-input"
+                        className={`min-h-[44px] w-full rounded-card bg-background px-3 py-2 font-body text-body-md text-text-primary ${
+                          fieldErrors.criadorTexto
+                            ? 'border-2 border-error'
+                            : 'border border-border'
+                        }`}
+                      />
+                      {fieldErrors.criadorTexto ? (
+                        <Text
+                          testID="add-criador-error"
+                          className="font-body-medium text-label-sm text-error"
+                        >
+                          {fieldErrors.criadorTexto}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+
+                  {showDurationField ? (
+                    <View className="gap-2">
+                      <Text className="font-body-medium text-label-sm text-text-secondary">
+                        {tipo === 'serie'
+                          ? 'Duração média por episódio (min)'
+                          : 'Duração (minutos)'}
+                      </Text>
+                      <TextInput
+                        value={duracaoMinutosText}
+                        onChangeText={(text) => {
+                          setDuracaoMinutosText(text.replace(/[^0-9]/g, ''));
+                          if (fieldErrors.duracaoMinutosText) {
+                            setFieldErrors((prev) => ({
+                              ...prev,
+                              duracaoMinutosText: undefined,
+                            }));
+                          }
+                        }}
+                        placeholder={tipo === 'serie' ? 'Ex.: 50' : 'Ex.: 155'}
+                        placeholderTextColor={colors.textSecondary}
+                        keyboardType="number-pad"
+                        maxLength={5}
+                        editable={!isBusy}
+                        accessibilityLabel={
+                          tipo === 'serie'
+                            ? 'Duração média por episódio em minutos'
+                            : 'Duração em minutos'
+                        }
+                        aria-invalid={Boolean(fieldErrors.duracaoMinutosText)}
+                        testID="add-duracao-input"
+                        className={`min-h-[44px] w-full rounded-card bg-background px-3 py-2 font-body text-body-md text-text-primary ${
+                          fieldErrors.duracaoMinutosText
+                            ? 'border-2 border-error'
+                            : 'border border-border'
+                        }`}
+                      />
+                      {duracaoMinutosText.trim().length > 0 &&
+                      /^\d+$/.test(duracaoMinutosText.trim()) &&
+                      Number(duracaoMinutosText.trim()) > 0 &&
+                      Number(duracaoMinutosText.trim()) <= ITEM_DURATION_MAX_MINUTES ? (
+                        <Text className="font-body text-label-sm text-text-secondary">
+                          Exibição:{' '}
+                          {formatDurationMinutesPtBr(
+                            Number(duracaoMinutosText.trim()),
+                            tipo
+                          )}
+                        </Text>
+                      ) : null}
+                      {fieldErrors.duracaoMinutosText ? (
+                        <Text
+                          testID="add-duracao-error"
+                          className="font-body-medium text-label-sm text-error"
+                        >
+                          {fieldErrors.duracaoMinutosText}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
 
               {/* Data de início com precisão */}
               <View className="gap-2">

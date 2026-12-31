@@ -130,7 +130,7 @@ export async function buildUserDataExport(
     supabase
       .from('itens')
       .select(
-        'id, criado_por, tipo, titulo, capa, fonte_externa, external_id, capa_externa_url, total, unidade, created_at, updated_at'
+        'id, criado_por, tipo, titulo, capa, fonte_externa, external_id, capa_externa_url, criador_texto, duracao_minutos, total, unidade, created_at, updated_at'
       )
       .eq('criado_por', userId)
       .order('created_at', { ascending: true }),

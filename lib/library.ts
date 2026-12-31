@@ -178,6 +178,8 @@ export async function createItemWithJourney(params: {
       fonte_externa: params.payload.fonteExterna ?? null,
       external_id: params.payload.externalId ?? null,
       capa_externa_url: params.payload.capaExternaUrl ?? null,
+      criador_texto: params.payload.criadorTexto ?? null,
+      duracao_minutos: params.payload.duracaoMinutos ?? null,
     })
     .select('id')
     .single();
@@ -283,6 +285,8 @@ interface JornadaWithItemRow {
     readonly capa_externa_url?: string | null;
     readonly fonte_externa?: string | null;
     readonly external_id?: string | null;
+    readonly criador_texto?: string | null;
+    readonly duracao_minutos?: number | null;
     readonly total: number | null;
     readonly unidade: string | null;
   } | null;
@@ -340,8 +344,8 @@ export async function fetchUserLibrary(
 
   const includeProgress = options?.includeProgress ?? true;
   const selectColumns = includeProgress
-    ? 'id, item_id, status, nota, privado, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, capa_externa_url, fonte_externa, external_id, total, unidade), registros(valor_atual, temporada, episodio, data, created_at)'
-    : 'id, item_id, status, nota, privado, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, capa_externa_url, fonte_externa, external_id, total, unidade)';
+    ? 'id, item_id, status, nota, privado, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, capa_externa_url, fonte_externa, external_id, criador_texto, duracao_minutos, total, unidade), registros(valor_atual, temporada, episodio, data, created_at)'
+    : 'id, item_id, status, nota, privado, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, capa_externa_url, fonte_externa, external_id, criador_texto, duracao_minutos, total, unidade)';
 
   let query = supabase
     .from('jornadas')
@@ -407,6 +411,8 @@ export async function fetchUserLibrary(
     fonteExterna: (row.item.fonte_externa as CatalogFonte | null) ?? null,
     externalId: row.item.external_id ?? null,
     capaExternaUrl: row.item.capa_externa_url ?? null,
+    criadorTexto: row.item.criador_texto ?? null,
+    duracaoMinutos: row.item.duracao_minutos ?? null,
     total: row.item.total,
     unidade: (row.item.unidade as ItemUnidade | null) ?? null,
     status: row.status as StatusKey,

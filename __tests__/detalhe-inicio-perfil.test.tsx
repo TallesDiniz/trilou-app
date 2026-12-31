@@ -62,6 +62,8 @@ const mockUpdateJourneyStatusAndEndDate = jest.fn();
 const mockSaveJourneyReviewAndVisibility = jest.fn();
 const mockUpdateJourneyVisibility = jest.fn();
 const mockStartReconsumeJourney = jest.fn();
+const mockUpdateItemMetadata = jest.fn();
+const mockDeleteJourneyOrItem = jest.fn();
 
 jest.mock('@/lib/journey', () => ({
   fetchJourneyDetail: (...args: unknown[]) => mockFetchJourneyDetail(...args),
@@ -75,6 +77,8 @@ jest.mock('@/lib/journey', () => ({
     mockUpdateJourneyVisibility(...args),
   startReconsumeJourney: (...args: unknown[]) =>
     mockStartReconsumeJourney(...args),
+  updateItemMetadata: (...args: unknown[]) => mockUpdateItemMetadata(...args),
+  deleteJourneyOrItem: (...args: unknown[]) => mockDeleteJourneyOrItem(...args),
 }));
 
 const mockUpdateProfilePrivacy = jest.fn();
@@ -119,6 +123,8 @@ const SAMPLE_DETAIL: JourneyDetail = {
   titulo: 'Torto Arado',
   capaPath: null,
   coverUrl: null,
+  criadorTexto: 'Itamar Vieira Junior',
+  duracaoMinutos: null,
   total: 264,
   unidade: 'paginas',
   status: 'em_andamento',
@@ -706,6 +712,119 @@ describe('Tela Detalhe e Progresso — registros, histórico, avaliação e visi
       expect(mockReplace).toHaveBeenCalledWith({
         pathname: '/jornada/[id]',
         params: { id: 'cccccccc-cccc-cccc-cccc-cccccccccccc' },
+      });
+    });
+    await view2.unmount();
+  });
+
+  it('exibe e edita metadados ricos e exclui obra única ou apenas 1 ciclo via DeleteItemModal (Onda 3.1)', async () => {
+    mockFetchJourneyDetail.mockResolvedValue({
+      ok: true,
+      detail: {
+        ...SAMPLE_DETAIL,
+        tipo: 'filme',
+        titulo: 'Duna',
+        criadorTexto: 'Denis Villeneuve',
+        duracaoMinutos: 155,
+      },
+    });
+    mockUpdateItemMetadata.mockResolvedValueOnce({ ok: true });
+    mockDeleteJourneyOrItem.mockResolvedValueOnce({
+      ok: true,
+      deletedScope: 'item',
+      nextJornadaId: null,
+    });
+
+    const view1 = await render(
+      <ThemeProvider initialPreference="light">
+        <JornadaDetailScreen />
+      </ThemeProvider>
+    );
+
+    await waitFor(() => {
+      expect(view1.getByTestId('detail-rich-metadata').props.children).toBe(
+        'Diretor: Denis Villeneuve · 2h 35min'
+      );
+    });
+
+    await fireEvent.changeText(
+      view1.getByTestId('detail-criador-input'),
+      'Denis Villeneuve Jr.'
+    );
+    await fireEvent.changeText(view1.getByTestId('detail-duracao-input'), '160');
+    await fireEvent.press(view1.getByTestId('detail-save-metadata-button'));
+
+    await waitFor(() => {
+      expect(mockUpdateItemMetadata).toHaveBeenCalledWith({
+        userId: 'user-1',
+        itemId: SAMPLE_DETAIL.itemId,
+        criadorTexto: 'Denis Villeneuve Jr.',
+        duracaoMinutos: 160,
+      });
+    });
+
+    // Exclusão com 1 ciclo: botão único -> redireciona para Biblioteca
+    await fireEvent.press(view1.getByTestId('detail-delete-button'));
+    expect(view1.getByTestId('delete-item-modal')).toBeTruthy();
+    expect(view1.queryByTestId('delete-item-cycle-button')).toBeNull();
+    await fireEvent.press(view1.getByTestId('delete-item-whole-button'));
+
+    await waitFor(() => {
+      expect(mockDeleteJourneyOrItem).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-1',
+          scope: 'item',
+        })
+      );
+      expect(mockReplace).toHaveBeenCalledWith('/(tabs)/biblioteca');
+    });
+    await view1.unmount();
+
+    // Exclusão com múltiplos ciclos: permite excluir apenas o ciclo atual
+    mockReplace.mockClear();
+    mockFetchJourneyDetail.mockResolvedValue({
+      ok: true,
+      detail: {
+        ...SAMPLE_DETAIL,
+        ciclos: [
+          SAMPLE_DETAIL.ciclos[0]!,
+          {
+            ...SAMPLE_DETAIL.ciclos[0]!,
+            jornadaId: '99999999-9999-9999-9999-999999999999',
+            numeroCiclo: 2,
+          },
+        ],
+      },
+    });
+    mockDeleteJourneyOrItem.mockResolvedValueOnce({
+      ok: true,
+      deletedScope: 'cycle',
+      nextJornadaId: '99999999-9999-9999-9999-999999999999',
+    });
+
+    const view2 = await render(
+      <ThemeProvider initialPreference="light">
+        <JornadaDetailScreen />
+      </ThemeProvider>
+    );
+
+    await waitFor(() => {
+      expect(view2.getByTestId('detail-delete-button')).toBeTruthy();
+    });
+    await fireEvent.press(view2.getByTestId('detail-delete-button'));
+    expect(view2.getByTestId('delete-item-cycle-button')).toBeTruthy();
+    await fireEvent.press(view2.getByTestId('delete-item-cycle-button'));
+
+    await waitFor(() => {
+      expect(mockDeleteJourneyOrItem).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-1',
+          scope: 'cycle',
+        })
+      );
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: '/jornada/[id]',
+        params: { id: '99999999-9999-9999-9999-999999999999' },
       });
     });
     await view2.unmount();

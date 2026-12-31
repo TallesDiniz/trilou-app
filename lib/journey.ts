@@ -26,6 +26,13 @@ export interface StartReconsumeResult extends JourneyActionResult {
   readonly numeroCiclo?: number;
 }
 
+export type DeleteJourneyScope = 'cycle' | 'item';
+
+export interface DeleteJourneyResult extends JourneyActionResult {
+  readonly deletedScope?: DeleteJourneyScope;
+  readonly nextJornadaId?: string | null;
+}
+
 export interface FetchJourneyDetailResult {
   readonly ok: boolean;
   readonly detail: JourneyDetail | null;
@@ -54,6 +61,8 @@ interface RawJourneyRow {
     readonly titulo: string;
     readonly capa: string | null;
     readonly capa_externa_url?: string | null;
+    readonly criador_texto?: string | null;
+    readonly duracao_minutos?: number | null;
     readonly total: number | null;
     readonly unidade: string | null;
   } | null;
@@ -134,7 +143,7 @@ export async function fetchJourneyDetail(
     supabase
       .from('jornadas')
       .select(
-        'id, usuario_id, item_id, status, nota, numero_ciclo, privado, comentario_publico, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, capa_externa_url, total, unidade)'
+        'id, usuario_id, item_id, status, nota, numero_ciclo, privado, comentario_publico, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, capa_externa_url, criador_texto, duracao_minutos, total, unidade)'
       )
       .eq('id', jornadaId)
       .eq('usuario_id', userId)
@@ -250,6 +259,8 @@ export async function fetchJourneyDetail(
       titulo: row.item.titulo,
       capaPath: row.item.capa,
       coverUrl,
+      criadorTexto: row.item.criador_texto ?? null,
+      duracaoMinutos: row.item.duracao_minutos ?? null,
       total: row.item.total,
       unidade: (row.item.unidade as ItemUnidade | null) ?? null,
       status: row.status as StatusKey,
@@ -599,5 +610,153 @@ export async function startReconsumeJourney(params: {
     ok: true,
     jornadaId: data.id,
     numeroCiclo: data.numero_ciclo,
+  };
+}
+
+export async function updateItemMetadata(params: {
+  readonly userId: string;
+  readonly itemId: string;
+  readonly criadorTexto: string | null;
+  readonly duracaoMinutos: number | null;
+}): Promise<JourneyActionResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('itens')
+    .update({
+      criador_texto: params.criadorTexto,
+      duracao_minutos: params.duracaoMinutos,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', params.itemId)
+    .eq('criado_por', params.userId)
+    .select('id');
+
+  if (error || !data || data.length === 0) {
+    return {
+      ok: false,
+      error: mapJourneyError(
+        error,
+        'Não foi possível salvar os detalhes da obra. Tente novamente.'
+      ),
+    };
+  }
+
+  notifyLibraryChanged();
+  return { ok: true };
+}
+
+export async function deleteJourneyOrItem(params: {
+  readonly userId: string;
+  readonly detail: JourneyDetail;
+  readonly scope: DeleteJourneyScope;
+}): Promise<DeleteJourneyResult> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      error:
+        'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+    };
+  }
+
+  let freshCycles: readonly { readonly id: string; readonly numero_ciclo: number }[] | null =
+    null;
+
+  if (params.scope === 'cycle') {
+    const { data: cycleRows, error: cycleError } = await supabase
+      .from('jornadas')
+      .select('id, numero_ciclo')
+      .eq('usuario_id', params.userId)
+      .eq('item_id', params.detail.itemId);
+
+    if (cycleError || !cycleRows) {
+      return {
+        ok: false,
+        error: mapJourneyError(
+          cycleError,
+          'Não foi possível verificar os ciclos desta obra. Tente novamente.'
+        ),
+      };
+    }
+
+    freshCycles = cycleRows as readonly {
+      readonly id: string;
+      readonly numero_ciclo: number;
+    }[];
+  }
+
+  const shouldDeleteWholeItem =
+    params.scope === 'item' || (freshCycles !== null && freshCycles.length <= 1);
+
+  if (shouldDeleteWholeItem) {
+    const coverPath = params.detail.capaPath;
+    const { data, error } = await supabase
+      .from('itens')
+      .delete()
+      .eq('id', params.detail.itemId)
+      .eq('criado_por', params.userId)
+      .select('id');
+
+    if (error || !data || data.length === 0) {
+      return {
+        ok: false,
+        error: mapJourneyError(
+          error,
+          'Não foi possível excluir a obra da sua biblioteca. Tente novamente.'
+        ),
+      };
+    }
+
+    // Remoção best-effort da capa própria no bucket privado somente após sucesso no banco
+    if (coverPath) {
+      try {
+        await supabase.storage.from('capas').remove([coverPath]);
+      } catch {
+        // Não mascara a exclusão já concluída no banco
+      }
+    }
+
+    notifyLibraryChanged();
+    return {
+      ok: true,
+      deletedScope: 'item',
+      nextJornadaId: null,
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('jornadas')
+    .delete()
+    .eq('id', params.detail.jornadaId)
+    .eq('usuario_id', params.userId)
+    .select('id');
+
+  if (error || !data || data.length === 0) {
+    return {
+      ok: false,
+      error: mapJourneyError(
+        error,
+        'Não foi possível excluir este ciclo. Tente novamente.'
+      ),
+    };
+  }
+
+  const remaining = (freshCycles ?? [])
+    .filter((c) => c.id !== params.detail.jornadaId)
+    .sort((a, b) => b.numero_ciclo - a.numero_ciclo);
+
+  notifyLibraryChanged();
+  return {
+    ok: true,
+    deletedScope: 'cycle',
+    nextJornadaId: remaining[0]?.id ?? null,
   };
 }
