@@ -310,7 +310,7 @@ export default function CompletarPerfilScreen() {
             accessibilityState={{ disabled: submitting, busy: submitting }}
             aria-busy={submitting}
             testID="complete-profile-submit-button"
-            className={`mt-1 min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3 ${
+            className={`mt-1 min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-6 py-3 hover:opacity-90 active:opacity-85 ${
               submitting ? 'opacity-75' : ''
             }`}
           >

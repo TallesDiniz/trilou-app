@@ -136,4 +136,13 @@ describe('Polimento Web e PWA (Tarefa 1.4)', () => {
     expect(svg).toContain('#14213D');
     expect(svg).not.toContain('<circle');
   });
+
+  it('global.css declara :focus-visible usando --color-tab-active (UX-08)', () => {
+    const cssPath = path.join(ROOT_DIR, 'global.css');
+    const css = fs.readFileSync(cssPath, 'utf8');
+
+    expect(css).toContain(':focus-visible');
+    expect(css).toContain('rgb(var(--color-tab-active))');
+    expect(css).toContain('outline-offset: 2px;');
+  });
 });

@@ -20,7 +20,11 @@ import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import { useOptionalAuth } from '@/lib/auth';
 import { fetchUserLibrary, subscribeLibraryChanged } from '@/lib/library';
 import { ITEM_TIPO_MAP, type LibraryEntry } from '@/lib/library-schemas';
-import { chunkIntoColumns, useResponsiveLayout } from '@/lib/responsive';
+import {
+  DESKTOP_MAX_WIDTH_CLASS,
+  chunkIntoColumns,
+  useResponsiveLayout,
+} from '@/lib/responsive';
 import {
   SUMMARY_MIN_OFFSET,
   SUMMARY_STATUS_FILTER_OPTIONS,
@@ -244,7 +248,9 @@ export default function ResumoScreen() {
     () => Array.from({ length: summaryColumns }, (_, idx) => idx),
     [summaryColumns]
   );
-  const containerMaxWidth = isDesktop ? 'max-w-4xl' : 'max-w-2xl';
+  const containerMaxWidth = isDesktop
+    ? DESKTOP_MAX_WIDTH_CLASS.grid
+    : DESKTOP_MAX_WIDTH_CLASS.reading;
 
   const maxMonthlyCount = useMemo(
     () =>

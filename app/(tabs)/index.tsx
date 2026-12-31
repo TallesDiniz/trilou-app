@@ -20,7 +20,10 @@ import { FadeInView, SkeletonShimmer } from '@/components/MotionPrimitives';
 import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import { useOptionalAuth } from '@/lib/auth';
 import { fetchUserLibrary, subscribeLibraryChanged } from '@/lib/library';
-import { useResponsiveLayout } from '@/lib/responsive';
+import {
+  DESKTOP_MAX_WIDTH_CLASS,
+  useResponsiveLayout,
+} from '@/lib/responsive';
 import type { LibraryEntry } from '@/lib/library-schemas';
 import {
   copyOrShareInviteLink,
@@ -581,7 +584,9 @@ export default function InicioScreen() {
         className={`flex-1 ${
           isDesktop
             ? `mx-auto w-full flex-row justify-center gap-6 px-4 ${
-                isWideDesktop ? 'max-w-[992px]' : 'max-w-[668px]'
+                isWideDesktop
+                  ? DESKTOP_MAX_WIDTH_CLASS.feedWide
+                  : DESKTOP_MAX_WIDTH_CLASS.feedNarrow
               }`
             : ''
         }`}

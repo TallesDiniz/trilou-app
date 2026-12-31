@@ -47,7 +47,7 @@ export function SummaryCoverCard({ entry }: SummaryCoverCardProps) {
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       testID={`resumo-cover-card-${entry.jornadaId}`}
-      className="min-w-0 flex-1 gap-2 active:opacity-90"
+      className="min-w-0 flex-1 gap-2 hover:opacity-90 active:opacity-90"
     >
       <View className="relative w-full">
         <CoverImage

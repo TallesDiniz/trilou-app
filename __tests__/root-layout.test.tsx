@@ -18,6 +18,10 @@ jest.mock('expo-font', () => ({
   useFonts: jest.fn(() => [true, null]),
 }));
 
+let mockSegments: string[] = ['(tabs)'];
+let mockAuthStatus: 'unauthenticated' | 'authenticated' = 'unauthenticated';
+let mockViewportWidth = 390;
+
 jest.mock('expo-router', () => {
   const React = jest.requireActual('react');
   const { View } = jest.requireActual('react-native');
@@ -30,21 +34,50 @@ jest.mock('expo-router', () => {
 
   return {
     Stack: MockStack,
-    router: { replace: jest.fn() },
-    useSegments: jest.fn(() => ['(tabs)']),
+    router: { replace: jest.fn(), navigate: jest.fn(), push: jest.fn() },
+    useSegments: () => mockSegments,
+  };
+});
+
+jest.mock('@/lib/responsive', () => {
+  const actual = jest.requireActual('@/lib/responsive');
+  return {
+    ...actual,
+    useResponsiveLayout: () =>
+      actual.computeResponsiveLayout(mockViewportWidth),
   };
 });
 
 jest.mock('@/lib/auth', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
-  useAuth: jest.fn(() => ({
-    status: 'unauthenticated',
-    profile: null,
+  useAuth: () => ({
+    status: mockAuthStatus,
+    profile:
+      mockAuthStatus === 'authenticated'
+        ? {
+            id: 'user-1',
+            nome: 'Ana Silva',
+            username: 'ana_silva',
+            tema: 'claro',
+          }
+        : null,
     needsProfileCompletion: false,
     profileError: null,
     refreshProfile: jest.fn(),
     signOut: jest.fn(),
-  })),
+  }),
+  useOptionalAuth: () => ({
+    status: mockAuthStatus,
+    profile:
+      mockAuthStatus === 'authenticated'
+        ? {
+            id: 'user-1',
+            nome: 'Ana Silva',
+            username: 'ana_silva',
+            tema: 'claro',
+          }
+        : null,
+  }),
 }));
 
 jest.mock('@/lib/theme', () => ({
@@ -65,7 +98,13 @@ jest.mock('@/lib/theme', () => ({
   })),
 }));
 
-describe('RootLayout (UX-02)', () => {
+describe('RootLayout (UX-02 & UX-03)', () => {
+  beforeEach(() => {
+    mockSegments = ['(tabs)'];
+    mockAuthStatus = 'unauthenticated';
+    mockViewportWidth = 390;
+  });
+
   it('oculta e desabilita interação/acessibilidade do Stack enquanto redirectTarget está pendente', async () => {
     const { getByTestId, queryByTestId } = await render(<RootLayout />);
     expect(queryByTestId('root-stack-container')).toBeNull();
@@ -79,5 +118,34 @@ describe('RootLayout (UX-02)', () => {
     expect(container.props.importantForAccessibility).toBe(
       'no-hide-descendants'
     );
+  });
+
+  it('exibe DesktopStandaloneSidebar em /configuracoes no desktop com item ativo', async () => {
+    mockAuthStatus = 'authenticated';
+    mockSegments = ['configuracoes'];
+    mockViewportWidth = 1280;
+
+    const { getByTestId } = await render(<RootLayout />);
+    expect(getByTestId('desktop-standalone-sidebar')).toBeTruthy();
+    const settingsBtn = getByTestId('sidebar-configuracoes-button');
+    expect(settingsBtn.props['aria-current']).toBe('page');
+    expect(settingsBtn.props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+  });
+
+  it('não exibe DesktopStandaloneSidebar em (tabs) nem no mobile', async () => {
+    mockAuthStatus = 'authenticated';
+    mockSegments = ['(tabs)'];
+    mockViewportWidth = 1280;
+
+    const tabsView = await render(<RootLayout />);
+    expect(tabsView.queryByTestId('desktop-standalone-sidebar')).toBeNull();
+    await tabsView.unmount();
+
+    mockSegments = ['configuracoes'];
+    mockViewportWidth = 390;
+    const mobileView = await render(<RootLayout />);
+    expect(mobileView.queryByTestId('desktop-standalone-sidebar')).toBeNull();
   });
 });

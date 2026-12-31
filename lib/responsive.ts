@@ -5,6 +5,13 @@ export const TABLET_BREAKPOINT = 768;
 export const DESKTOP_BREAKPOINT = 1024;
 export const WIDE_DESKTOP_BREAKPOINT = 1280;
 
+export const DESKTOP_MAX_WIDTH_CLASS = {
+  reading: 'max-w-2xl',
+  grid: 'max-w-[960px]',
+  feedWide: 'max-w-[992px]',
+  feedNarrow: 'max-w-[668px]',
+} as const;
+
 export type LayoutBreakpoint = 'mobile' | 'tablet' | 'desktop';
 
 export interface ResponsiveLayout {

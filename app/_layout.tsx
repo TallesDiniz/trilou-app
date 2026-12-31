@@ -10,13 +10,16 @@ import { Sora_600SemiBold, Sora_700Bold } from '@expo-google-fonts/sora';
 import { Inter_400Regular, Inter_500Medium } from '@expo-google-fonts/inter';
 
 import { SessionLoadingView } from '@/components/SessionLoadingView';
+import { DesktopStandaloneSidebar } from '@/components/TrilouSidebar';
 import { mapDbTemaToThemePreference } from '@/lib/account';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { resolveAuthRedirect } from '@/lib/auth-schemas';
+import { useResponsiveLayout } from '@/lib/responsive';
 import { ThemeProvider, useTheme } from '@/lib/theme';
 
 function RootNavigator() {
   const { isDark, setThemePreference } = useTheme();
+  const { isDesktop } = useResponsiveLayout();
   const segments = useSegments();
   const {
     status,
@@ -95,6 +98,15 @@ function RootNavigator() {
     );
   }
 
+  const inTabsGroup = firstSegment === '(tabs)';
+  const showStandaloneDesktopSidebar =
+    isDesktop &&
+    status === 'authenticated' &&
+    !redirectTarget &&
+    !inAuthGroup &&
+    !isCallbackRoute &&
+    !inTabsGroup;
+
   return (
     <View className="flex-1 bg-background">
       <StatusBar style={isDark ? 'light' : 'dark'} />
@@ -114,16 +126,27 @@ function RootNavigator() {
         }
         testID="root-stack-container"
       >
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="(auth)" />
-          <Stack.Screen name="auth/callback" />
-          <Stack.Screen name="jornada/[id]" />
-          <Stack.Screen name="social" />
-          <Stack.Screen name="bloqueados" />
-          <Stack.Screen name="configuracoes" />
-          <Stack.Screen name="u/[username]" />
-        </Stack>
+        <View
+          className={
+            showStandaloneDesktopSidebar ? 'flex-1 flex-row' : 'flex-1'
+          }
+        >
+          {showStandaloneDesktopSidebar ? (
+            <DesktopStandaloneSidebar activeSegment={firstSegment} />
+          ) : null}
+          <View className="min-w-0 flex-1">
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="(auth)" />
+              <Stack.Screen name="auth/callback" />
+              <Stack.Screen name="jornada/[id]" />
+              <Stack.Screen name="social" />
+              <Stack.Screen name="bloqueados" />
+              <Stack.Screen name="configuracoes" />
+              <Stack.Screen name="u/[username]" />
+            </Stack>
+          </View>
+        </View>
       </View>
       {redirectTarget ? (
         <View className="absolute inset-0 z-50 bg-background">

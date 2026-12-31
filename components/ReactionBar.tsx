@@ -161,10 +161,10 @@ function ReactionChip({
         aria-pressed={selected}
         aria-busy={busy}
         testID={`reaction-btn-${registroId}-${tipo}`}
-        className={`min-h-[44px] flex-row items-center justify-center gap-1 rounded-pill px-3 py-2 active:opacity-80 ${
+        className={`min-h-[44px] flex-row items-center justify-center gap-1 rounded-pill px-3 py-2 hover:opacity-90 active:opacity-80 ${
           selected
             ? 'bg-brand-wine'
-            : 'border border-border bg-surface-elevated'
+            : 'border border-border bg-surface-elevated hover:border-tab-active/40'
         }`}
       >
         <ReactionIcon tipo={tipo} selected={selected} color={iconColor} />

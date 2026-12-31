@@ -55,7 +55,7 @@ export function InProgressCard({ entry }: InProgressCardProps) {
       accessibilityRole="button"
       accessibilityLabel={`Atualizar progresso de ${entry.titulo}`}
       testID={`inicio-card-${entry.jornadaId}`}
-      className="flex-row gap-4 rounded-card border border-border bg-surface p-4 active:opacity-90"
+      className="flex-row gap-4 rounded-card border border-border bg-surface p-4 hover:border-tab-active/50 active:opacity-90"
     >
       <View className="w-20">
         <CoverImage
