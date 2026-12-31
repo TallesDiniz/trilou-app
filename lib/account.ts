@@ -124,7 +124,9 @@ export async function buildUserDataExport(
   ] = await Promise.all([
     supabase
       .from('perfis')
-      .select('id, nome, username, publico, tema, created_at, updated_at')
+      .select(
+        'id, nome, username, bio, avatar_preset, avatar_url, publico, tema, created_at, updated_at'
+      )
       .eq('id', userId)
       .maybeSingle(),
     supabase

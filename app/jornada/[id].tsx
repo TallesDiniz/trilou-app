@@ -1433,10 +1433,11 @@ export default function JornadaDetailScreen() {
                       Data
                     </Text>
                     <View
-                      className={`flex-row items-center gap-2 overflow-hidden rounded-card bg-background px-3 ${
+                      testID="detail-record-date-group"
+                      className={`trilou-input-group flex-row items-center gap-2 overflow-hidden rounded-card bg-background px-3 ${
                         progressErrors.dataText
                           ? 'border-2 border-error'
-                          : 'border border-border'
+                          : 'border border-border hover:border-tab-active/50'
                       }`}
                     >
                       <TextInput
@@ -1481,10 +1482,11 @@ export default function JornadaDetailScreen() {
                     Data em que assistiu
                   </Text>
                   <View
-                    className={`flex-row items-center gap-2 overflow-hidden rounded-card bg-background px-3 ${
+                    testID="detail-record-date-group"
+                    className={`trilou-input-group flex-row items-center gap-2 overflow-hidden rounded-card bg-background px-3 ${
                       progressErrors.dataText
                         ? 'border-2 border-error'
-                        : 'border border-border'
+                        : 'border border-border hover:border-tab-active/50'
                     }`}
                   >
                     <TextInput
@@ -1565,10 +1567,11 @@ export default function JornadaDetailScreen() {
                         Data
                       </Text>
                       <View
-                        className={`flex-row items-center gap-2 overflow-hidden rounded-card bg-background px-3 ${
+                        testID="detail-record-date-group"
+                        className={`trilou-input-group flex-row items-center gap-2 overflow-hidden rounded-card bg-background px-3 ${
                           progressErrors.dataText
                             ? 'border-2 border-error'
-                            : 'border border-border'
+                            : 'border border-border hover:border-tab-active/50'
                         }`}
                       >
                         <TextInput

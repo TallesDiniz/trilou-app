@@ -1,33 +1,50 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import {
   AlertCircle,
+  BookOpen,
   Check,
-  ChevronRight,
   Globe,
   Link2,
   Lock,
+  Pencil,
+  Plus,
   Settings,
   Users,
 } from 'lucide-react-native';
 
+import { CoverImage } from '@/components/CoverImage';
+import { EditProfileModal } from '@/components/EditProfileModal';
+import { SkeletonShimmer } from '@/components/MotionPrimitives';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
 import { ScreenShell } from '@/components/ScreenShell';
 import { useOptionalAuth } from '@/lib/auth';
-import { getUserInitials } from '@/lib/journey-schemas';
+import { fetchUserLibrary, subscribeLibraryChanged } from '@/lib/library';
+import type { LibraryEntry } from '@/lib/library-schemas';
+import { createSignedAvatarUrl } from '@/lib/profile';
+import {
+  DESKTOP_MAX_WIDTH_CLASS,
+  chunkIntoColumns,
+  useResponsiveLayout,
+} from '@/lib/responsive';
 import {
   copyOrShareInviteLink,
   fetchSocialOverview,
+  notifySocialChanged,
   subscribeSocialChanged,
 } from '@/lib/social';
 import { useTheme } from '@/lib/theme';
 
 export default function PerfilScreen() {
   const { isDark, colors, brand } = useTheme();
+  const { libraryColumns, isDesktop } = useResponsiveLayout();
   const auth = useOptionalAuth();
 
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+
   const [socialCounts, setSocialCounts] = useState<{
     readonly ownerId: string | null;
     readonly requests: number;
@@ -42,15 +59,40 @@ export default function PerfilScreen() {
   const [socialNonce, setSocialNonce] = useState(0);
   const socialReqIdRef = useRef(0);
 
+  const [signedAvatar, setSignedAvatar] = useState<{
+    readonly path: string | null;
+    readonly url: string | null;
+  }>({ path: null, url: null });
+
+  const [libraryState, setLibraryState] = useState<{
+    readonly ownerId: string | null;
+    readonly entries: readonly LibraryEntry[];
+    readonly error: string | null;
+  }>({
+    ownerId: null,
+    entries: [],
+    error: null,
+  });
+  const [libraryNonce, setLibraryNonce] = useState(0);
+  const libraryReqIdRef = useRef(0);
+
   const userId = auth?.user?.id ?? null;
   const userEmail = auth?.user?.email ?? null;
   const profile = auth?.profile ?? null;
   const isPublic = profile?.publico ?? false;
+  const avatarPath = profile?.avatar_url ?? null;
 
   useEffect(() => {
-    return subscribeSocialChanged(() => {
+    const unsubSocial = subscribeSocialChanged(() => {
       setSocialNonce((prev) => prev + 1);
     });
+    const unsubLibrary = subscribeLibraryChanged(() => {
+      setLibraryNonce((prev) => prev + 1);
+    });
+    return () => {
+      unsubSocial();
+      unsubLibrary();
+    };
   }, []);
 
   useEffect(() => {
@@ -80,18 +122,88 @@ export default function PerfilScreen() {
         });
       })
       .catch(() => {
-        // Falha silenciosa nos contadores do resumo social no Perfil
+        // Falha silenciosa nos contadores sociais
       });
   }, [userId, socialNonce]);
 
+  useEffect(() => {
+    let active = true;
+    if (!avatarPath) {
+      return;
+    }
+    void createSignedAvatarUrl(avatarPath).then((url) => {
+      if (!active) return;
+      setSignedAvatar({ path: avatarPath, url });
+    });
+    return () => {
+      active = false;
+    };
+  }, [avatarPath, socialNonce]);
+
+  useEffect(() => {
+    const reqId = ++libraryReqIdRef.current;
+    if (!userId) {
+      return;
+    }
+
+    void fetchUserLibrary(userId, { includeProgress: false })
+      .then((res) => {
+        if (reqId !== libraryReqIdRef.current) return;
+        if (!res.ok) {
+          setLibraryState({
+            ownerId: userId,
+            entries: [],
+            error:
+              res.error ??
+              'Não foi possível carregar sua estante de obras agora.',
+          });
+          return;
+        }
+        setLibraryState({
+          ownerId: userId,
+          entries: res.entries,
+          error: null,
+        });
+      })
+      .catch(() => {
+        if (reqId !== libraryReqIdRef.current) return;
+        setLibraryState({
+          ownerId: userId,
+          entries: [],
+          error: 'Não foi possível carregar sua estante de obras agora.',
+        });
+      });
+  }, [userId, libraryNonce]);
+
   const activeSocialCounts =
     userId && socialCounts.ownerId === userId ? socialCounts : null;
+  const activeSignedAvatarUrl =
+    avatarPath && signedAvatar.path === avatarPath ? signedAvatar.url : null;
+  const activeEntries = useMemo(
+    () =>
+      userId && libraryState.ownerId === userId ? libraryState.entries : [],
+    [userId, libraryState]
+  );
+  const completedCount = useMemo(
+    () => activeEntries.filter((e) => e.status === 'concluido').length,
+    [activeEntries]
+  );
+  const isLibraryLoading = Boolean(userId && libraryState.ownerId !== userId);
+  const libraryError =
+    userId && libraryState.ownerId === userId ? libraryState.error : null;
 
-  const handleCopyInvite = async () => {
-    if (!profile?.username) return;
+  const gridRows = useMemo(
+    () => chunkIntoColumns<LibraryEntry>(activeEntries, libraryColumns),
+    [activeEntries, libraryColumns]
+  );
+
+  const profileUsername = profile?.username ?? null;
+
+  const handleCopyInvite = useCallback(async () => {
+    if (!profileUsername) return;
     setFeedbackError(null);
     setFeedbackSuccess(null);
-    const res = await copyOrShareInviteLink(profile.username);
+    const res = await copyOrShareInviteLink(profileUsername);
     if (!res.ok) {
       setFeedbackError(
         res.error ?? 'Não foi possível compartilhar seu link de convite.'
@@ -103,20 +215,33 @@ export default function PerfilScreen() {
         ? 'Link de convite copiado para a área de transferência.'
         : 'Link de convite pronto para compartilhar.'
     );
-  };
+  }, [profileUsername]);
+
+  const handleProfileSaved = useCallback(() => {
+    setEditModalOpen(false);
+    setFeedbackError(null);
+    setFeedbackSuccess('Perfil atualizado com sucesso.');
+    notifySocialChanged();
+    void auth?.refreshProfile?.();
+  }, [auth]);
 
   return (
     <ScreenShell
       title="Perfil"
-      subtitle="Sua identidade e conexões no Trilou."
+      subtitle="Sua identidade, estante e conexões no Trilou."
       showThemeToggle={false}
+      maxWidthClass={
+        isDesktop
+          ? DESKTOP_MAX_WIDTH_CLASS.grid
+          : DESKTOP_MAX_WIDTH_CLASS.reading
+      }
       headerRight={
         <Pressable
           onPress={() => router.push('/configuracoes')}
           accessibilityRole="button"
           accessibilityLabel="Abrir configurações"
           testID="perfil-open-settings-button"
-          className="h-11 w-11 items-center justify-center rounded-pill border border-border bg-surface active:bg-surface-elevated"
+          className="h-11 w-11 items-center justify-center rounded-pill border border-border bg-surface hover:border-tab-active/50 active:bg-surface-elevated"
         >
           <Settings size={20} color={colors.textPrimary} strokeWidth={2} />
         </Pressable>
@@ -148,27 +273,89 @@ export default function PerfilScreen() {
         </View>
       ) : null}
 
-      {/* Cartão da conta */}
+      {/* Cabeçalho estilo Instagram */}
       {profile ? (
         <View
           testID="perfil-account-card"
-          className="flex-row items-center gap-4 rounded-card border border-border bg-surface p-4"
+          className="gap-4 rounded-card border border-border bg-surface p-4"
         >
-          <View
-            className={`h-14 w-14 items-center justify-center rounded-pill ${
-              isDark ? 'bg-brand-amber' : 'bg-brand-navy'
-            }`}
-          >
-            <Text
-              className={`font-headline-semibold text-title-md ${
-                isDark ? 'text-brand-navy' : 'text-status-on-dark'
-              }`}
+          <View className="flex-row items-center gap-4">
+            <Pressable
+              onPress={() => setEditModalOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Alterar foto e editar perfil"
+              testID="perfil-avatar-button"
+              className="rounded-pill active:opacity-85"
             >
-              {getUserInitials(profile.nome)}
-            </Text>
+              <ProfileAvatar
+                nome={profile.nome}
+                avatarUrl={activeSignedAvatarUrl}
+                avatarPreset={profile.avatar_preset}
+                size="xl"
+                testID="perfil-avatar"
+              />
+            </Pressable>
+
+            {/* Contadores estilo Instagram */}
+            <View className="min-w-0 flex-1 flex-row flex-wrap items-center justify-between gap-2">
+              <View
+                testID="perfil-stat-works"
+                className="min-w-[54px] flex-1 items-center gap-0.5"
+              >
+                <Text className="font-headline text-headline-md text-text-primary">
+                  {activeEntries.length}
+                </Text>
+                <Text className="font-body text-label-sm text-text-secondary">
+                  Obras
+                </Text>
+              </View>
+
+              <View
+                testID="perfil-stat-completed"
+                className="min-w-[54px] flex-1 items-center gap-0.5"
+              >
+                <Text className="font-headline text-headline-md text-text-primary">
+                  {completedCount}
+                </Text>
+                <Text className="font-body text-label-sm text-text-secondary">
+                  Concluídos
+                </Text>
+              </View>
+
+              <Pressable
+                onPress={() => router.push('/social')}
+                accessibilityRole="button"
+                accessibilityLabel="Ver seguidores"
+                testID="perfil-stat-followers"
+                className="min-h-[44px] min-w-[54px] flex-1 items-center justify-center gap-0.5 rounded-card hover:bg-surface-elevated"
+              >
+                <Text className="font-headline text-headline-md text-text-primary">
+                  {activeSocialCounts ? activeSocialCounts.followers : '—'}
+                </Text>
+                <Text className="font-body text-label-sm text-text-secondary">
+                  Seguidores
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => router.push('/social')}
+                accessibilityRole="button"
+                accessibilityLabel="Ver quem você segue"
+                testID="perfil-stat-following"
+                className="min-h-[44px] min-w-[54px] flex-1 items-center justify-center gap-0.5 rounded-card hover:bg-surface-elevated"
+              >
+                <Text className="font-headline text-headline-md text-text-primary">
+                  {activeSocialCounts ? activeSocialCounts.following : '—'}
+                </Text>
+                <Text className="font-body text-label-sm text-text-secondary">
+                  Seguindo
+                </Text>
+              </Pressable>
+            </View>
           </View>
 
-          <View className="flex-1 gap-1">
+          {/* Identidade e Bio */}
+          <View className="gap-1">
             <Text
               testID="perfil-user-name"
               numberOfLines={1}
@@ -192,7 +379,28 @@ export default function PerfilScreen() {
                 {userEmail}
               </Text>
             ) : null}
-            <View className="self-start pt-1">
+
+            {profile.bio ? (
+              <Text
+                testID="perfil-user-bio"
+                className="pt-1 font-body text-body-sm text-text-primary"
+              >
+                {profile.bio}
+              </Text>
+            ) : (
+              <Pressable
+                onPress={() => setEditModalOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Adicionar bio ao perfil"
+                className="min-h-[44px] justify-center self-start pt-1"
+              >
+                <Text className="font-body text-body-sm text-text-secondary underline">
+                  Adicione uma bio sobre o que você gosta de consumir...
+                </Text>
+              </Pressable>
+            )}
+
+            <View className="self-start pt-2">
               <View
                 testID="perfil-privacy-badge"
                 className="flex-row items-center gap-1 rounded-pill border border-border bg-surface-elevated px-3 py-1"
@@ -208,99 +416,191 @@ export default function PerfilScreen() {
               </View>
             </View>
           </View>
-        </View>
-      ) : null}
 
-      {/* Cartão Conexões e convite */}
-      {profile ? (
-        <View
-          testID="perfil-social-card"
-          className="gap-3 rounded-card border border-border bg-surface p-4"
-        >
-          <Text className="font-headline-semibold text-title-md text-text-primary">
-            Conexões e convite
-          </Text>
-
-          <Pressable
-            onPress={() => router.push('/social')}
-            accessibilityRole="button"
-            accessibilityLabel="Abrir Conexões, seguidores e solicitações"
-            testID="perfil-open-social-button"
-            className="min-h-[44px] flex-row items-center justify-between gap-3 rounded-card border border-border bg-background px-4 py-3 active:bg-surface-elevated"
-          >
-            <View className="min-w-0 flex-1 flex-row items-center gap-3">
-              <Users
-                size={20}
-                color={isDark ? colors.tabActive : brand.wine}
+          {/* Ações rápidas */}
+          <View className="flex-row flex-wrap gap-2 pt-1">
+            <Pressable
+              onPress={() => setEditModalOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Editar perfil e foto"
+              testID="perfil-edit-profile-button"
+              className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill px-4 py-2 ${
+                isDark ? 'bg-brand-amber' : 'bg-brand-navy'
+              } hover:opacity-90`}
+            >
+              <Pencil
+                size={15}
+                color={isDark ? brand.navy : colors.surface}
                 strokeWidth={2}
               />
-              <View className="min-w-0 flex-1 gap-1">
-                <Text className="font-body-medium text-label-md text-text-primary">
-                  Conexões e busca
-                </Text>
-                <Text className="font-body text-label-sm text-text-secondary">
-                  {activeSocialCounts
-                    ? `${activeSocialCounts.followers} ${
-                        activeSocialCounts.followers === 1
-                          ? 'seguidor'
-                          : 'seguidores'
-                      } · ${activeSocialCounts.following} seguindo`
-                    : 'Seguidores, solicitações e busca de amigos'}
-                </Text>
-              </View>
-            </View>
+              <Text
+                className={`font-body-medium text-label-sm ${
+                  isDark ? 'text-brand-navy' : 'text-status-on-dark'
+                }`}
+              >
+                Editar perfil
+              </Text>
+            </Pressable>
 
-            <View className="shrink-0 flex-row items-center gap-2">
+            <Pressable
+              onPress={() => router.push('/social')}
+              accessibilityRole="button"
+              accessibilityLabel="Abrir Conexões, seguidores e solicitações"
+              testID="perfil-open-social-button"
+              className="min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill border border-border bg-surface-elevated px-4 py-2 hover:border-tab-active/50"
+            >
+              <Users size={15} color={colors.textPrimary} strokeWidth={2} />
+              <Text className="font-body-medium text-label-sm text-text-primary">
+                Conexões
+              </Text>
               {activeSocialCounts && activeSocialCounts.requests > 0 ? (
                 <View
                   testID="perfil-pending-requests-badge"
-                  className="rounded-pill bg-brand-wine px-2 py-1"
+                  className="rounded-pill bg-brand-wine px-1.5 py-0.5"
                 >
                   <Text className="font-body-medium text-label-sm text-status-on-dark">
                     {activeSocialCounts.requests}
                   </Text>
                 </View>
               ) : null}
-              <ChevronRight
-                size={18}
-                color={colors.textSecondary}
-                strokeWidth={2}
-              />
-            </View>
-          </Pressable>
+            </Pressable>
 
-          <Pressable
-            onPress={() => void handleCopyInvite()}
-            accessibilityRole="button"
-            accessibilityLabel="Copiar link de convite do meu perfil"
-            testID="perfil-invite-link-button"
-            className="min-h-[44px] flex-row items-center justify-between gap-3 rounded-card border border-border bg-background px-4 py-3 active:bg-surface-elevated"
-          >
-            <View className="min-w-0 flex-1 flex-row items-center gap-3">
-              <Link2
-                size={20}
-                color={isDark ? colors.tabActive : brand.wine}
-                strokeWidth={2}
-              />
-              <View className="min-w-0 flex-1 gap-1">
-                <Text className="font-body-medium text-label-md text-text-primary">
-                  Link de convite
-                </Text>
-                <Text
-                  numberOfLines={1}
-                  className="font-body text-label-sm text-text-secondary"
-                >
-                  Compartilhe /u/{profile.username} com amigos
-                </Text>
-              </View>
-            </View>
-            <ChevronRight
-              size={18}
-              color={colors.textSecondary}
-              strokeWidth={2}
-            />
-          </Pressable>
+            <Pressable
+              onPress={() => void handleCopyInvite()}
+              accessibilityRole="button"
+              accessibilityLabel="Copiar link de convite do meu perfil"
+              testID="perfil-invite-link-button"
+              className="min-h-[44px] min-w-[44px] flex-row items-center justify-center gap-1.5 rounded-pill border border-border bg-surface-elevated px-3 py-2 hover:border-tab-active/50"
+            >
+              <Link2 size={15} color={colors.textPrimary} strokeWidth={2} />
+              <Text className="font-body-medium text-label-sm text-text-primary">
+                Convite
+              </Text>
+            </Pressable>
+          </View>
         </View>
+      ) : null}
+
+      {/* Grade de capas 2:3 limpa (estilo Instagram) */}
+      {profile ? (
+        <View testID="perfil-grid-section" className="gap-3">
+          <View className="flex-row items-center justify-between">
+            <Text className="font-headline-semibold text-title-md text-text-primary">
+              Minha estante
+            </Text>
+            {activeEntries.length > 0 ? (
+              <Text className="font-body text-label-sm text-text-secondary">
+                {activeEntries.length}{' '}
+                {activeEntries.length === 1 ? 'obra' : 'obras'}
+              </Text>
+            ) : null}
+          </View>
+
+          {isLibraryLoading ? (
+            <View
+              testID="perfil-grid-loading"
+              aria-busy
+              accessibilityLabel="Carregando estante de obras"
+              className="flex-row gap-3"
+            >
+              {Array.from({ length: libraryColumns }, (_, idx) => (
+                <View
+                  key={idx}
+                  className="aspect-[2/3] flex-1 overflow-hidden rounded-cover bg-surface-elevated"
+                >
+                  <SkeletonShimmer
+                    style={{ width: '100%', height: '100%' }}
+                    className="h-full w-full bg-border/60"
+                  />
+                </View>
+              ))}
+            </View>
+          ) : libraryError ? (
+            <View
+              testID="perfil-grid-error"
+              className="gap-2 rounded-card border border-error bg-error/10 p-4"
+            >
+              <Text className="font-body-medium text-body-sm text-error">
+                {libraryError}
+              </Text>
+            </View>
+          ) : activeEntries.length === 0 ? (
+            <View
+              testID="perfil-grid-empty"
+              className="items-center gap-3 rounded-card border border-dashed border-border bg-surface px-4 py-8"
+            >
+              <BookOpen
+                size={28}
+                color={colors.textSecondary}
+                strokeWidth={1.75}
+              />
+              <Text className="text-center font-body text-body-sm text-text-secondary">
+                Sua estante ainda está vazia. Adicione seu primeiro livro,
+                filme, série, jogo ou curso.
+              </Text>
+              <Pressable
+                onPress={() => router.navigate('/(tabs)/adicionar')}
+                accessibilityRole="button"
+                accessibilityLabel="Adicionar primeiro item"
+                className="min-h-[44px] flex-row items-center gap-2 rounded-pill bg-brand-amber px-5 py-2.5 hover:opacity-90"
+              >
+                <Plus size={16} color={brand.navy} strokeWidth={2.2} />
+                <Text className="font-body-medium text-label-md text-brand-navy">
+                  Adicionar item
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View testID="perfil-grid" className="gap-3">
+              {gridRows.map((row, rowIdx) => (
+                <View key={rowIdx} className="flex-row gap-3">
+                  {row.map((entry, colIdx) =>
+                    entry ? (
+                      <Pressable
+                        key={entry.jornadaId}
+                        onPress={() =>
+                          router.push({
+                            pathname: '/jornada/[id]',
+                            params: { id: entry.jornadaId },
+                          })
+                        }
+                        accessibilityRole="button"
+                        accessibilityLabel={`Abrir ${entry.titulo}`}
+                        testID={`perfil-grid-item-${entry.jornadaId}`}
+                        className="min-w-0 flex-1 overflow-hidden rounded-cover hover:opacity-90 active:opacity-85"
+                      >
+                        <CoverImage
+                          uri={entry.coverUrl}
+                          tipo={entry.tipo}
+                          titulo={entry.titulo}
+                        />
+                      </Pressable>
+                    ) : (
+                      <View
+                        key={`spacer-${rowIdx}-${colIdx}`}
+                        className="min-w-0 flex-1"
+                      />
+                    )
+                  )}
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+      ) : null}
+
+      {profile && userId ? (
+        <EditProfileModal
+          visible={editModalOpen}
+          userId={userId}
+          nome={profile.nome}
+          initialBio={profile.bio}
+          initialAvatarPreset={profile.avatar_preset}
+          initialAvatarPath={profile.avatar_url}
+          initialSignedAvatarUrl={activeSignedAvatarUrl}
+          onClose={() => setEditModalOpen(false)}
+          onSaved={handleProfileSaved}
+        />
       ) : null}
     </ScreenShell>
   );

@@ -16,6 +16,9 @@ export interface SocialProfileSummary {
   readonly nome: string;
   readonly username: string;
   readonly publico: boolean;
+  readonly bio?: string | null;
+  readonly avatarPreset?: string | null;
+  readonly avatarUrl?: string | null;
 }
 
 export type FollowRelationStatus = 'none' | 'pending_outgoing' | 'following';
