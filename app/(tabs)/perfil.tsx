@@ -161,7 +161,7 @@ export default function PerfilScreen() {
           >
             <Text
               className={`font-headline-semibold text-title-md ${
-                isDark ? 'text-brand-navy' : 'text-dark-text-primary'
+                isDark ? 'text-brand-navy' : 'text-status-on-dark'
               }`}
             >
               {getUserInitials(profile.nome)}
@@ -182,8 +182,16 @@ export default function PerfilScreen() {
               className="font-body text-body-sm text-text-secondary"
             >
               @{profile.username}
-              {userEmail ? ` · ${userEmail}` : ''}
             </Text>
+            {userEmail ? (
+              <Text
+                testID="perfil-user-email"
+                numberOfLines={1}
+                className="font-body text-label-sm text-text-secondary"
+              >
+                {userEmail}
+              </Text>
+            ) : null}
             <View className="self-start pt-1">
               <View
                 testID="perfil-privacy-badge"

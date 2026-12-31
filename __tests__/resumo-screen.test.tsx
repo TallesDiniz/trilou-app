@@ -303,5 +303,12 @@ describe('Tela Resumo — Semana, Mês, Ano, capas, notas e estados', () => {
     // No Ano atual, o único item tem fimPrecisao='ano' -> mostra nota explicativa das barras mensais
     await fireEvent.press(getByTestId('resumo-tab-ano'));
     expect(getByTestId('resumo-annual-year-only-note')).toBeTruthy();
+
+    // Clicar no mês atual no gráfico anual muda para granularidade Mês (UX-19)
+    const currentMonth = new Date().getMonth() + 1;
+    await fireEvent.press(getByTestId(`resumo-month-bar-${currentMonth}`));
+    expect(getByTestId('resumo-tab-mes').props.accessibilityState).toMatchObject(
+      { selected: true }
+    );
   });
 });

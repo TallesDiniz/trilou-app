@@ -371,7 +371,7 @@ export default function ConfiguracoesScreen() {
                   >
                     <Text
                       className={`font-headline-semibold text-label-md ${
-                        isDark ? 'text-brand-navy' : 'text-dark-text-primary'
+                        isDark ? 'text-brand-navy' : 'text-status-on-dark'
                       }`}
                     >
                       {getUserInitials(profile.nome)}
@@ -461,7 +461,7 @@ export default function ConfiguracoesScreen() {
                   <Text
                     className={`font-body-medium text-label-sm ${
                       isLightSelected
-                        ? 'text-dark-text-primary'
+                        ? 'text-status-on-dark'
                         : 'text-text-secondary'
                     }`}
                   >
@@ -533,7 +533,7 @@ export default function ConfiguracoesScreen() {
                       isSystemSelected
                         ? isDark
                           ? 'text-brand-navy'
-                          : 'text-dark-text-primary'
+                          : 'text-status-on-dark'
                         : 'text-text-secondary'
                     }`}
                   >

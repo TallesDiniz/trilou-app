@@ -37,7 +37,7 @@ export function LibraryFiltersBar({
     : 'bg-brand-navy border-brand-navy';
   const activeChipTextClass = isDark
     ? 'text-brand-navy'
-    : 'text-dark-text-primary';
+    : 'text-status-on-dark';
 
   const statusLabel =
     filters.status === 'todos'

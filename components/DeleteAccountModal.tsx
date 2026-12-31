@@ -39,6 +39,14 @@ export function DeleteAccountModal({
   const { isDark, colors, brand } = useTheme();
   const reducedMotion = useAppReducedMotion();
   const [confirmationText, setConfirmationText] = useState('');
+  const [prevVisible, setPrevVisible] = useState(visible);
+
+  if (visible !== prevVisible) {
+    setPrevVisible(visible);
+    if (!visible) {
+      setConfirmationText('');
+    }
+  }
 
   const canConfirm = !deleting && isDeleteConfirmationValid(confirmationText);
 

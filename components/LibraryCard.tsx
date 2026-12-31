@@ -110,7 +110,7 @@ export function LibraryCard({ entry }: LibraryCardProps) {
           <View
             accessibilityRole="text"
             accessibilityLabel="Jornada privada"
-            className="absolute right-2 top-2 h-7 w-7 items-center justify-center rounded-pill border border-border bg-surface"
+            className="absolute bottom-2 right-2 h-7 w-7 items-center justify-center rounded-pill border border-border bg-surface"
           >
             <Lock size={12} color={colors.textPrimary} strokeWidth={2} />
           </View>

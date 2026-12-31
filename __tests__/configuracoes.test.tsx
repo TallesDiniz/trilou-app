@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import ConfiguracoesScreen from '@/app/configuracoes';
+import { DeleteAccountModal } from '@/components/DeleteAccountModal';
 import { ThemeProvider } from '@/lib/theme';
 
 const mockPush = jest.fn();
@@ -257,5 +258,53 @@ describe('Tela Configurações (/configuracoes) — fora da navbar', () => {
     mockCanGoBack = false;
     await fireEvent.press(getByTestId('configuracoes-back-button'));
     expect(mockReplace).toHaveBeenCalledWith('/(tabs)/perfil');
+  });
+
+  it('DeleteAccountModal limpa texto de confirmação quando visible fecha externamente (UX-17)', async () => {
+    const { getByTestId, rerender } = await render(
+      <ThemeProvider initialPreference="light">
+        <DeleteAccountModal
+          visible
+          deleting={false}
+          errorMessage={null}
+          onCancel={jest.fn()}
+          onConfirm={jest.fn()}
+        />
+      </ThemeProvider>
+    );
+
+    await fireEvent.changeText(
+      getByTestId('delete-account-confirm-input'),
+      'EXCLUIR'
+    );
+    expect(getByTestId('delete-account-confirm-input').props.value).toBe(
+      'EXCLUIR'
+    );
+
+    // Fecha externamente via prop visible=false e reabre
+    await rerender(
+      <ThemeProvider initialPreference="light">
+        <DeleteAccountModal
+          visible={false}
+          deleting={false}
+          errorMessage={null}
+          onCancel={jest.fn()}
+          onConfirm={jest.fn()}
+        />
+      </ThemeProvider>
+    );
+    await rerender(
+      <ThemeProvider initialPreference="light">
+        <DeleteAccountModal
+          visible
+          deleting={false}
+          errorMessage={null}
+          onCancel={jest.fn()}
+          onConfirm={jest.fn()}
+        />
+      </ThemeProvider>
+    );
+
+    expect(getByTestId('delete-account-confirm-input').props.value).toBe('');
   });
 });

@@ -731,6 +731,13 @@ describe('Tela Perfil — identidade, conexões e atalho para /configuracoes', (
 
     expect(getByTestId('perfil-account-card')).toBeTruthy();
     expect(getByTestId('perfil-user-name').props.children).toBe('Camila Rocha');
+    expect(getByTestId('perfil-user-username').props.children).toEqual([
+      '@',
+      'camilarocha',
+    ]);
+    expect(getByTestId('perfil-user-email').props.children).toBe(
+      'camila@trilou.app'
+    );
     expect(getByTestId('perfil-privacy-badge')).toBeTruthy();
     expect(queryByTestId('perfil-export-button')).toBeNull();
     expect(queryByTestId('perfil-delete-button')).toBeNull();

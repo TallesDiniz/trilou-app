@@ -65,10 +65,10 @@ export function RatingSelector({
         </Text>
       </View>
 
-      <View className="flex-row flex-wrap items-center justify-between gap-2">
+      <View className="gap-2">
         <View
           accessibilityLabel="Avaliação por estrelas"
-          className="flex-row items-center"
+          className="flex-row items-center justify-center sm:justify-start"
         >
           {STARS.map((star) => {
             const isFull = value !== null && value >= star;
@@ -91,7 +91,9 @@ export function RatingSelector({
                 accessibilityState={{ selected: isLit, disabled }}
                 aria-pressed={isLit}
                 testID={`rating-star-${star}`}
-                className="min-h-[44px] min-w-[44px] items-center justify-center rounded-pill active:bg-surface-elevated"
+                className={`min-h-[44px] min-w-[44px] items-center justify-center rounded-pill active:bg-surface-elevated ${
+                  disabled ? '' : 'hover:bg-surface-elevated'
+                }`}
               >
                 <Star
                   size={22}
@@ -104,7 +106,7 @@ export function RatingSelector({
           })}
         </View>
 
-        <View className="flex-row items-center gap-2">
+        <View className="flex-row items-center justify-center gap-2 sm:justify-start">
           <Pressable
             onPress={handleDecrease}
             disabled={disabled || value === null}
@@ -112,7 +114,9 @@ export function RatingSelector({
             accessibilityLabel="Diminuir nota em 0,5"
             testID="rating-decrease-button"
             className={`min-h-[44px] min-w-[44px] items-center justify-center rounded-pill border border-border bg-background ${
-              disabled || value === null ? 'opacity-40' : ''
+              disabled || value === null
+                ? 'opacity-40'
+                : 'hover:border-tab-active/50'
             }`}
           >
             <Minus size={16} color={colors.textPrimary} strokeWidth={2} />
@@ -125,7 +129,9 @@ export function RatingSelector({
             accessibilityLabel="Aumentar nota em 0,5"
             testID="rating-increase-button"
             className={`min-h-[44px] min-w-[44px] items-center justify-center rounded-pill border border-border bg-background ${
-              disabled || value === 5 ? 'opacity-40' : ''
+              disabled || value === 5
+                ? 'opacity-40'
+                : 'hover:border-tab-active/50'
             }`}
           >
             <Plus size={16} color={colors.textPrimary} strokeWidth={2} />
@@ -138,7 +144,9 @@ export function RatingSelector({
               accessibilityRole="button"
               accessibilityLabel="Limpar nota"
               testID="rating-clear-button"
-              className="min-h-[44px] min-w-[44px] items-center justify-center rounded-pill border border-border bg-background"
+              className={`min-h-[44px] min-w-[44px] items-center justify-center rounded-pill border border-border bg-background ${
+                disabled ? 'opacity-40' : 'hover:border-error/60'
+              }`}
             >
               <X size={16} color={colors.textSecondary} strokeWidth={2} />
             </Pressable>

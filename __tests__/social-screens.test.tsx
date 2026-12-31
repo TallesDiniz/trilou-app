@@ -387,7 +387,9 @@ describe('Telas Social (Conexões), Contas Bloqueadas e Perfil de Amigo', () => 
     });
 
     // Contador na aba conta apenas aceitos (1), alinhado ao Perfil
-    expect(getByText('Seguindo (1)')).toBeTruthy();
+    expect(getByTestId('social-tab-seguindo').props.accessibilityLabel).toBe(
+      'Seguindo (1)'
+    );
 
     // Na aba Seguindo, pendentes enviados ficam separados dos aceitos
     await fireEvent.press(getByTestId('social-tab-seguindo'));
