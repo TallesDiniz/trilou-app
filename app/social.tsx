@@ -800,25 +800,29 @@ export default function SocialScreen() {
                 [
                   {
                     key: 'solicitacoes',
-                    label: isLoading
-                      ? 'Solicitações'
-                      : `Solicitações (${requests.length})`,
+                    shortLabel: 'Solicit.',
+                    fullLabel: 'Solicitações',
+                    count: isLoading ? null : requests.length,
                   },
                   {
                     key: 'seguidores',
-                    label: isLoading
-                      ? 'Seguidores'
-                      : `Seguidores (${followers.length})`,
+                    shortLabel: 'Seguidores',
+                    fullLabel: 'Seguidores',
+                    count: isLoading ? null : followers.length,
                   },
                   {
                     key: 'seguindo',
-                    label: isLoading
-                      ? 'Seguindo'
-                      : `Seguindo (${acceptedFollowing.length})`,
+                    shortLabel: 'Seguindo',
+                    fullLabel: 'Seguindo',
+                    count: isLoading ? null : acceptedFollowing.length,
                   },
                 ] as const
               ).map((tab) => {
                 const selected = activeTab === tab.key;
+                const accessibilityLabel =
+                  tab.count === null
+                    ? tab.fullLabel
+                    : `${tab.fullLabel} (${tab.count})`;
                 return (
                   <Pressable
                     key={tab.key}
@@ -827,24 +831,43 @@ export default function SocialScreen() {
                       setConfirmState(null);
                     }}
                     accessibilityRole="tab"
-                    accessibilityLabel={tab.label}
+                    accessibilityLabel={accessibilityLabel}
                     accessibilityState={{ selected }}
                     aria-selected={selected}
                     testID={`social-tab-${tab.key}`}
-                    className={`min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-pill px-2 py-2 ${
-                      selected ? 'bg-brand-wine' : ''
+                    className={`min-h-[44px] min-w-0 flex-1 flex-row items-center justify-center gap-1 rounded-pill px-2 py-2 ${
+                      selected ? 'bg-brand-wine' : 'hover:bg-surface'
                     }`}
                   >
                     <Text
                       numberOfLines={1}
-                      className={`font-body-medium text-label-sm ${
+                      className={`shrink font-body-medium text-label-sm ${
                         selected
                           ? 'text-status-on-dark'
                           : 'text-text-secondary'
                       }`}
                     >
-                      {tab.label}
+                      {tab.shortLabel}
                     </Text>
+                    {tab.count !== null ? (
+                      <View
+                        className={`rounded-pill px-1.5 py-0.5 ${
+                          selected
+                            ? 'bg-status-on-dark/20'
+                            : 'bg-surface border border-border'
+                        }`}
+                      >
+                        <Text
+                          className={`font-body-medium text-label-sm ${
+                            selected
+                              ? 'text-status-on-dark'
+                              : 'text-text-primary'
+                          }`}
+                        >
+                          {tab.count > 99 ? '99+' : tab.count}
+                        </Text>
+                      </View>
+                    ) : null}
                   </Pressable>
                 );
               })}

@@ -72,7 +72,7 @@ export function PrivacySelector({
               >
                 <Text
                   className={`font-body-medium text-label-sm ${
-                    isDark ? 'text-brand-navy' : 'text-dark-text-primary'
+                    isDark ? 'text-brand-navy' : 'text-status-on-dark'
                   }`}
                 >
                   Padrão

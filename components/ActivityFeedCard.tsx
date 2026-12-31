@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { Star } from 'lucide-react-native';
 
 import { CoverImage } from '@/components/CoverImage';
+import { AnimatedProgressBar } from '@/components/MotionPrimitives';
 import { ReactionBar } from '@/components/ReactionBar';
 import { StatusIcon } from '@/components/StatusIcon';
 import { getUserInitials } from '@/lib/journey-schemas';
@@ -159,15 +160,7 @@ export function ActivityFeedCard({
           </View>
 
           {progressPercent !== null ? (
-            <View
-              accessibilityLabel={`Progresso ${progressPercent}%`}
-              className="h-2 w-full overflow-hidden rounded-pill bg-surface-elevated"
-            >
-              <View
-                className="h-full rounded-pill bg-brand-amber"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </View>
+            <AnimatedProgressBar percent={progressPercent} />
           ) : null}
         </View>
       </View>

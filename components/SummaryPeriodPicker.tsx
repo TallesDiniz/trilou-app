@@ -82,7 +82,7 @@ export function SummaryPeriodPicker({
                   selected
                     ? isDark
                       ? 'text-brand-navy'
-                      : 'text-dark-text-primary'
+                      : 'text-status-on-dark'
                     : 'text-text-secondary'
                 }`}
               >

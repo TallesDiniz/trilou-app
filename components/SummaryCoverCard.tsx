@@ -5,7 +5,10 @@ import { router } from 'expo-router';
 import { CoverImage } from '@/components/CoverImage';
 import { AnimatedPressable } from '@/components/MotionPrimitives';
 import { StatusIcon } from '@/components/StatusIcon';
-import type { LibraryEntry } from '@/lib/library-schemas';
+import {
+  COMPACT_STATUS_LABELS,
+  type LibraryEntry,
+} from '@/lib/library-schemas';
 import { MOTION_SCALE } from '@/lib/motion';
 import { formatRatingPtBr } from '@/lib/summary';
 import { STATUS_TOKENS } from '@/lib/theme-tokens';
@@ -71,7 +74,7 @@ export function SummaryCoverCard({ entry }: SummaryCoverCardProps) {
               numberOfLines={1}
               className={`shrink font-body-medium text-label-sm ${statusToken.textClassName}`}
             >
-              {statusToken.label}
+              {COMPACT_STATUS_LABELS[entry.status]}
             </Text>
           </View>
         </View>

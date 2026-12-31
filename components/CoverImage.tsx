@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Image, Text, View } from 'react-native';
 
 import { MediaTypeIcon } from '@/components/MediaTypeIcon';
+import { SkeletonShimmer } from '@/components/MotionPrimitives';
 import { ITEM_TIPO_MAP, type ItemTipo } from '@/lib/library-schemas';
 import { useTheme } from '@/lib/theme';
 
@@ -14,26 +15,41 @@ export interface CoverImageProps {
 
 /**
  * Capa 2:3 protagonista do Trilou (canto 8px / rounded-cover).
- * Exibe a imagem assinada do bucket privado `capas` ou placeholder editorial com ícone do tipo.
+ * Exibe a imagem assinada do bucket privado `capas` com SkeletonShimmer
+ * enquanto carrega (respeitando prefers-reduced-motion), ou placeholder editorial.
  */
 export function CoverImage({ uri, tipo, titulo, testID }: CoverImageProps) {
   const { colors } = useTheme();
   const [failedUri, setFailedUri] = useState<string | null>(null);
+  const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const showImage = Boolean(uri && failedUri !== uri);
+  const isImageLoading = showImage && loadedUri !== uri;
 
   return (
     <View
       testID={testID}
-      className="aspect-[2/3] w-full overflow-hidden rounded-cover border border-border bg-surface-elevated"
+      className="relative aspect-[2/3] w-full overflow-hidden rounded-cover border border-border bg-surface-elevated"
     >
       {showImage && uri ? (
-        <Image
-          source={{ uri }}
-          accessibilityLabel={`Capa de ${titulo}`}
-          resizeMode="cover"
-          onError={() => setFailedUri(uri)}
-          className="h-full w-full"
-        />
+        <>
+          <Image
+            source={{ uri }}
+            accessibilityLabel={`Capa de ${titulo}`}
+            resizeMode="cover"
+            onLoad={() => setLoadedUri(uri)}
+            onError={() => setFailedUri(uri)}
+            className="h-full w-full"
+          />
+          {isImageLoading ? (
+            <View
+              testID={testID ? `${testID}-skeleton` : 'cover-image-skeleton'}
+              pointerEvents="none"
+              className="absolute inset-0"
+            >
+              <SkeletonShimmer className="h-full w-full bg-surface-elevated" />
+            </View>
+          ) : null}
+        </>
       ) : (
         <View className="flex-1 items-center justify-center gap-2 px-3">
           <MediaTypeIcon

@@ -994,7 +994,7 @@ export default function JornadaDetailScreen() {
                               isCurrent
                                 ? isDark
                                   ? 'text-brand-navy'
-                                  : 'text-dark-text-primary'
+                                  : 'text-status-on-dark'
                                 : 'text-text-primary'
                             }`}
                           >
@@ -1604,10 +1604,10 @@ export default function JornadaDetailScreen() {
               </Pressable>
             </View>
 
-            {/* Cartão 3: Nota, comentário e visibilidade */}
+            {/* Cartão 3: Nota e comentário */}
             <View className="gap-4 rounded-card border border-border bg-surface p-4">
               <Text className="font-headline-semibold text-title-md text-text-primary">
-                Nota, comentário e visibilidade
+                Nota e comentário
               </Text>
 
               <RatingSelector
@@ -1664,12 +1664,25 @@ export default function JornadaDetailScreen() {
                   </Text>
                 </Pressable>
               </View>
+            </View>
 
-              {/* Controles de visibilidade */}
-              <View className="gap-3 border-t border-border pt-3">
-                <Text className="font-body-medium text-label-md text-text-primary">
+            {/* Cartão 4: Visibilidade (salva imediatamente ao alternar) */}
+            <View
+              testID="detail-visibility-card"
+              className="gap-3 rounded-card border border-border bg-surface p-4"
+            >
+              <View className="flex-row items-center justify-between gap-2">
+                <Text className="font-headline-semibold text-title-md text-text-primary">
                   Visibilidade
                 </Text>
+                <View className="rounded-pill border border-border bg-surface-elevated px-2.5 py-1">
+                  <Text className="font-body text-label-sm text-text-secondary">
+                    Salvo automaticamente
+                  </Text>
+                </View>
+              </View>
+
+              <View className="gap-3">
 
                 <View className="min-h-[44px] flex-row items-center justify-between gap-3">
                   <View className="flex-1 flex-row items-start gap-3">

@@ -189,6 +189,20 @@ export default function ResumoScreen() {
     });
   }, []);
 
+  const handleJumpToMonth = useCallback((year: number, month: number) => {
+    const now = new Date();
+    const targetOffset =
+      (year - now.getFullYear()) * 12 + (month - 1 - now.getMonth());
+    if (targetOffset > 0 || targetOffset < SUMMARY_MIN_OFFSET) {
+      return;
+    }
+    setQueryState({
+      granularity: 'mes',
+      offset: targetOffset,
+      statusFilter: 'todos',
+    });
+  }, []);
+
   const handleResetToCurrent = useCallback(() => {
     setQueryState((prev) => ({ ...prev, offset: 0, statusFilter: 'todos' }));
   }, []);
@@ -455,16 +469,16 @@ export default function ResumoScreen() {
             {/* 3 cartões de métricas (Concluídos, Desistidos, Nota média) */}
             <View
               testID="resumo-metrics-grid"
-              className="flex-row items-stretch gap-2"
+              className="flex-row flex-wrap items-stretch gap-2"
             >
               {/* Concluídos */}
               <View
                 testID="resumo-kpi-concluidos"
-                className="min-w-0 flex-1 justify-between gap-2 rounded-card border border-border bg-surface px-1 py-2"
+                className="min-w-[100px] flex-1 justify-between gap-2 rounded-card border border-border bg-surface p-3"
               >
                 <Text
                   testID="resumo-kpi-concluidos-value"
-                  className="px-2 font-headline text-headline-md text-text-primary"
+                  className="font-headline text-headline-md text-text-primary"
                 >
                   {summary.completedCount}
                 </Text>
@@ -488,11 +502,11 @@ export default function ResumoScreen() {
               {/* Desistidos */}
               <View
                 testID="resumo-kpi-desistidos"
-                className="min-w-0 flex-1 justify-between gap-2 rounded-card border border-border bg-surface px-1 py-2"
+                className="min-w-[100px] flex-1 justify-between gap-2 rounded-card border border-border bg-surface p-3"
               >
                 <Text
                   testID="resumo-kpi-desistidos-value"
-                  className="px-2 font-headline text-headline-md text-text-primary"
+                  className="font-headline text-headline-md text-text-primary"
                 >
                   {summary.droppedCount}
                 </Text>
@@ -516,7 +530,7 @@ export default function ResumoScreen() {
               {/* Nota média */}
               <View
                 testID="resumo-kpi-nota-media"
-                className="min-w-0 flex-1 justify-between gap-2 rounded-card border border-border bg-surface px-2 py-2"
+                className="min-w-[100px] flex-1 justify-between gap-2 rounded-card border border-border bg-surface p-3"
               >
                 <View className="flex-row items-center gap-1">
                   <Text
@@ -674,7 +688,7 @@ export default function ResumoScreen() {
                               active
                                 ? isDark
                                   ? 'text-brand-navy'
-                                  : 'text-dark-text-primary'
+                                  : 'text-status-on-dark'
                                 : 'text-text-secondary'
                             }`}
                           >
@@ -736,15 +750,25 @@ export default function ResumoScreen() {
                             Math.round((bucket.count / maxMonthlyCount) * 64)
                           )
                         : 0;
-                    return (
-                      <View
-                        key={bucket.month}
-                        accessible
-                        accessibilityLabel={`${bucket.fullName}: ${bucket.count} ${
-                          bucket.count === 1 ? 'item' : 'itens'
-                        }`}
-                        className="min-w-0 flex-1 items-center gap-1"
-                      >
+                    const now = new Date();
+                    const targetOffset =
+                      (summary.window.year - now.getFullYear()) * 12 +
+                      (bucket.month - 1 - now.getMonth());
+                    const canJump =
+                      targetOffset <= 0 && targetOffset >= SUMMARY_MIN_OFFSET;
+                    const a11yLabel = `${bucket.fullName}: ${bucket.count} ${
+                      bucket.count === 1 ? 'item' : 'itens'
+                    }${canJump ? '. Abrir resumo mensal' : ''}`;
+
+                    const innerBar = (
+                      <>
+                        <View className="h-4 items-center justify-center">
+                          {bucket.count > 0 ? (
+                            <Text className="font-body-medium text-label-sm text-text-primary">
+                              {bucket.count}
+                            </Text>
+                          ) : null}
+                        </View>
                         <View className="h-16 w-full justify-end overflow-hidden rounded-pill bg-surface-elevated">
                           {barHeight > 0 ? (
                             <View
@@ -762,7 +786,36 @@ export default function ResumoScreen() {
                         >
                           {bucket.initial}
                         </Text>
-                      </View>
+                      </>
+                    );
+
+                    if (!canJump) {
+                      return (
+                        <View
+                          key={bucket.month}
+                          accessible
+                          accessibilityLabel={a11yLabel}
+                          testID={`resumo-month-bar-${bucket.month}`}
+                          className="min-w-0 flex-1 items-center gap-1 rounded-cover px-0.5 py-1 opacity-50"
+                        >
+                          {innerBar}
+                        </View>
+                      );
+                    }
+
+                    return (
+                      <Pressable
+                        key={bucket.month}
+                        onPress={() =>
+                          handleJumpToMonth(summary.window.year, bucket.month)
+                        }
+                        accessibilityRole="button"
+                        accessibilityLabel={a11yLabel}
+                        testID={`resumo-month-bar-${bucket.month}`}
+                        className="min-h-[44px] min-w-0 flex-1 items-center gap-1 rounded-cover px-0.5 py-1 hover:bg-surface-elevated active:bg-surface-elevated"
+                      >
+                        {innerBar}
+                      </Pressable>
                     );
                   })}
                 </View>
