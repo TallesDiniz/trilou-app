@@ -83,7 +83,16 @@ describe('lib/account — privacidade, tema, exportação JSON e exclusão LGPD'
       error: null,
     };
     mockTableResponses.itens = {
-      data: [{ id: 'item-1', tipo: 'livro', titulo: 'Torto Arado' }],
+      data: [
+        {
+          id: 'item-1',
+          tipo: 'livro',
+          titulo: 'Torto Arado',
+          fonte_externa: 'google_books',
+          external_id: 'gb-123',
+          capa_externa_url: 'https://books.google.com/capa.jpg',
+        },
+      ],
       error: null,
     };
     mockTableResponses.jornadas = {
@@ -130,6 +139,11 @@ describe('lib/account — privacidade, tema, exportação JSON e exclusão LGPD'
     expect(exported.fileName).toMatch(/^trilou-dados-\d{4}-\d{2}-\d{2}\.json$/);
     expect(exported.json).toContain('Torto Arado');
     expect(exported.json).toContain('"numero_ciclo": 1');
+    expect(exported.json).toContain('"fonte_externa": "google_books"');
+    expect(exported.json).toContain('"external_id": "gb-123"');
+    expect(exported.json).toContain(
+      '"capa_externa_url": "https://books.google.com/capa.jpg"'
+    );
   });
 
   it('invoca a Edge Function excluir-conta na exclusão LGPD e extrai erro real de FunctionsHttpError (error.context)', async () => {

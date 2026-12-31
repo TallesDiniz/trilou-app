@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+import {
+  CATALOG_FONTES,
+  isAllowedExternalCoverUrl,
+  type CatalogFonte,
+} from './catalog-schemas';
 import type { StatusKey } from './theme-tokens';
 
 export type ItemTipo = 'livro' | 'filme' | 'serie' | 'jogo' | 'curso';
@@ -333,6 +338,7 @@ const unidadeSchema = z.enum([
   'modulos',
 ]);
 const precisaoSchema = z.enum(['dia', 'mes', 'ano', 'desconhecida']);
+const fonteExternaSchema = z.enum(CATALOG_FONTES);
 
 export interface CreateItemFormValues {
   readonly tipo: ItemTipo;
@@ -346,6 +352,9 @@ export interface CreateItemFormValues {
   readonly inicioAno?: string;
   readonly nota?: number | null;
   readonly privado?: boolean;
+  readonly fonteExterna?: CatalogFonte | null;
+  readonly externalId?: string | null;
+  readonly capaExternaUrl?: string | null;
 }
 
 export interface ValidatedCreateItemPayload {
@@ -358,6 +367,9 @@ export interface ValidatedCreateItemPayload {
   readonly inicioPrecisao: DataPrecisao;
   readonly nota: number | null;
   readonly privado: boolean;
+  readonly fonteExterna: CatalogFonte | null;
+  readonly externalId: string | null;
+  readonly capaExternaUrl: string | null;
 }
 
 export const createItemFormSchema = z
@@ -377,6 +389,9 @@ export const createItemFormSchema = z
     inicioAno: z.string().optional().default(''),
     nota: z.number().nullable().optional().default(null),
     privado: z.boolean().optional().default(false),
+    fonteExterna: fonteExternaSchema.nullable().optional().default(null),
+    externalId: z.string().nullable().optional().default(null),
+    capaExternaUrl: z.string().nullable().optional().default(null),
   })
   .superRefine((data, ctx) => {
     const trimmedTotal = data.totalText.trim();
@@ -429,6 +444,35 @@ export const createItemFormSchema = z
         message: 'A nota deve estar entre 0,5 e 5,0 em passos de 0,5.',
       });
     }
+
+    const trimmedExternalId = (data.externalId ?? '').trim();
+    const hasFonte = data.fonteExterna !== null;
+    const hasExternalId = trimmedExternalId.length > 0;
+
+    if (hasFonte !== hasExternalId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['capa'],
+        message: 'Os dados da fonte externa estão incompletos.',
+      });
+    }
+
+    const trimmedCapaExterna = (data.capaExternaUrl ?? '').trim();
+    if (trimmedCapaExterna.length > 0) {
+      if (!isAllowedExternalCoverUrl(trimmedCapaExterna)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['capa'],
+          message: 'A URL da capa externa deve usar uma fonte HTTPS permitida.',
+        });
+      } else if (!hasFonte || !hasExternalId) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['capa'],
+          message: 'Capa externa exige identificação da fonte.',
+        });
+      }
+    }
   })
   .transform((data): ValidatedCreateItemPayload => {
     const trimmedTotal = data.totalText.trim();
@@ -448,6 +492,10 @@ export const createItemFormSchema = z
       ano: data.inicioAno,
     });
 
+    const trimmedExternalId = (data.externalId ?? '').trim();
+    const trimmedCapaExterna = (data.capaExternaUrl ?? '').trim();
+    const hasPair = data.fonteExterna !== null && trimmedExternalId.length > 0;
+
     return {
       tipo: data.tipo,
       titulo: data.titulo,
@@ -458,6 +506,10 @@ export const createItemFormSchema = z
       inicioPrecisao: data.inicioPrecisao,
       nota: data.nota,
       privado: data.privado,
+      fonteExterna: hasPair ? data.fonteExterna : null,
+      externalId: hasPair ? trimmedExternalId : null,
+      capaExternaUrl:
+        hasPair && trimmedCapaExterna.length > 0 ? trimmedCapaExterna : null,
     };
   });
 
@@ -485,6 +537,9 @@ export interface LibraryEntry {
   readonly titulo: string;
   readonly capaPath: string | null;
   readonly coverUrl: string | null;
+  readonly fonteExterna?: CatalogFonte | null;
+  readonly externalId?: string | null;
+  readonly capaExternaUrl?: string | null;
   readonly total: number | null;
   readonly unidade: ItemUnidade | null;
   readonly status: StatusKey;

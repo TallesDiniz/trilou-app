@@ -74,6 +74,9 @@ const BASE_PAYLOAD: ValidatedCreateItemPayload = {
   inicioPrecisao: 'mes',
   nota: 4.5,
   privado: false,
+  fonteExterna: null,
+  externalId: null,
+  capaExternaUrl: null,
 };
 
 const SAMPLE_COVER: SelectedCoverAsset = {

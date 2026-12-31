@@ -1,5 +1,6 @@
 import { Platform, Share } from 'react-native';
 
+import { resolveItemCoverUrl } from './catalog-schemas';
 import type { ItemTipo, ItemUnidade } from './library-schemas';
 import {
   buildInviteLink,
@@ -683,6 +684,7 @@ interface RawFriendJourneyRow {
     readonly tipo: string;
     readonly titulo: string;
     readonly capa: string | null;
+    readonly capa_externa_url?: string | null;
     readonly total: number | null;
     readonly unidade: string | null;
   } | null;
@@ -808,7 +810,7 @@ export async function fetchFriendProfileByUsername(
   const { data: journeysData, error: journeysError } = await supabase
     .from('jornadas')
     .select(
-      'id, status, nota, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade)'
+      'id, status, nota, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, capa_externa_url, total, unidade)'
     )
     .eq('usuario_id', profile.id)
     .order('updated_at', { ascending: false })
@@ -859,7 +861,10 @@ export async function fetchFriendProfileByUsername(
     itemId: row.item.id,
     tipo: row.item.tipo as ItemTipo,
     titulo: row.item.titulo,
-    coverUrl: row.item.capa ? (signedUrlMap.get(row.item.capa) ?? null) : null,
+    coverUrl: resolveItemCoverUrl(
+      row.item.capa ? (signedUrlMap.get(row.item.capa) ?? null) : null,
+      row.item.capa_externa_url ?? null
+    ),
     status: row.status as StatusKey,
     nota: row.nota,
     updatedAt: row.updated_at,
@@ -957,7 +962,10 @@ export async function fetchFriendProfileByUsername(
           jornadaId: j.id,
           tipo: j.item.tipo as ItemTipo,
           titulo: j.item.titulo,
-          coverUrl: j.item.capa ? (signedUrlMap.get(j.item.capa) ?? null) : null,
+          coverUrl: resolveItemCoverUrl(
+            j.item.capa ? (signedUrlMap.get(j.item.capa) ?? null) : null,
+            j.item.capa_externa_url ?? null
+          ),
           status: j.status as StatusKey,
           nota: j.nota,
           valorAtual: rec.valor_atual,
@@ -1002,6 +1010,7 @@ interface RawFeedJourneyRow {
     readonly tipo: string;
     readonly titulo: string;
     readonly capa: string | null;
+    readonly capa_externa_url?: string | null;
     readonly total: number | null;
     readonly unidade: string | null;
   } | null;
@@ -1063,7 +1072,7 @@ export async function fetchFriendsActivityFeed(
     supabase
       .from('jornadas')
       .select(
-        'id, usuario_id, status, nota, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, total, unidade)'
+        'id, usuario_id, status, nota, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, capa_externa_url, total, unidade)'
       )
       .in('usuario_id', followedIds)
       .order('updated_at', { ascending: false })
@@ -1231,7 +1240,10 @@ export async function fetchFriendsActivityFeed(
         author,
         tipo: j.item.tipo as ItemTipo,
         titulo: j.item.titulo,
-        coverUrl: j.item.capa ? (signedUrlMap.get(j.item.capa) ?? null) : null,
+        coverUrl: resolveItemCoverUrl(
+          j.item.capa ? (signedUrlMap.get(j.item.capa) ?? null) : null,
+          j.item.capa_externa_url ?? null
+        ),
         status: j.status as StatusKey,
         nota: j.nota,
         valorAtual: rec.valor_atual,

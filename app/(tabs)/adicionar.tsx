@@ -24,12 +24,17 @@ import {
   X,
 } from 'lucide-react-native';
 
+import { CatalogSearchPanel } from '@/components/CatalogSearchPanel';
 import { MediaTypeIcon } from '@/components/MediaTypeIcon';
 import { RatingSelector } from '@/components/RatingSelector';
 import { StatusIcon } from '@/components/StatusIcon';
 import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import { useOptionalAuth } from '@/lib/auth';
 import { extractZodFieldErrors, type FieldErrors } from '@/lib/auth-schemas';
+import {
+  isCatalogMediaType,
+  type CatalogItem,
+} from '@/lib/catalog-schemas';
 import {
   createItemWithJourney,
   type SelectedCoverAsset,
@@ -73,6 +78,10 @@ export default function AdicionarScreen() {
   const [titulo, setTitulo] = useState('');
   const [status, setStatus] = useState<StatusKey>('em_andamento');
   const [cover, setCover] = useState<SelectedCoverAsset | null>(null);
+  const [selectedCatalogItem, setSelectedCatalogItem] =
+    useState<CatalogItem | null>(null);
+  const [externalCoverRemoved, setExternalCoverRemoved] = useState(false);
+  const [failedPreviewUri, setFailedPreviewUri] = useState<string | null>(null);
 
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [totalText, setTotalText] = useState('');
@@ -112,6 +121,9 @@ export default function AdicionarScreen() {
     setTitulo('');
     setStatus('em_andamento');
     setCover(null);
+    setSelectedCatalogItem(null);
+    setExternalCoverRemoved(false);
+    setFailedPreviewUri(null);
     setDetailsOpen(false);
     setTotalText('');
     setSelectedUnidade(null);
@@ -128,6 +140,9 @@ export default function AdicionarScreen() {
   const handleSelectTipo = (nextTipo: ItemTipo) => {
     setTipo(nextTipo);
     setSelectedUnidade(null);
+    setSelectedCatalogItem(null);
+    setExternalCoverRemoved(false);
+    setFailedPreviewUri(null);
     if (nextTipo === 'filme') {
       setTotalText('');
     }
@@ -139,6 +154,36 @@ export default function AdicionarScreen() {
       }));
     }
   };
+
+  const handleSelectCatalogItem = (item: CatalogItem) => {
+    setSelectedCatalogItem(item);
+    setExternalCoverRemoved(false);
+    setFailedPreviewUri(null);
+    setTitulo(item.titulo);
+    if (fieldErrors.titulo) {
+      setFieldErrors((prev) => ({ ...prev, titulo: undefined }));
+    }
+    if (item.tipo !== 'filme' && item.totalSugerido) {
+      setTotalText(String(item.totalSugerido));
+      setSelectedUnidade(item.unidadeSugerida);
+      setDetailsOpen(true);
+    }
+  };
+
+  const handleClearCatalogSelection = () => {
+    setSelectedCatalogItem(null);
+    setExternalCoverRemoved(false);
+  };
+
+  const activeExternalCoverUrl =
+    selectedCatalogItem && !externalCoverRemoved
+      ? selectedCatalogItem.capaUrl
+      : null;
+  const rawPreviewCoverUri = cover?.uri ?? activeExternalCoverUrl;
+  const previewCoverUri =
+    rawPreviewCoverUri && failedPreviewUri !== rawPreviewCoverUri
+      ? rawPreviewCoverUri
+      : null;
 
   const handlePickCover = async () => {
     setFormError(null);
@@ -210,6 +255,11 @@ export default function AdicionarScreen() {
         ? selectedUnidade
         : null;
 
+    const hasCatalogLink =
+      selectedCatalogItem !== null &&
+      isCatalogMediaType(tipo) &&
+      selectedCatalogItem.tipo === tipo;
+
     const parsed = createItemFormSchema.safeParse({
       tipo,
       titulo,
@@ -222,6 +272,9 @@ export default function AdicionarScreen() {
       inicioAno,
       nota,
       privado,
+      fonteExterna: hasCatalogLink ? selectedCatalogItem.fonte : null,
+      externalId: hasCatalogLink ? selectedCatalogItem.externalId : null,
+      capaExternaUrl: hasCatalogLink ? activeExternalCoverUrl : null,
     });
 
     if (!parsed.success) {
@@ -285,11 +338,12 @@ export default function AdicionarScreen() {
         >
           {saveStage === 'uploading' ? (
             <ActivityIndicator size="small" color={colors.tabActive} />
-          ) : cover ? (
+          ) : previewCoverUri ? (
             <Image
-              source={{ uri: cover.uri }}
+              source={{ uri: previewCoverUri }}
               accessibilityLabel="Pré-visualização da capa"
               resizeMode="cover"
+              onError={() => setFailedPreviewUri(previewCoverUri)}
               className="h-full w-full"
             />
           ) : (
@@ -334,7 +388,7 @@ export default function AdicionarScreen() {
                   disabled={isBusy}
                   accessibilityRole="button"
                   accessibilityLabel={
-                    cover ? 'Trocar imagem de capa' : 'Adicionar capa'
+                    previewCoverUri ? 'Trocar imagem de capa' : 'Adicionar capa'
                   }
                   testID="add-cover-button"
                   className="min-h-[44px] flex-row items-center gap-2 rounded-pill border border-border bg-surface-elevated px-4 py-2 hover:border-tab-active/50 active:opacity-80"
@@ -345,14 +399,18 @@ export default function AdicionarScreen() {
                     strokeWidth={2}
                   />
                   <Text className="font-body-medium text-label-md text-text-primary">
-                    {cover ? 'Trocar capa' : 'Adicionar capa'}
+                    {previewCoverUri ? 'Trocar capa' : 'Adicionar capa'}
                   </Text>
                 </Pressable>
 
-                {cover ? (
+                {previewCoverUri ? (
                   <Pressable
                     onPress={() => {
-                      setCover(null);
+                      if (cover) {
+                        setCover(null);
+                      } else {
+                        setExternalCoverRemoved(true);
+                      }
                       setFieldErrors((prev) => ({
                         ...prev,
                         capa: undefined,
@@ -376,7 +434,9 @@ export default function AdicionarScreen() {
                         ? ` · ${formatFileSizePtBr(cover.fileSize)}`
                         : ''
                     }`
-                  : 'JPG, PNG ou WebP · até 2 MB'}
+                  : activeExternalCoverUrl
+                    ? 'Capa do catálogo · toque em Trocar capa para enviar a sua'
+                    : 'JPG, PNG ou WebP · até 2 MB'}
               </Text>
             </>
           )}
@@ -537,6 +597,15 @@ export default function AdicionarScreen() {
             })}
           </View>
         </View>
+
+        {/* Busca no catálogo automático (fallback manual sempre disponível) */}
+        <CatalogSearchPanel
+          tipo={tipo}
+          selectedItem={selectedCatalogItem}
+          disabled={isBusy}
+          onSelectItem={handleSelectCatalogItem}
+          onClearSelection={handleClearCatalogSelection}
+        />
 
         {/* Campo obrigatório Título */}
         <View className="gap-2">

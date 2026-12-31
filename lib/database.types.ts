@@ -48,6 +48,31 @@ export type Database = {
           },
         ]
       }
+      catalogo_cache: {
+        Row: {
+          atualizado_em: string
+          external_id: string
+          fonte: string
+          payload_json: NonNullable<Json>
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          external_id: string
+          fonte: string
+          payload_json: NonNullable<Json>
+          tipo: string
+        }
+        Update: {
+          atualizado_em?: string
+          external_id?: string
+          fonte?: string
+          payload_json?: NonNullable<Json>
+          tipo?: string
+        }
+        Relationships: []
+      }
       comentarios: {
         Row: {
           created_at: string
@@ -81,6 +106,7 @@ export type Database = {
       itens: {
         Row: {
           capa: string | null
+          capa_externa_url: string | null
           created_at: string
           criado_por: string
           external_id: string | null
@@ -95,6 +121,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           capa?: string | null
+          capa_externa_url?: string | null
           created_at?: string
           criado_por: string
           external_id?: string | null
@@ -108,6 +135,7 @@ export type Database = {
         }
         Update: {
           capa?: string | null
+          capa_externa_url?: string | null
           created_at?: string
           criado_por?: string
           external_id?: string | null
