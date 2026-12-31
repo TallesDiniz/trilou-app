@@ -3,6 +3,10 @@ import { Platform, Share } from 'react-native';
 import { resolveItemCoverUrl } from './catalog-schemas';
 import type { ItemTipo, ItemUnidade } from './library-schemas';
 import {
+  createSignedAvatarUrl,
+  createSignedAvatarUrlMap,
+} from './profile';
+import {
   buildInviteLink,
   createEmptyReactionSummary,
   hasMinimumSearchChars,
@@ -233,7 +237,7 @@ export async function fetchSocialOverview(
   if (otherUserIds.length > 0) {
     const { data: profilesData, error: profilesError } = await supabase
       .from('perfis')
-      .select('id, nome, username, publico')
+      .select('id, nome, username, publico, bio, avatar_preset, avatar_url')
       .in('id', otherUserIds);
 
     if (profilesError) {
@@ -247,12 +251,19 @@ export async function fetchSocialOverview(
       };
     }
 
+    const avatarUrlMap = await createSignedAvatarUrlMap(
+      (profilesData ?? []).map((p) => p.avatar_url)
+    );
+
     for (const p of profilesData ?? []) {
       profileMap.set(p.id, {
         id: p.id,
         nome: p.nome,
         username: p.username,
         publico: p.publico,
+        bio: p.bio ?? null,
+        avatarPreset: p.avatar_preset ?? null,
+        avatarUrl: p.avatar_url ? (avatarUrlMap.get(p.avatar_url) ?? null) : null,
       });
     }
   }
@@ -326,7 +337,7 @@ export async function searchSocialProfiles(
 
   const { data: profilesData, error: profilesError } = await supabase
     .from('perfis')
-    .select('id, nome, username, publico')
+    .select('id, nome, username, publico, bio, avatar_preset, avatar_url')
     .neq('id', userId)
     .or(`nome.ilike.%${sanitized}%,username.ilike.%${sanitized}%`)
     .order('nome', { ascending: true })
@@ -382,6 +393,10 @@ export async function searchSocialProfiles(
     (incomingRes.data ?? []).map((row) => row.seguidor_id)
   );
 
+  const searchAvatarMap = await createSignedAvatarUrlMap(
+    foundProfiles.map((p) => p.avatar_url)
+  );
+
   const results: SearchProfileResult[] = foundProfiles.map((p) => {
     const estado = outgoingMap.get(p.id);
     const relation: FollowRelationStatus =
@@ -395,6 +410,9 @@ export async function searchSocialProfiles(
       nome: p.nome,
       username: p.username,
       publico: p.publico,
+      bio: p.bio ?? null,
+      avatarPreset: p.avatar_preset ?? null,
+      avatarUrl: p.avatar_url ? (searchAvatarMap.get(p.avatar_url) ?? null) : null,
       relation,
       incomingPending: incomingPendingSet.has(p.id),
     };
@@ -717,7 +735,7 @@ export async function fetchFriendProfileByUsername(
 
   const { data: profileRow, error: profileError } = await supabase
     .from('perfis')
-    .select('id, nome, username, publico')
+    .select('id, nome, username, publico, bio, avatar_preset, avatar_url')
     .eq('username', parsed.data)
     .maybeSingle();
 
@@ -742,11 +760,18 @@ export async function fetchFriendProfileByUsername(
     };
   }
 
+  const signedAvatarUrl = profileRow.avatar_url
+    ? await createSignedAvatarUrl(profileRow.avatar_url)
+    : null;
+
   const profile: SocialProfileSummary = {
     id: profileRow.id,
     nome: profileRow.nome,
     username: profileRow.username,
     publico: profileRow.publico,
+    bio: profileRow.bio ?? null,
+    avatarPreset: profileRow.avatar_preset ?? null,
+    avatarUrl: signedAvatarUrl,
   };
   const isSelf = profile.id === meId;
 
@@ -1067,7 +1092,7 @@ export async function fetchFriendsActivityFeed(
   const [profilesRes, journeysRes] = await Promise.all([
     supabase
       .from('perfis')
-      .select('id, nome, username, publico')
+      .select('id, nome, username, publico, bio, avatar_preset, avatar_url')
       .in('id', followedIds),
     supabase
       .from('jornadas')
@@ -1091,6 +1116,10 @@ export async function fetchFriendsActivityFeed(
     };
   }
 
+  const authorAvatarMap = await createSignedAvatarUrlMap(
+    (profilesRes.data ?? []).map((p) => p.avatar_url)
+  );
+
   const authorMap = new Map<string, SocialProfileSummary>();
   for (const p of profilesRes.data ?? []) {
     authorMap.set(p.id, {
@@ -1098,6 +1127,9 @@ export async function fetchFriendsActivityFeed(
       nome: p.nome,
       username: p.username,
       publico: p.publico,
+      bio: p.bio ?? null,
+      avatarPreset: p.avatar_preset ?? null,
+      avatarUrl: p.avatar_url ? (authorAvatarMap.get(p.avatar_url) ?? null) : null,
     });
   }
 

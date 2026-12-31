@@ -15,13 +15,11 @@ import {
 
 import { CoverImage } from '@/components/CoverImage';
 import { SkeletonShimmer } from '@/components/MotionPrimitives';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
 import { ReactionBar } from '@/components/ReactionBar';
 import { StatusIcon } from '@/components/StatusIcon';
 import { useOptionalAuth } from '@/lib/auth';
-import {
-  formatRelativeUpdatePtBr,
-  getUserInitials,
-} from '@/lib/journey-schemas';
+import { formatRelativeUpdatePtBr } from '@/lib/journey-schemas';
 import { COMPACT_STATUS_LABELS } from '@/lib/library-schemas';
 import {
   acceptFollowRequest,
@@ -238,6 +236,12 @@ export default function FriendProfileScreen() {
       profileState.entityKey === entityKey &&
       profileState.notFound &&
       !detail
+  );
+
+  const completedJourneysCount = useMemo(
+    () =>
+      detail?.journeys.filter((j) => j.status === 'concluido').length ?? 0,
+    [detail]
   );
 
   const journeyRows = useMemo(
@@ -560,7 +564,7 @@ export default function FriendProfileScreen() {
           >
             <View className="gap-4 rounded-card border border-border bg-surface p-4">
               <View className="flex-row items-center gap-4">
-                <SkeletonShimmer className="h-14 w-14 rounded-pill bg-surface-elevated" />
+                <SkeletonShimmer className="h-20 w-20 rounded-pill bg-surface-elevated" />
                 <View className="flex-1 gap-2">
                   <SkeletonShimmer className="h-5 w-36 rounded-pill bg-surface-elevated" />
                   <SkeletonShimmer className="h-4 w-24 rounded-pill bg-surface-elevated" />
@@ -688,25 +692,14 @@ export default function FriendProfileScreen() {
               className="gap-4 rounded-card border border-border bg-surface p-4"
             >
               <View className="flex-row items-center gap-4">
-                <View
-                  className={`h-14 w-14 shrink-0 items-center justify-center rounded-pill ${
-                    !detail.canViewContent
-                      ? 'bg-brand-wine'
-                      : isDark
-                        ? 'border border-border bg-surface-elevated'
-                        : 'bg-brand-navy'
-                  }`}
-                >
-                  <Text
-                    className={`font-headline text-headline-md ${
-                      !detail.canViewContent || !isDark
-                        ? 'text-status-on-dark'
-                        : 'text-text-primary'
-                    }`}
-                  >
-                    {getUserInitials(detail.profile.nome)}
-                  </Text>
-                </View>
+                <ProfileAvatar
+                  nome={detail.profile.nome}
+                  avatarUrl={detail.profile.avatarUrl}
+                  avatarPreset={detail.profile.avatarPreset}
+                  size="xl"
+                  variant={!detail.canViewContent ? 'private' : 'default'}
+                  testID="friend-profile-avatar"
+                />
                 <View className="min-w-0 flex-1 gap-1">
                   <Text
                     testID="friend-profile-name"
@@ -740,8 +733,38 @@ export default function FriendProfileScreen() {
                       </Text>
                     </View>
                   </View>
+                  {detail.profile.bio ? (
+                    <Text
+                      testID="friend-profile-bio"
+                      className="pt-1 font-body text-body-sm text-text-primary"
+                    >
+                      {detail.profile.bio}
+                    </Text>
+                  ) : null}
                 </View>
               </View>
+
+              {detail.canViewContent ? (
+                <View
+                  testID="friend-profile-stats"
+                  className="flex-row items-center gap-4 border-t border-border pt-3"
+                >
+                  <Text className="font-body-medium text-label-sm text-text-primary">
+                    {detail.journeys.length}{' '}
+                    <Text className="font-body text-text-secondary">
+                      {detail.journeys.length === 1 ? 'obra' : 'obras'}
+                    </Text>
+                  </Text>
+                  <Text className="font-body-medium text-label-sm text-text-primary">
+                    {completedJourneysCount}{' '}
+                    <Text className="font-body text-text-secondary">
+                      {completedJourneysCount === 1
+                        ? 'concluído'
+                        : 'concluídos'}
+                    </Text>
+                  </Text>
+                </View>
+              ) : null}
 
               {/* Ações de seguimento */}
               {detail.isSelf ? (

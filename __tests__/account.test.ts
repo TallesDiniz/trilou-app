@@ -79,7 +79,15 @@ describe('lib/account — privacidade, tema, exportação JSON e exclusão LGPD'
 
   it('monta payload JSON completo com todas as tabelas do usuário e exporta via Share/download', async () => {
     mockTableResponses.perfis = {
-      data: { id: 'user-1', nome: 'Camila', username: 'camila', publico: false },
+      data: {
+        id: 'user-1',
+        nome: 'Camila',
+        username: 'camila',
+        publico: false,
+        bio: 'Leitora de fantasia e sci-fi.',
+        avatar_preset: 'leitor',
+        avatar_url: null,
+      },
       error: null,
     };
     mockTableResponses.itens = {
@@ -148,6 +156,9 @@ describe('lib/account — privacidade, tema, exportação JSON e exclusão LGPD'
     );
     expect(exported.json).toContain('"criador_texto": "Itamar Vieira Junior"');
     expect(exported.json).toContain('"duracao_minutos": null');
+    expect(exported.json).toContain('"bio": "Leitora de fantasia e sci-fi."');
+    expect(exported.json).toContain('"avatar_preset": "leitor"');
+    expect(exported.json).toContain('"avatar_url": null');
   });
 
   it('invoca a Edge Function excluir-conta na exclusão LGPD e extrai erro real de FunctionsHttpError (error.context)', async () => {

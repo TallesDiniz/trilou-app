@@ -10,6 +10,7 @@ export interface ScreenShellProps {
   readonly children: React.ReactNode;
   readonly showThemeToggle?: boolean;
   readonly headerRight?: React.ReactNode;
+  readonly maxWidthClass?: string;
 }
 
 export function ScreenShell({
@@ -18,6 +19,7 @@ export function ScreenShell({
   children,
   showThemeToggle = true,
   headerRight,
+  maxWidthClass = 'max-w-2xl',
 }: ScreenShellProps) {
   const insets = useSafeAreaInsets();
 
@@ -27,7 +29,9 @@ export function ScreenShell({
         className="border-b border-border bg-surface"
         style={{ paddingTop: insets.top }}
       >
-        <View className="mx-auto w-full max-w-2xl flex-row items-center justify-between gap-3 px-4 py-3">
+        <View
+          className={`mx-auto w-full ${maxWidthClass} flex-row items-center justify-between gap-3 px-4 py-3`}
+        >
           <View className="flex-1">
             <Text
               accessibilityRole="header"
@@ -47,7 +51,7 @@ export function ScreenShell({
 
       <ScrollView
         className="flex-1 bg-background"
-        contentContainerClassName="mx-auto w-full max-w-2xl gap-4 px-4 py-4 pb-8"
+        contentContainerClassName={`mx-auto w-full ${maxWidthClass} gap-4 px-4 py-4 pb-8`}
       >
         {children}
       </ScrollView>

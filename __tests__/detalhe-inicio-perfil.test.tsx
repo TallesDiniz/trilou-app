@@ -38,6 +38,9 @@ const mockAuthState = {
     username: 'camilarocha',
     publico: false,
     tema: 'claro',
+    bio: null,
+    avatar_preset: null,
+    avatar_url: null,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
   },
@@ -829,11 +832,44 @@ describe('Tela Detalhe e Progresso — registros, histórico, avaliação e visi
     });
     await view2.unmount();
   });
+
+  it('aplica trilou-input-group e hover no campo de data ao editar uma série', async () => {
+    mockFetchJourneyDetail.mockResolvedValueOnce({
+      ok: true,
+      detail: {
+        ...SAMPLE_DETAIL,
+        tipo: 'serie',
+        titulo: 'Ruptura',
+        unidade: 'episodios',
+        total: 19,
+        criadorTexto: 'Dan Erickson',
+        duracaoMinutos: 50,
+      },
+    });
+
+    const { getByTestId } = await render(
+      <ThemeProvider initialPreference="light">
+        <JornadaDetailScreen />
+      </ThemeProvider>
+    );
+
+    await waitFor(() => {
+      expect(getByTestId('detail-record-date-group')).toBeTruthy();
+    });
+
+    expect(getByTestId('detail-record-date-group').props.className).toContain(
+      'trilou-input-group'
+    );
+    expect(getByTestId('detail-record-date-group').props.className).toContain(
+      'hover:border-tab-active/50'
+    );
+  });
 });
 
 describe('Tela Perfil — identidade, conexões e atalho para /configuracoes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockFetchUserLibrary.mockResolvedValue({ ok: true, entries: [] });
     mockCopyOrShareInviteLink.mockResolvedValue({
       ok: true,
       mode: 'copied',
