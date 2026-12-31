@@ -556,7 +556,10 @@ export default function SocialScreen() {
           <>
             {/* Campo de busca por nome ou @usuario */}
             <View className="gap-2">
-              <View className="flex-row items-center gap-2 overflow-hidden rounded-pill border border-border bg-surface px-3">
+              <View
+                testID="social-search-input-group"
+                className="trilou-input-group flex-row items-center gap-2 overflow-hidden rounded-pill border border-border bg-surface px-3"
+              >
                 <View className="shrink-0">
                   <Search
                     size={16}

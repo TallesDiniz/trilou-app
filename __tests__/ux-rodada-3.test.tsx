@@ -57,7 +57,12 @@ describe('Rodada 3 UI/UX — CoverImage, ActivityFeedCard e RatingSelector', () 
     expect(JSON.stringify(shimmer.props.style)).toContain('"height":"100%"');
     expect(JSON.stringify(shimmer.props.style)).toContain('"width":"100%"');
 
-    await fireEvent(getByLabelText('Capa de Duna'), 'load');
+    const img = getByLabelText('Capa de Duna');
+    expect(img.props.className).toContain('absolute inset-0');
+    expect(JSON.stringify(img.props.style)).toContain('"height":"100%"');
+    expect(JSON.stringify(img.props.style)).toContain('"width":"100%"');
+
+    await fireEvent(img, 'load');
     expect(queryByTestId('test-cover-skeleton')).toBeNull();
   });
 

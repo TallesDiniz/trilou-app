@@ -38,7 +38,8 @@ export function CoverImage({ uri, tipo, titulo, testID }: CoverImageProps) {
             resizeMode="cover"
             onLoad={() => setLoadedUri(uri)}
             onError={() => setFailedUri(uri)}
-            className="h-full w-full"
+            style={{ width: '100%', height: '100%' }}
+            className="absolute inset-0 h-full w-full"
           />
           {isImageLoading ? (
             <View

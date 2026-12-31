@@ -158,6 +158,9 @@ describe('Catálogo automático em Adicionar (Onda 2.3)', () => {
     expect(queryByTestId('catalog-search-panel')).toBeNull();
 
     await fireEvent.press(getByTestId('add-tipo-filme'));
+    expect(getByTestId('catalog-search-input-group').props.className).toContain(
+      'trilou-input-group'
+    );
     await fireEvent.changeText(getByTestId('catalog-search-input'), 'Duna');
     await fireEvent.press(getByTestId('catalog-search-button'));
 
@@ -637,6 +640,9 @@ describe('Tela Biblioteca — estados carregando, vazio, erro e filtros', () => 
     await waitFor(() => {
       expect(getByTestId('library-grid')).toBeTruthy();
     });
+    expect(getByTestId('library-search-input-group').props.className).toContain(
+      'trilou-input-group'
+    );
     expect(getByTestId('library-card-j-livro')).toBeTruthy();
     expect(getByTestId('library-card-j-filme')).toBeTruthy();
 

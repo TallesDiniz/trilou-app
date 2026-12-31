@@ -198,7 +198,10 @@ export default function BibliotecaScreen() {
             <ThemeToggleButton compact />
           </View>
 
-          <View className="flex-row items-center rounded-pill border border-border bg-surface px-4">
+          <View
+            testID="library-search-input-group"
+            className="trilou-input-group flex-row items-center rounded-pill border border-border bg-surface px-4"
+          >
             <Search size={16} color={colors.textSecondary} strokeWidth={2} />
             <TextInput
               value={filters.busca}
