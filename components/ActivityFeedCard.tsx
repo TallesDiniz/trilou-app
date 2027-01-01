@@ -4,9 +4,9 @@ import { Star } from 'lucide-react-native';
 
 import { CoverImage } from '@/components/CoverImage';
 import { AnimatedProgressBar } from '@/components/MotionPrimitives';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
 import { ReactionBar } from '@/components/ReactionBar';
 import { StatusIcon } from '@/components/StatusIcon';
-import { getUserInitials } from '@/lib/journey-schemas';
 import {
   computeActivityProgressPercent,
   formatActivityTimestampPtBr,
@@ -32,7 +32,6 @@ export interface ActivityFeedCardProps {
  */
 export function ActivityFeedCard({
   item,
-  index,
   reactionBusy = false,
   onOpenAuthor,
   onToggleReaction,
@@ -41,7 +40,6 @@ export function ActivityFeedCard({
   const statusToken = STATUS_TOKENS[item.status];
   const progressPercent = computeActivityProgressPercent(item);
   const timestamp = formatActivityTimestampPtBr(item.data || item.createdAt);
-  const useWineAvatar = index % 2 === 1;
   const starStrokeColor = isDark ? brand.amber : brand.navy;
 
   return (
@@ -57,27 +55,13 @@ export function ActivityFeedCard({
         testID={`activity-author-${item.registroId}`}
         className="min-h-[44px] flex-row items-center gap-3 active:opacity-80"
       >
-        <View
-          className={`h-10 w-10 shrink-0 items-center justify-center rounded-pill ${
-            useWineAvatar
-              ? 'bg-brand-wine'
-              : isDark
-                ? 'bg-brand-amber'
-                : 'bg-brand-navy'
-          }`}
-        >
-          <Text
-            className={`font-headline-semibold text-label-sm ${
-              useWineAvatar
-                ? 'text-status-on-dark'
-                : isDark
-                  ? 'text-brand-navy'
-                  : 'text-status-on-dark'
-            }`}
-          >
-            {getUserInitials(item.author.nome)}
-          </Text>
-        </View>
+        <ProfileAvatar
+          nome={item.author.nome}
+          avatarUrl={item.author.avatarUrl}
+          avatarPreset={item.author.avatarPreset}
+          size="sm"
+          testID={`activity-author-avatar-${item.registroId}`}
+        />
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-2">
             <Text

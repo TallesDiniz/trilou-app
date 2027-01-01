@@ -68,6 +68,10 @@ function RootNavigator() {
   const isCallbackRoute = firstSegment === 'auth' && secondSegment === 'callback';
   const isCompleteProfileRoute =
     inAuthGroup && secondSegment === 'completar-perfil';
+  const isResetPasswordRoute =
+    inAuthGroup && secondSegment === 'redefinir-senha';
+  const isPublicLegalRoute =
+    firstSegment === 'termos' || firstSegment === 'privacidade';
 
   const redirectTarget = resolveAuthRedirect({
     status,
@@ -75,6 +79,8 @@ function RootNavigator() {
     inAuthGroup,
     isCallbackRoute,
     isCompleteProfileRoute,
+    isResetPasswordRoute,
+    isPublicLegalRoute,
   });
 
   useEffect(() => {
@@ -149,6 +155,8 @@ function RootNavigator() {
               <Stack.Screen name="bloqueados" />
               <Stack.Screen name="configuracoes" />
               <Stack.Screen name="u/[username]" />
+              <Stack.Screen name="termos" />
+              <Stack.Screen name="privacidade" />
             </Stack>
           </View>
         </View>

@@ -203,7 +203,8 @@ describe('Tela Resumo — Semana, Mês, Ano, capas, notas e estados', () => {
     expect(getByTestId('resumo-monthly-chart')).toBeTruthy();
     expect(getByTestId('resumo-rating-distribution')).toBeTruthy();
 
-    // Navega para o ano anterior (sem dados) -> estado vazio + botão voltar ao atual
+    // Navega para um ano sem dados (2 anos atrás cobre também janeiro, quando o mês anterior cai no ano passado)
+    await fireEvent.press(getByTestId('resumo-prev-period'));
     await fireEvent.press(getByTestId('resumo-prev-period'));
     expect(getByTestId('resumo-empty-state')).toBeTruthy();
     expect(getByTestId('resumo-reset-current')).toBeTruthy();

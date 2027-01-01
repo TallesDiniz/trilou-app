@@ -26,6 +26,7 @@ import {
   type UsernameCollisionNotice,
 } from './auth-schemas';
 import type { Tables } from './database.types';
+import { clearSignedUrlCache } from './signed-url-cache';
 import { getSupabaseClient, isSupabaseConfigured } from './supabase';
 import type { ThemeMode } from './theme-tokens';
 
@@ -58,6 +59,8 @@ export interface AuthContextValue {
   readonly completeProfile: (
     input: CompleteProfileInput
   ) => Promise<AuthActionResult>;
+  readonly requestPasswordReset: (email: string) => Promise<AuthActionResult>;
+  readonly updatePassword: (newPassword: string) => Promise<AuthActionResult>;
   readonly signOut: (options?: { readonly localOnly?: boolean }) => Promise<void>;
   readonly refreshProfile: () => Promise<void>;
 }
@@ -200,8 +203,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return;
+      if (event === 'SIGNED_OUT') {
+        clearSignedUrlCache();
+      }
       setSession(nextSession ?? null);
       setAuthInitialized(true);
     });
@@ -216,7 +222,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const userId = user?.id ?? null;
 
   // Carrega public.perfis fora do lock de onAuthStateChange sempre que o userId mudar
+  const lastCacheUserIdRef = useRef<string | null>(null);
   useEffect(() => {
+    if (lastCacheUserIdRef.current !== userId) {
+      if (lastCacheUserIdRef.current !== null || !userId) {
+        clearSignedUrlCache();
+      }
+      lastCacheUserIdRef.current = userId;
+    }
+
     if (!userId) {
       profileRequestIdRef.current += 1;
       return;
@@ -481,9 +495,65 @@ export function AuthProvider({ children }: AuthProviderProps) {
     [session]
   );
 
+  const requestPasswordReset = useCallback(
+    async (email: string): Promise<AuthActionResult> => {
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        return {
+          ok: false,
+          error:
+            'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+        };
+      }
+
+      const redirectTo = `${getOAuthRedirectUrl()}?type=recovery`;
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo,
+      });
+
+      if (error) {
+        return {
+          ok: false,
+          error: mapAuthErrorMessage(error),
+        };
+      }
+
+      return { ok: true };
+    },
+    []
+  );
+
+  const updatePassword = useCallback(
+    async (newPassword: string): Promise<AuthActionResult> => {
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        return {
+          ok: false,
+          error:
+            'Ambiente Supabase não configurado. Verifique as variáveis EXPO_PUBLIC_SUPABASE_*.',
+        };
+      }
+
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+
+      if (error) {
+        return {
+          ok: false,
+          error: mapAuthErrorMessage(error),
+        };
+      }
+
+      return { ok: true };
+    },
+    []
+  );
+
   const signOut = useCallback(
     async (options?: { readonly localOnly?: boolean }) => {
       profileRequestIdRef.current += 1;
+      clearSignedUrlCache();
       const supabase = getSupabaseClient();
       if (supabase) {
         if (options?.localOnly) {
@@ -565,6 +635,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       signUpWithEmail,
       signInWithGoogle,
       completeProfile,
+      requestPasswordReset,
+      updatePassword,
       signOut,
       refreshProfile,
     }),
@@ -580,6 +652,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       signUpWithEmail,
       signInWithGoogle,
       completeProfile,
+      requestPasswordReset,
+      updatePassword,
       signOut,
       refreshProfile,
     ]

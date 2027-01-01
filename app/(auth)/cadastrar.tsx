@@ -522,22 +522,57 @@ export default function CadastrarScreen() {
               </View>
             </View>
 
-            <View className="flex-row items-center justify-center gap-1 pt-1">
-              <Text className="font-body text-body-sm text-text-secondary">
-                Já tem uma conta?
-              </Text>
-              <Link href="/(auth)/entrar" asChild>
-                <Pressable
-                  accessibilityRole="link"
-                  accessibilityLabel="Entrar"
-                  testID="go-to-login-link"
-                  className="min-h-[44px] justify-center px-1"
-                >
-                  <Text className="font-body-medium text-body-sm text-tab-active underline">
-                    Entrar
-                  </Text>
-                </Pressable>
-              </Link>
+            <View className="items-center gap-1 pt-1">
+              <View className="flex-row items-center justify-center gap-1">
+                <Text className="font-body text-body-sm text-text-secondary">
+                  Já tem uma conta?
+                </Text>
+                <Link href="/(auth)/entrar" asChild>
+                  <Pressable
+                    accessibilityRole="link"
+                    accessibilityLabel="Entrar"
+                    testID="go-to-login-link"
+                    className="min-h-[44px] justify-center px-1"
+                  >
+                    <Text className="font-body-medium text-body-sm text-tab-active underline">
+                      Entrar
+                    </Text>
+                  </Pressable>
+                </Link>
+              </View>
+
+              <View className="flex-row flex-wrap items-center justify-center gap-2">
+                <Text className="font-body text-label-sm text-text-secondary">
+                  Ao criar sua conta, você concorda com os
+                </Text>
+                <Link href="/termos" asChild>
+                  <Pressable
+                    accessibilityRole="link"
+                    accessibilityLabel="Termos de Uso"
+                    testID="signup-termos-link"
+                    className="min-h-[44px] justify-center px-1"
+                  >
+                    <Text className="font-body text-label-sm text-tab-active underline">
+                      Termos de Uso
+                    </Text>
+                  </Pressable>
+                </Link>
+                <Text className="font-body text-label-sm text-text-secondary">
+                  e a
+                </Text>
+                <Link href="/privacidade" asChild>
+                  <Pressable
+                    accessibilityRole="link"
+                    accessibilityLabel="Política de Privacidade"
+                    testID="signup-privacidade-link"
+                    className="min-h-[44px] justify-center px-1"
+                  >
+                    <Text className="font-body text-label-sm text-tab-active underline">
+                      Política de Privacidade
+                    </Text>
+                  </Pressable>
+                </Link>
+              </View>
             </View>
           </>
         )}

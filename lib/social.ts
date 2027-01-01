@@ -30,6 +30,10 @@ import {
   type SocialOverviewData,
   type SocialProfileSummary,
 } from './social-schemas';
+import {
+  getCachedSignedUrl,
+  setCachedSignedUrl,
+} from './signed-url-cache';
 import { getSupabaseClient } from './supabase';
 import type { StatusKey } from './theme-tokens';
 
@@ -870,12 +874,22 @@ export async function fetchFriendProfileByUsername(
   );
 
   const signedUrlMap = new Map<string, string>();
-  if (uniqueCoverPaths.length > 0) {
+  const missingCoverPaths: string[] = [];
+  for (const path of uniqueCoverPaths) {
+    const cached = getCachedSignedUrl('capas', path);
+    if (cached) {
+      signedUrlMap.set(path, cached);
+    } else {
+      missingCoverPaths.push(path);
+    }
+  }
+  if (missingCoverPaths.length > 0) {
     const { data: signedList } = await supabase.storage
       .from('capas')
-      .createSignedUrls(uniqueCoverPaths, 3600);
+      .createSignedUrls(missingCoverPaths, 3600);
     for (const item of signedList ?? []) {
       if (item.path && item.signedUrl) {
+        setCachedSignedUrl('capas', item.path, item.signedUrl);
         signedUrlMap.set(item.path, item.signedUrl);
       }
     }
@@ -1199,13 +1213,26 @@ export async function fetchFriendsActivityFeed(
     )
   );
 
+  const signedUrlMap = new Map<string, string>();
+  const missingCoverPaths: string[] = [];
+  for (const path of uniqueCoverPaths) {
+    const cached = getCachedSignedUrl('capas', path);
+    if (cached) {
+      signedUrlMap.set(path, cached);
+    } else {
+      missingCoverPaths.push(path);
+    }
+  }
+
   const [reacoesRes, signedCoversRes] = await Promise.all([
     supabase
       .from('reacoes')
       .select('registro_id, usuario_id, tipo')
       .in('registro_id', registroIds),
-    uniqueCoverPaths.length > 0
-      ? supabase.storage.from('capas').createSignedUrls(uniqueCoverPaths, 3600)
+    missingCoverPaths.length > 0
+      ? supabase.storage
+          .from('capas')
+          .createSignedUrls(missingCoverPaths, 3600)
       : Promise.resolve({ data: null, error: null }),
   ]);
 
@@ -1221,9 +1248,9 @@ export async function fetchFriendsActivityFeed(
     };
   }
 
-  const signedUrlMap = new Map<string, string>();
   for (const entry of signedCoversRes.data ?? []) {
     if (entry.path && entry.signedUrl) {
+      setCachedSignedUrl('capas', entry.path, entry.signedUrl);
       signedUrlMap.set(entry.path, entry.signedUrl);
     }
   }

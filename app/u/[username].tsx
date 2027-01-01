@@ -772,10 +772,11 @@ export default function FriendProfileScreen() {
                   onPress={() => router.navigate('/(tabs)/perfil')}
                   accessibilityRole="button"
                   accessibilityLabel="Abrir meu perfil"
-                  className="min-h-[44px] w-full items-center justify-center rounded-pill border border-border bg-surface-elevated px-4 py-3"
+                  testID="friend-self-profile-button"
+                  className="min-h-[44px] w-full items-center justify-center rounded-pill border border-border bg-surface-elevated px-4 py-3 hover:border-tab-active/50"
                 >
                   <Text className="font-body-medium text-label-md text-text-primary">
-                    Este é o seu perfil · Ir para Configurações
+                    Este é o seu perfil · Abrir meu perfil
                   </Text>
                 </Pressable>
               ) : detail.relation === 'none' ? (

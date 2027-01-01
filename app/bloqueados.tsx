@@ -11,8 +11,8 @@ import {
 } from 'lucide-react-native';
 
 import { SkeletonShimmer } from '@/components/MotionPrimitives';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
 import { useOptionalAuth } from '@/lib/auth';
-import { getUserInitials } from '@/lib/journey-schemas';
 import {
   fetchBlockedUsers,
   subscribeSocialChanged,
@@ -301,9 +301,8 @@ export default function ContasBloqueadasScreen() {
 
             {/* Lista de contas bloqueadas */}
             <View testID="bloqueados-list" className="gap-3">
-              {items.map((entry, idx) => {
+              {items.map((entry) => {
                 const isBusy = unblockingId === entry.bloqueadoId;
-                const useWineAvatar = idx % 2 === 1;
                 return (
                   <View
                     key={entry.bloqueadoId}
@@ -311,25 +310,12 @@ export default function ContasBloqueadasScreen() {
                     className="flex-row items-center justify-between gap-3 rounded-card border border-border bg-surface p-3"
                   >
                     <View className="min-w-0 flex-1 flex-row items-center gap-3">
-                      <View
-                        className={`h-10 w-10 shrink-0 items-center justify-center rounded-pill ${
-                          useWineAvatar
-                            ? 'bg-brand-wine'
-                            : isDark
-                              ? 'border border-border bg-surface-elevated'
-                              : 'bg-brand-navy'
-                        }`}
-                      >
-                        <Text
-                          className={`font-headline-semibold text-label-sm ${
-                            useWineAvatar || !isDark
-                              ? 'text-status-on-dark'
-                              : 'text-text-primary'
-                          }`}
-                        >
-                          {getUserInitials(entry.nome)}
-                        </Text>
-                      </View>
+                      <ProfileAvatar
+                        nome={entry.nome}
+                        size="sm"
+                        variant="private"
+                        testID={`bloqueado-avatar-${entry.bloqueadoId}`}
+                      />
                       <View className="min-w-0 flex-1">
                         <Text
                           numberOfLines={1}

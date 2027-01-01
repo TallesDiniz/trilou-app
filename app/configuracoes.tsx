@@ -14,11 +14,13 @@ import {
   Check,
   ChevronRight,
   Download,
+  FileText,
   Globe,
   Lock,
   LogOut,
   Moon,
   RefreshCw,
+  ShieldCheck,
   ShieldOff,
   Smartphone,
   Sun,
@@ -27,6 +29,7 @@ import {
 
 import { DeleteAccountModal } from '@/components/DeleteAccountModal';
 import { SkeletonShimmer } from '@/components/MotionPrimitives';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
 import {
   deleteUserAccount,
   exportUserDataJson,
@@ -34,10 +37,10 @@ import {
   updateProfileTheme,
 } from '@/lib/account';
 import { useOptionalAuth } from '@/lib/auth';
-import { getUserInitials } from '@/lib/journey-schemas';
 import { fetchSocialOverview, subscribeSocialChanged } from '@/lib/social';
 import { useTheme } from '@/lib/theme';
 import type { ThemePreference } from '@/lib/theme-tokens';
+import { useSignedAvatarUrl } from '@/lib/use-signed-avatar';
 
 const SKELETON_SECTIONS = [0, 1, 2, 3] as const;
 
@@ -79,6 +82,7 @@ export default function ConfiguracoesScreen() {
   const profile = auth?.profile ?? null;
   const isPublic = profile?.publico ?? false;
   const isAuthLoading = auth?.status === 'loading';
+  const signedAvatarUrl = useSignedAvatarUrl(profile?.avatar_url);
 
   const blockedLoadKey = userId ? `${userId}:${blockedReloadNonce}` : null;
   const isBlockedLoading = Boolean(
@@ -364,19 +368,13 @@ export default function ConfiguracoesScreen() {
                 </Text>
 
                 <View className="flex-row items-center gap-3 rounded-card border border-border bg-background p-3">
-                  <View
-                    className={`h-11 w-11 items-center justify-center rounded-pill ${
-                      isDark ? 'bg-brand-amber' : 'bg-brand-navy'
-                    }`}
-                  >
-                    <Text
-                      className={`font-headline-semibold text-label-md ${
-                        isDark ? 'text-brand-navy' : 'text-status-on-dark'
-                      }`}
-                    >
-                      {getUserInitials(profile.nome)}
-                    </Text>
-                  </View>
+                  <ProfileAvatar
+                    nome={profile.nome}
+                    avatarUrl={signedAvatarUrl}
+                    avatarPreset={profile.avatar_preset}
+                    size="md"
+                    testID="configuracoes-profile-avatar"
+                  />
                   <View className="min-w-0 flex-1 gap-0.5">
                     <Text
                       numberOfLines={1}
@@ -806,6 +804,56 @@ export default function ConfiguracoesScreen() {
                     </Pressable>
                   </View>
                 ) : null}
+
+                <View className="flex-row flex-wrap gap-2">
+                  <Pressable
+                    onPress={() => router.push('/termos')}
+                    accessibilityRole="link"
+                    accessibilityLabel="Ler Termos de Uso"
+                    testID="configuracoes-termos-button"
+                    className="min-h-[44px] flex-1 flex-row items-center justify-between gap-2 rounded-card border border-border bg-background px-3 py-2 hover:border-tab-active/50 active:bg-surface-elevated"
+                  >
+                    <View className="flex-row items-center gap-2">
+                      <FileText
+                        size={16}
+                        color={colors.textSecondary}
+                        strokeWidth={2}
+                      />
+                      <Text className="font-body-medium text-label-sm text-text-primary">
+                        Termos de Uso
+                      </Text>
+                    </View>
+                    <ChevronRight
+                      size={16}
+                      color={colors.textSecondary}
+                      strokeWidth={2}
+                    />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => router.push('/privacidade')}
+                    accessibilityRole="link"
+                    accessibilityLabel="Ler Política de Privacidade"
+                    testID="configuracoes-privacidade-button"
+                    className="min-h-[44px] flex-1 flex-row items-center justify-between gap-2 rounded-card border border-border bg-background px-3 py-2 hover:border-tab-active/50 active:bg-surface-elevated"
+                  >
+                    <View className="flex-row items-center gap-2">
+                      <ShieldCheck
+                        size={16}
+                        color={colors.textSecondary}
+                        strokeWidth={2}
+                      />
+                      <Text className="font-body-medium text-label-sm text-text-primary">
+                        Privacidade
+                      </Text>
+                    </View>
+                    <ChevronRight
+                      size={16}
+                      color={colors.textSecondary}
+                      strokeWidth={2}
+                    />
+                  </Pressable>
+                </View>
 
                 <View className="gap-3 rounded-card border border-error bg-error/10 p-4">
                   <View className="flex-row items-start gap-3">

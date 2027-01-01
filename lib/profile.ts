@@ -7,6 +7,11 @@ import {
   profileEditSchema,
   validateAvatarCandidate,
 } from './profile-schemas';
+import {
+  getCachedSignedUrl,
+  invalidateCachedSignedUrl,
+  setCachedSignedUrl,
+} from './signed-url-cache';
 import { getSupabaseClient } from './supabase';
 
 export interface SelectedAvatarAsset {
@@ -127,6 +132,9 @@ export async function createSignedAvatarUrl(
   if (!avatarPath || avatarPath.trim().length === 0) {
     return null;
   }
+  const cached = getCachedSignedUrl('avatares', avatarPath);
+  if (cached) return cached;
+
   const supabase = getSupabaseClient();
   if (!supabase) return null;
 
@@ -135,6 +143,7 @@ export async function createSignedAvatarUrl(
       .from('avatares')
       .createSignedUrl(avatarPath, 3600);
     if (error || !data?.signedUrl) return null;
+    setCachedSignedUrl('avatares', avatarPath, data.signedUrl);
     return data.signedUrl;
   } catch {
     return null;
@@ -157,15 +166,30 @@ export async function createSignedAvatarUrlMap(
     return result;
   }
 
+  const missingPaths: string[] = [];
+  for (const path of uniquePaths) {
+    const cached = getCachedSignedUrl('avatares', path);
+    if (cached) {
+      result.set(path, cached);
+    } else {
+      missingPaths.push(path);
+    }
+  }
+
+  if (missingPaths.length === 0) {
+    return result;
+  }
+
   const supabase = getSupabaseClient();
   if (!supabase) return result;
 
   try {
     const { data: signedList } = await supabase.storage
       .from('avatares')
-      .createSignedUrls(uniquePaths, 3600);
+      .createSignedUrls(missingPaths, 3600);
     for (const item of signedList ?? []) {
       if (item.path && item.signedUrl) {
+        setCachedSignedUrl('avatares', item.path, item.signedUrl);
         result.set(item.path, item.signedUrl);
       }
     }
@@ -267,8 +291,10 @@ export async function updateUserProfileDetails(params: {
       };
     }
 
-    // Remove arquivo antigo somente se mudou de extensão
+    // Invalida cache da foto nova/anterior após persistência bem-sucedida
+    invalidateCachedSignedUrl('avatares', storagePath);
     if (previousPath && previousPath !== storagePath) {
+      invalidateCachedSignedUrl('avatares', previousPath);
       try {
         await supabase.storage.from('avatares').remove([previousPath]);
       } catch {
@@ -306,6 +332,7 @@ export async function updateUserProfileDetails(params: {
     }
 
     if (previousPath) {
+      invalidateCachedSignedUrl('avatares', previousPath);
       try {
         await supabase.storage.from('avatares').remove([previousPath]);
       } catch {

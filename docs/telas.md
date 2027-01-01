@@ -119,24 +119,41 @@ Executada em 4 tarefas ordenadas (uma por branch), mantendo a restrição **100%
   - Reformular **Perfil** (`/perfil`) e **Perfil de Amigo** (`/u/[username]`) com estética inspirada no Instagram: avatar protagonista, nome, `@username`, `bio` editável (`<= 160` chars), contadores (obras, concluídos, seguidores/seguindo) e grade de capas `2:3` limpa.
   - Garantir URLs assinadas apenas para `avatar_url` próprio/visível, respeito rigoroso a bloqueio bidirecional (RLS) e **inclusão de `perfis.bio`, `perfis.avatar_preset` e `perfis.avatar_url` na exportação JSON (LGPD em `lib/account.ts`)**.
 
-- **Tarefa 3.3 — Badges / Conquistas evolutivas estilo GitHub:**
+- **Tarefa 3.2b — Quick Wins P0 (Consistência, Conta/Confiança, UX e Custo Supabase Free):**
+  - Padronizar `ProfileAvatar` (`sm`/`md`) em todo o app (`app/social.tsx`, `ActivityFeedCard`, `app/bloqueados.tsx`, `TrilouSidebar`, `app/configuracoes.tsx`).
+  - Conta e confiança: fluxo **"Esqueci minha senha"** (`/(auth)/esqueci-senha` + `/(auth)/redefinir-senha` via callback `type=recovery`) e páginas estáticas de **Termos de Uso** (`/termos`) e **Política de Privacidade** (`/privacidade`).
+  - UX e microcopy: corrigir CTA do próprio perfil em `/u/[username]`, abrir o detalhe `/jornada/[id]` após salvar item em `Adicionar`, overlay discreto no hover desktop da grade do Perfil e pull-to-refresh em Início, Biblioteca e Perfil.
+  - Otimização de custo (`trilou-free-tier`): cache em memória de URLs assinadas (`capas`/`avatares`, TTL 45 min) e compressão opcional de capas no cliente web (`HTMLCanvasElement`, alvo `~250–400 KB`) antes do upload.
+
+- **Tarefa 3.2c — Leitura de Jornada de Amigo, Perfil de Amigo Completo e Feed Vivo:**
+  - Tornar cards de `ActivityFeedCard` e "Jornadas visíveis" em `/u/[username]` clicáveis, abrindo visão somente leitura da jornada de amigo (capa, criador/duração, status, nota, resenha completa quando pública, histórico resumido e `ReactionBar`) respeitando RLS.
+  - Completar `/u/[username]` com contadores de seguidores/seguindo (RPC leve respeitando bloqueios), selo de relação (`Segue você`/`Mútuo`) e botão Compartilhar perfil (Web Share API + fallback copiar).
+  - Evoluir `fetchFriendsActivityFeed` com eventos derivados (conclusões, notas/resenhas e progresso), paginação por cursor ("Carregar mais") e aviso acessível de novas atividades.
+
+- **Tarefa 3.3 — Badges / Conquistas evolutivas estilo GitHub + Meta Anual + Onboarding Curto:**
   - Sistema de conquistas com **níveis evolutivos** (ex.: *Leitor de Fôlego*: 100 → 500 → 700 → 1.000 páginas; *Maratonista de Livros/Filmes/Jogos*: marcos anuais de quantidade concluída; nomes e selos visuais estilo GitHub).
   - Cálculo determinístico e puro no cliente na v1.3 (sem tabela extra nem Edge Function), com regra explícita para evitar dupla contagem em múltiplos ciclos, vitrine no Perfil (próprio e de amigo quando visível) e modal detalhando progresso até o próximo nível.
+  - Meta anual opcional (barra de progresso no Perfil/Resumo) e onboarding opcional curto (2–3 passos: interesses/meta e primeiro registro).
 
-- **Tarefa 3.4 — Rewind estilo Spotify (Mensal e Anual):**
-  - Retrospectiva visual interativa por **mês** e por **ano** acessível a partir do **Resumo** / **Perfil**.
-  - Cards sequenciais animados com Reanimated v4 (respeitando `prefers-reduced-motion`): total concluído, top tipo de mídia, obra melhor avaliada, tempo (incluindo soma opcional de `duracao_minutos` em filmes)/páginas/episódios acumulados e destaques de badges do período. Itens com `fim_precisao = 'desconhecida'` ficam fora dos recortes mensal/anual.
+- **Tarefa 3.4 — Resumo Enriquecido + Rewind estilo Spotify (Mensal e Anual) Compartilhável:**
+  - Totais acumulados no Resumo (páginas, minutos/horas, episódios) com comparativo simples com o período anterior.
+  - Retrospectiva visual interativa por **mês** e por **ano** acessível a partir do **Resumo** / **Perfil**, com cards sequenciais animados com Reanimated v4 (respeitando `prefers-reduced-motion`) e compartilhamento leve via Web Share API + texto formatado (sem gerar/armazenar imagem). Itens com `fim_precisao = 'desconhecida'` ficam fora dos recortes mensal/anual.
 
-### Onda 4 (`v1.4`) — Social Essencial
-Executada em 2 tarefas ordenadas (uma por branch), somando aos seguidores, solicitações, convites e bloqueios da `v1.0.0`.
+### Onda 4 (`v1.4`) — Social Essencial e Descoberta
+Executada em 3 tarefas ordenadas (uma por branch), somando aos seguidores, solicitações, convites e bloqueios da `v1.0.0`.
 
 - **Tarefa 4.1 — Notificações in-app estilo Instagram:**
   - Migração incremental criando `public.notificacoes` + triggers `security definer` (`set search_path = ''`, sem auto-notificação nem notificação sob bloqueio bidirecional) para novo seguidor, solicitação, aceitação e reação.
-  - RLS restrita ao destinatário (`INSERT` direto pelo cliente bloqueado, `UPDATE` apenas para marcar leitura), inclusão na exportação JSON (LGPD), rota dedicada `/notificacoes` (sino com badge de não lidas), estados carregando/vazio/erro e testes `npm run test:rls`.
+  - RLS restrita ao destinatário (`INSERT` direto pelo cliente bloqueado, `UPDATE` apenas para marcar leitura), política de retenção definida (proteção 500 MB DB), inclusão na exportação JSON (LGPD), rota dedicada `/notificacoes` (sino com badge na navegação + rótulo claro de Conexões no mobile), estados carregando/vazio/erro e testes `npm run test:rls`.
 
-- **Tarefa 4.2 — Feed público de resenhas/resumos + botão "+ Quero consumir":**
+- **Tarefa 4.2 — Feed público de resenhas/resumos + botão "+ Quero consumir" + Compartilhamento OGP:**
   - Nova aba/seção `Explorar` exibindo **resenhas e resumos públicos** (`jornadas.privado = false` E `comentario_publico = true` E perfil público E sem bloqueio bidirecional via RLS), mantendo `Seguindo` separado de `Explorar`.
   - Botão **"+ Quero consumir"** em cards de outros usuários (`Explorar`, `Atividade` e `/u/[username]`), adicionando a obra com status `quero_consumir` na biblioteca própria (copiando título, tipo, total/unidade, `fonte_externa`, `external_id`, `capa_externa_url`, `criador_texto` e `duracao_minutos` — **nunca** `itens.capa` privada alheia — e evitando duplicidade óbvia por fonte/ID).
+  - Compartilhamento leve via Web Share API e avaliação/implementação de OGP dinâmico gratuito para rotas públicas.
+
+- **Tarefa 4.3 — Descoberta de pessoas (mútuos, busca rica e convite nativo):**
+  - Sugestões de "Pessoas que você talvez conheça" via RPC leve sobre `seguimentos` (conexões em comum, respeitando bloqueios).
+  - Busca social com avatar, trecho da bio, selo de relação e paginação além de 20 resultados; convite priorizando Web Share API com fallback para copiar link.
 
 ### Onda 5 (`v1.5`) — Comunidade Aberta
 Executada em 2 tarefas ordenadas (uma por branch), protegendo os limites gratuitos do Supabase.

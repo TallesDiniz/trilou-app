@@ -32,6 +32,8 @@ const mockAuth: AuthContextValue = {
   signUpWithEmail: jest.fn(async () => ({ ok: true })),
   signInWithGoogle: jest.fn(async () => ({ ok: true })),
   completeProfile: jest.fn(async () => ({ ok: true })),
+  requestPasswordReset: jest.fn(async () => ({ ok: true })),
+  updatePassword: jest.fn(async () => ({ ok: true })),
   signOut: jest.fn(async () => undefined),
   refreshProfile: jest.fn(async () => undefined),
 };

@@ -12,10 +12,11 @@ import {
 } from 'lucide-react-native';
 
 import { AnimatedPressable } from '@/components/MotionPrimitives';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
 import { TrilouBrandMark } from './TrilouBrandMark';
 import type { TrilouTabBarProps } from './TrilouTabBar';
 import { useOptionalAuth } from '@/lib/auth';
-import { getUserInitials } from '@/lib/journey-schemas';
+import { useSignedAvatarUrl } from '@/lib/use-signed-avatar';
 import { MOTION_SCALE } from '@/lib/motion';
 import {
   NAV_TABS,
@@ -88,10 +89,11 @@ function TrilouSidebarFrame({
   onSettingsPress,
   onProfilePress,
 }: TrilouSidebarFrameProps) {
-  const { colors, brand, isDark } = useTheme();
+  const { colors, brand } = useTheme();
   const insets = useSafeAreaInsets();
   const auth = useOptionalAuth();
   const profile = auth?.profile ?? null;
+  const signedAvatarUrl = useSignedAvatarUrl(profile?.avatar_url);
 
   const isTabsMode = mode === 'tabs';
   const regularItems = items.filter((tab) => !tab.featured);
@@ -240,19 +242,13 @@ function TrilouSidebarFrame({
             testID="sidebar-profile-chip"
             className="min-h-[48px] flex-row items-center gap-3 rounded-pill px-2 py-2 hover:bg-surface-elevated active:bg-surface-elevated"
           >
-            <View
-              className={`h-9 w-9 shrink-0 items-center justify-center rounded-pill ${
-                isDark ? 'bg-brand-amber' : 'bg-brand-navy'
-              }`}
-            >
-              <Text
-                className={`font-headline-semibold text-label-sm ${
-                  isDark ? 'text-brand-navy' : 'text-status-on-dark'
-                }`}
-              >
-                {getUserInitials(profile.nome)}
-              </Text>
-            </View>
+            <ProfileAvatar
+              nome={profile.nome}
+              avatarUrl={signedAvatarUrl}
+              avatarPreset={profile.avatar_preset}
+              size="sm"
+              testID="sidebar-profile-avatar"
+            />
             <View className="min-w-0 flex-1">
               <Text
                 numberOfLines={1}

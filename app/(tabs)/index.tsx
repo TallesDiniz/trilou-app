@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -666,6 +666,21 @@ export default function InicioScreen() {
 
           <ScrollView
             className="flex-1 bg-background"
+            refreshControl={
+              <RefreshControl
+                refreshing={
+                  activeTab === 'em_andamento' ? isLoading : isActivityLoading
+                }
+                onRefresh={() => {
+                  if (activeTab === 'em_andamento') {
+                    setReloadNonce((prev) => prev + 1);
+                  } else {
+                    setActivityReloadNonce((prev) => prev + 1);
+                  }
+                }}
+                tintColor={colors.tabActive}
+              />
+            }
             contentContainerClassName={`flex-grow gap-4 px-4 py-4 pb-8 ${
               isDesktop ? '' : 'mx-auto w-full max-w-2xl'
             }`}

@@ -352,7 +352,14 @@ export default function AdicionarScreen() {
       }
 
       resetForm();
-      router.navigate('/(tabs)/biblioteca');
+      if (result.jornadaId) {
+        router.push({
+          pathname: '/jornada/[id]',
+          params: { id: result.jornadaId },
+        });
+      } else {
+        router.navigate('/(tabs)/biblioteca');
+      }
     } finally {
       setSaveStage('idle');
     }
