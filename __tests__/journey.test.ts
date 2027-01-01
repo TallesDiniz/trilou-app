@@ -117,12 +117,12 @@ const mockSupabaseClient = {
         select: (cols: string) => ({
           eq: (col1: string, val1: unknown) => {
             mockJornadasEq(cols, col1, val1);
+            if (cols.includes('item:itens')) {
+              return { maybeSingle: () => mockSelectMaybeSingle() };
+            }
             return {
               eq: (col2: string, val2: unknown) => {
                 mockJornadasEq(cols, col2, val2);
-                if (cols.includes('item:itens')) {
-                  return { maybeSingle: () => mockSelectMaybeSingle() };
-                }
                 if (
                   cols.trim() === 'numero_ciclo' ||
                   cols.trim() === 'id, numero_ciclo'

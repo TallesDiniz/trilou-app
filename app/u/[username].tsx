@@ -8,6 +8,7 @@ import {
   Check,
   Globe,
   Lock,
+  Share2,
   ShieldOff,
   Star,
   UserPlus,
@@ -25,6 +26,7 @@ import {
   acceptFollowRequest,
   blockUser,
   cancelOrUnfollowUser,
+  copyOrShareInviteLink,
   declineOrRemoveFollower,
   fetchFriendProfileByUsername,
   followUser,
@@ -446,6 +448,29 @@ export default function FriendProfileScreen() {
     }
   };
 
+  const handleShareProfile = async () => {
+    if (!detail || busyAction) return;
+    updateUi((u) => ({ ...u, actionError: null, actionSuccess: null }));
+    const res = await copyOrShareInviteLink(detail.profile.username, {
+      isSelf: detail.isSelf,
+    });
+    if (!res.ok) {
+      updateUi((u) => ({
+        ...u,
+        actionError:
+          res.error ?? 'Não foi possível compartilhar este perfil agora.',
+      }));
+      return;
+    }
+    updateUi((u) => ({
+      ...u,
+      actionSuccess:
+        res.mode === 'copied'
+          ? `Link de @${detail.profile.username} copiado.`
+          : `Link de @${detail.profile.username} pronto para compartilhar.`,
+    }));
+  };
+
   const handleConfirmBlock = async () => {
     if (!userId || !detail || busyAction) return;
     updateUi((u) => ({ ...u, actionError: null, actionSuccess: null }));
@@ -503,23 +528,38 @@ export default function FriendProfileScreen() {
             {headerTitle}
           </Text>
 
-          {detail && !detail.isSelf ? (
-            <Pressable
-              onPress={() =>
-                updateUi((u) => ({ ...u, confirmBlock: !u.confirmBlock }))
-              }
-              disabled={Boolean(busyAction)}
-              accessibilityRole="button"
-              accessibilityLabel={`Bloquear ${detail.profile.nome}`}
-              accessibilityState={{
-                expanded: scopedUi.confirmBlock,
-                disabled: Boolean(busyAction),
-              }}
-              testID="friend-block-trigger"
-              className="min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-pill border border-border bg-surface active:bg-error/10"
-            >
-              <ShieldOff size={20} color={colors.error} strokeWidth={2} />
-            </Pressable>
+          {detail ? (
+            <View className="flex-row items-center gap-2">
+              <Pressable
+                onPress={() => void handleShareProfile()}
+                disabled={Boolean(busyAction)}
+                accessibilityRole="button"
+                accessibilityLabel={`Compartilhar perfil de ${detail.profile.nome}`}
+                testID="friend-share-button"
+                className="min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-pill border border-border bg-surface hover:border-tab-active/50 active:bg-surface-elevated"
+              >
+                <Share2 size={18} color={colors.textPrimary} strokeWidth={2} />
+              </Pressable>
+
+              {!detail.isSelf ? (
+                <Pressable
+                  onPress={() =>
+                    updateUi((u) => ({ ...u, confirmBlock: !u.confirmBlock }))
+                  }
+                  disabled={Boolean(busyAction)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Bloquear ${detail.profile.nome}`}
+                  accessibilityState={{
+                    expanded: scopedUi.confirmBlock,
+                    disabled: Boolean(busyAction),
+                  }}
+                  testID="friend-block-trigger"
+                  className="min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-pill border border-border bg-surface active:bg-error/10"
+                >
+                  <ShieldOff size={20} color={colors.error} strokeWidth={2} />
+                </Pressable>
+              ) : null}
+            </View>
           ) : null}
         </View>
       </View>
@@ -732,6 +772,18 @@ export default function FriendProfileScreen() {
                           : 'Perfil privado'}
                       </Text>
                     </View>
+                    {!detail.isSelf && detail.followsMe ? (
+                      <View
+                        testID="friend-relation-badge"
+                        className="rounded-pill border border-tab-active/40 bg-surface-elevated px-3 py-1"
+                      >
+                        <Text className="font-body-medium text-label-sm text-tab-active">
+                          {detail.relation === 'following'
+                            ? 'Mútuo'
+                            : 'Segue você'}
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
                   {detail.profile.bio ? (
                     <Text
@@ -744,25 +796,55 @@ export default function FriendProfileScreen() {
                 </View>
               </View>
 
-              {detail.canViewContent ? (
+              {detail.canViewContent ||
+              typeof detail.followersCount === 'number' ||
+              typeof detail.followingCount === 'number' ? (
                 <View
                   testID="friend-profile-stats"
-                  className="flex-row items-center gap-4 border-t border-border pt-3"
+                  className="flex-row flex-wrap items-center gap-4 border-t border-border pt-3"
                 >
-                  <Text className="font-body-medium text-label-sm text-text-primary">
-                    {detail.journeys.length}{' '}
-                    <Text className="font-body text-text-secondary">
-                      {detail.journeys.length === 1 ? 'obra' : 'obras'}
+                  {detail.canViewContent ? (
+                    <>
+                      <Text className="font-body-medium text-label-sm text-text-primary">
+                        {detail.journeys.length}{' '}
+                        <Text className="font-body text-text-secondary">
+                          {detail.journeys.length === 1 ? 'obra' : 'obras'}
+                        </Text>
+                      </Text>
+                      <Text className="font-body-medium text-label-sm text-text-primary">
+                        {completedJourneysCount}{' '}
+                        <Text className="font-body text-text-secondary">
+                          {completedJourneysCount === 1
+                            ? 'concluído'
+                            : 'concluídos'}
+                        </Text>
+                      </Text>
+                    </>
+                  ) : null}
+                  {typeof detail.followersCount === 'number' ? (
+                    <Text
+                      testID="friend-followers-count"
+                      className="font-body-medium text-label-sm text-text-primary"
+                    >
+                      {detail.followersCount}{' '}
+                      <Text className="font-body text-text-secondary">
+                        {detail.followersCount === 1
+                          ? 'seguidor'
+                          : 'seguidores'}
+                      </Text>
                     </Text>
-                  </Text>
-                  <Text className="font-body-medium text-label-sm text-text-primary">
-                    {completedJourneysCount}{' '}
-                    <Text className="font-body text-text-secondary">
-                      {completedJourneysCount === 1
-                        ? 'concluído'
-                        : 'concluídos'}
+                  ) : null}
+                  {typeof detail.followingCount === 'number' ? (
+                    <Text
+                      testID="friend-following-count"
+                      className="font-body-medium text-label-sm text-text-primary"
+                    >
+                      {detail.followingCount}{' '}
+                      <Text className="font-body text-text-secondary">
+                        seguindo
+                      </Text>
                     </Text>
-                  </Text>
+                  ) : null}
                 </View>
               ) : null}
 
@@ -968,10 +1050,18 @@ export default function FriendProfileScreen() {
                               }
                             const statusToken = STATUS_TOKENS[card.status];
                             return (
-                              <View
+                              <Pressable
                                 key={card.jornadaId}
+                                onPress={() =>
+                                  router.push({
+                                    pathname: '/jornada/[id]',
+                                    params: { id: card.jornadaId },
+                                  })
+                                }
+                                accessibilityRole="button"
+                                accessibilityLabel={`Abrir jornada de ${card.titulo}`}
                                 testID={`friend-journey-card-${card.jornadaId}`}
-                                className="min-w-0 flex-1 gap-2"
+                                className="min-w-0 flex-1 gap-2 rounded-cover hover:opacity-90 active:opacity-85"
                               >
                                 <View className="relative w-full">
                                   <CoverImage
@@ -1010,7 +1100,7 @@ export default function FriendProfileScreen() {
                                 >
                                   {card.titulo}
                                 </Text>
-                              </View>
+                              </Pressable>
                             );
                           })}
                           </View>
@@ -1034,7 +1124,18 @@ export default function FriendProfileScreen() {
                           testID={`friend-activity-${act.registroId}`}
                           className="gap-3 rounded-card border border-border bg-surface p-4"
                         >
-                          <View className="flex-row items-start gap-3">
+                          <Pressable
+                            onPress={() =>
+                              router.push({
+                                pathname: '/jornada/[id]',
+                                params: { id: act.jornadaId },
+                              })
+                            }
+                            accessibilityRole="button"
+                            accessibilityLabel={`Abrir jornada de ${act.titulo}`}
+                            testID={`friend-activity-open-${act.registroId}`}
+                            className="flex-row items-start gap-3 rounded-card p-1 hover:bg-surface-elevated/60 active:opacity-85"
+                          >
                             <View className="w-16 shrink-0">
                               <CoverImage
                                 uri={act.coverUrl}
@@ -1078,13 +1179,16 @@ export default function FriendProfileScreen() {
                                   testID={`friend-comment-${act.registroId}`}
                                   className="mt-1 rounded-cover bg-surface-elevated px-3 py-2"
                                 >
-                                  <Text className="font-body text-body-sm text-text-primary">
+                                  <Text
+                                    numberOfLines={4}
+                                    className="font-body text-body-sm text-text-primary"
+                                  >
                                     “{act.comentarioTexto}”
                                   </Text>
                                 </View>
                               ) : null}
                             </View>
-                          </View>
+                          </Pressable>
 
                           {/* 4 reações oficiais (Stitch PerfilAmigoVisivelClaro) */}
                           <ReactionBar

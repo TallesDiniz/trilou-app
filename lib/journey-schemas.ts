@@ -33,9 +33,31 @@ export interface JourneyCycleSummary {
   readonly fimPrecisao: DataPrecisao;
 }
 
+export interface JourneyAuthorSummary {
+  readonly id: string;
+  readonly nome: string;
+  readonly username: string;
+  readonly publico: boolean;
+  readonly avatarPreset?: string | null;
+  readonly avatarUrl?: string | null;
+}
+
+export interface JourneyRecordReactionSummary {
+  readonly counts: Readonly<
+    Record<'curtir' | 'aplaudir' | 'surpresa' | 'fogo', number>
+  >;
+  readonly myReaction: 'curtir' | 'aplaudir' | 'surpresa' | 'fogo' | null;
+}
+
 export interface JourneyDetail {
   readonly jornadaId: string;
   readonly itemId: string;
+  readonly isOwner?: boolean;
+  readonly ownerId?: string;
+  readonly author?: JourneyAuthorSummary | null;
+  readonly reactionsByRecordId?: Readonly<
+    Record<string, JourneyRecordReactionSummary>
+  >;
   readonly tipo: ItemTipo;
   readonly titulo: string;
   readonly capaPath: string | null;

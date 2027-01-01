@@ -72,17 +72,19 @@ export default function InicioScreen() {
   const [loadedForKey, setLoadedForKey] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  // Estado da aba "Atividade" (feed de amigos + reações)
+  // Estado da aba "Atividade" (feed de amigos + reações + paginação)
   const [activityState, setActivityState] = useState<{
     readonly ownerId: string | null;
     readonly items: ActivityFeedItem[];
     readonly hasAcceptedFollowings: boolean;
+    readonly hasMore: boolean;
     readonly hasLoaded: boolean;
     readonly error: string | null;
   }>({
     ownerId: null,
     items: [],
     hasAcceptedFollowings: false,
+    hasMore: false,
     hasLoaded: false,
     error: null,
   });
@@ -90,6 +92,10 @@ export default function InicioScreen() {
     null
   );
   const [activityReloadNonce, setActivityReloadNonce] = useState(0);
+  const [activityLimit, setActivityLimit] = useState(20);
+  const [activityLiveAnnouncement, setActivityLiveAnnouncement] = useState<
+    string | null
+  >(null);
   const [busyReactionIds, setBusyReactionIds] = useState<
     Readonly<Record<string, boolean>>
   >({});
@@ -123,7 +129,7 @@ export default function InicioScreen() {
 
   const activityLoadKey =
     userId && activeTab === 'atividade'
-      ? `${userId}:${activityReloadNonce}`
+      ? `${userId}:${activityReloadNonce}:${activityLimit}`
       : null;
   const hasOwnerActivity = Boolean(
     userId && activityState.ownerId === userId && activityState.hasLoaded
@@ -132,6 +138,9 @@ export default function InicioScreen() {
     activityLoadKey &&
       activityLoadedKey !== activityLoadKey &&
       !hasOwnerActivity
+  );
+  const isFetchingActivity = Boolean(
+    activityLoadKey && activityLoadedKey !== activityLoadKey
   );
 
   useEffect(() => {
@@ -265,6 +274,7 @@ export default function InicioScreen() {
           ownerId: null,
           items: [],
           hasAcceptedFollowings: false,
+          hasMore: false,
           hasLoaded: false,
           error: null,
         });
@@ -277,24 +287,30 @@ export default function InicioScreen() {
       return;
     }
 
-    void fetchFriendsActivityFeed(userId)
+    void fetchFriendsActivityFeed(userId, { limit: activityLimit })
       .then((res) => {
         if (reqId !== activityReqIdRef.current) return;
         if (!res.ok) {
           setActivityState((prev) => {
             if (prev.ownerId === userId && prev.hasLoaded) {
+              setActivityActionError(
+                res.error ??
+                  'Não foi possível atualizar as atividades dos seus amigos.'
+              );
               return prev;
             }
             return {
               ownerId: userId,
               items: [],
               hasAcceptedFollowings: res.hasAcceptedFollowings,
+              hasMore: false,
               hasLoaded: false,
               error:
                 res.error ??
                 'Não foi possível carregar as atividades dos seus amigos.',
             };
           });
+          setActivityLiveAnnouncement(null);
           setActivityLoadedKey(activityLoadKey);
           return;
         }
@@ -302,29 +318,36 @@ export default function InicioScreen() {
           ownerId: userId,
           items: res.items,
           hasAcceptedFollowings: res.hasAcceptedFollowings,
+          hasMore: Boolean(res.hasMore),
           hasLoaded: true,
           error: null,
         });
+        setActivityLiveAnnouncement(null);
         setActivityLoadedKey(activityLoadKey);
       })
       .catch(() => {
         if (reqId !== activityReqIdRef.current) return;
         setActivityState((prev) => {
           if (prev.ownerId === userId && prev.hasLoaded) {
+            setActivityActionError(
+              'Não foi possível atualizar as atividades. Verifique sua conexão e tente novamente.'
+            );
             return prev;
           }
           return {
             ownerId: userId,
             items: [],
             hasAcceptedFollowings: false,
+            hasMore: false,
             hasLoaded: false,
             error:
               'Não foi possível carregar as atividades. Verifique sua conexão e tente novamente.',
           };
         });
+        setActivityLiveAnnouncement(null);
         setActivityLoadedKey(activityLoadKey);
       });
-  }, [userId, activityLoadKey]);
+  }, [userId, activityLoadKey, activityLimit]);
 
   const inProgressEntries = useMemo(() => {
     if (!userId || homeState.ownerId !== userId) return [];
@@ -374,11 +397,25 @@ export default function InicioScreen() {
       ownerId: null,
       items: [],
       hasAcceptedFollowings: false,
+      hasMore: false,
       hasLoaded: false,
       error: null,
     });
     setActivityLoadedKey(null);
     setActivityReloadNonce((prev) => prev + 1);
+  }, []);
+
+  const handleRefreshActivity = useCallback(() => {
+    setActivityActionError(null);
+    setActivityLiveAnnouncement('Atualizando feed de atividades...');
+    setActivityReloadNonce((prev) => prev + 1);
+  }, []);
+
+  const handleOpenJourney = useCallback((jornadaId: string) => {
+    router.push({
+      pathname: '/jornada/[id]',
+      params: { id: jornadaId },
+    });
   }, []);
 
   const handleOpenAuthor = useCallback((username: string) => {
@@ -978,6 +1015,47 @@ export default function InicioScreen() {
                   ) : (
                     /* Feed de atividades dos amigos */
                     <View testID="inicio-activity-list" className="gap-4">
+                      <View className="flex-row items-center justify-between gap-2">
+                        <Text
+                          aria-live="polite"
+                          testID="inicio-activity-live-region"
+                          className="font-body text-label-sm text-text-secondary"
+                        >
+                          {activityLiveAnnouncement ??
+                            `${activityItems.length} ${
+                              activityItems.length === 1
+                                ? 'atividade recente'
+                                : 'atividades recentes'
+                            }`}
+                        </Text>
+                        <Pressable
+                          onPress={handleRefreshActivity}
+                          disabled={isFetchingActivity}
+                          accessibilityRole="button"
+                          accessibilityLabel="Atualizar feed de atividades"
+                          accessibilityState={{
+                            disabled: isFetchingActivity,
+                            busy: isFetchingActivity,
+                          }}
+                          aria-busy={isFetchingActivity}
+                          testID="inicio-activity-refresh-button"
+                          className={`min-h-[44px] flex-row items-center gap-1.5 rounded-pill border border-border bg-surface px-3 py-1.5 ${
+                            isFetchingActivity
+                              ? 'opacity-60'
+                              : 'hover:border-tab-active/50 active:bg-surface-elevated'
+                          }`}
+                        >
+                          <RefreshCw
+                            size={14}
+                            color={colors.textPrimary}
+                            strokeWidth={2}
+                          />
+                          <Text className="font-body-medium text-label-sm text-text-primary">
+                            {isFetchingActivity ? 'Atualizando...' : 'Atualizar'}
+                          </Text>
+                        </Pressable>
+                      </View>
+
                       {activityItems.map((item, idx) => (
                         <ActivityFeedCard
                           key={item.registroId}
@@ -985,11 +1063,38 @@ export default function InicioScreen() {
                           index={idx}
                           reactionBusy={Boolean(busyReactionIds[item.registroId])}
                           onOpenAuthor={handleOpenAuthor}
+                          onOpenJourney={handleOpenJourney}
                           onToggleReaction={(registroId, tipo) => {
                             void handleToggleReaction(registroId, tipo);
                           }}
                         />
                       ))}
+
+                      {activityState.hasMore ? (
+                        <Pressable
+                          onPress={() => setActivityLimit((prev) => prev + 20)}
+                          disabled={isFetchingActivity}
+                          accessibilityRole="button"
+                          accessibilityLabel="Carregar mais atividades"
+                          accessibilityState={{
+                            disabled: isFetchingActivity,
+                            busy: isFetchingActivity,
+                          }}
+                          aria-busy={isFetchingActivity}
+                          testID="inicio-activity-load-more"
+                          className={`min-h-[44px] w-full items-center justify-center rounded-pill border border-border bg-surface px-5 py-3 ${
+                            isFetchingActivity
+                              ? 'opacity-60'
+                              : 'hover:border-tab-active/50 active:bg-surface-elevated'
+                          }`}
+                        >
+                          <Text className="font-body-medium text-label-md text-text-primary">
+                            {isFetchingActivity
+                              ? 'Carregando...'
+                              : 'Carregar mais atividades'}
+                          </Text>
+                        </Pressable>
+                      ) : null}
                     </View>
                   )}
                 </>

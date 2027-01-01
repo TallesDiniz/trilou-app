@@ -403,6 +403,15 @@ export type Database = {
           username: string
         }[]
       }
+      obter_contadores_perfil: {
+        Args: {
+          p_perfil_id: string
+        }
+        Returns: {
+          seguidores: number
+          seguindo: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

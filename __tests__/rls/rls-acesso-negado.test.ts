@@ -1568,4 +1568,48 @@ describe('RLS e Storage do Trilou — validação real com anon key', () => {
       }
     });
   });
+
+  // ==========================================================================
+  // 11. Onda 3.2c — RPC obter_contadores_perfil respeitando bloqueios e anon
+  // ==========================================================================
+  describe('11. Onda 3.2c — RPC obter_contadores_perfil', () => {
+    it('retorna contadores para usuários autenticados não bloqueados, bloqueia anon e zera sob bloqueio bidirecional', async () => {
+      // Anônimo não tem permissão EXECUTE
+      const anonRes = await anon.rpc('obter_contadores_perfil', {
+        p_perfil_id: dono.userId,
+      });
+      expect(anonRes.error).not.toBeNull();
+
+      // Usuário autenticado não bloqueado (aceito) recebe contadores (seguidores >= 1 pelo seguidor aceito)
+      const aceitoRes = await aceito.client.rpc('obter_contadores_perfil', {
+        p_perfil_id: dono.userId,
+      });
+      expect(aceitoRes.error).toBeNull();
+      expect(aceitoRes.data).toHaveLength(1);
+      expect(aceitoRes.data?.[0]?.seguidores).toBeGreaterThanOrEqual(1);
+      expect(typeof aceitoRes.data?.[0]?.seguindo).toBe('number');
+
+      // Bloqueio nas duas direções retorna 0 linhas sem vazar contadores
+      const bloqueadoPorDonoRes = await bloqueadoPorDono.client.rpc(
+        'obter_contadores_perfil',
+        { p_perfil_id: dono.userId }
+      );
+      expect(bloqueadoPorDonoRes.error).toBeNull();
+      expect(bloqueadoPorDonoRes.data).toEqual([]);
+
+      const bloqueouDonoRes = await bloqueouDono.client.rpc(
+        'obter_contadores_perfil',
+        { p_perfil_id: dono.userId }
+      );
+      expect(bloqueouDonoRes.error).toBeNull();
+      expect(bloqueouDonoRes.data).toEqual([]);
+
+      const donoParaBloqueadoRes = await dono.client.rpc(
+        'obter_contadores_perfil',
+        { p_perfil_id: bloqueadoPorDono.userId }
+      );
+      expect(donoParaBloqueadoRes.error).toBeNull();
+      expect(donoParaBloqueadoRes.data).toEqual([]);
+    });
+  });
 });
