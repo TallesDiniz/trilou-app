@@ -1,93 +1,47 @@
 import React from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
-import {
-  Award,
-  BookOpen,
-  Compass,
-  Film,
-  Gamepad2,
-  Library,
-  Tv,
-  X,
-} from 'lucide-react-native';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Award, X } from 'lucide-react-native';
 
+import { BadgeArtwork } from '@/components/BadgeArtwork';
 import {
   AnimatedProgressBar,
   FadeInView,
 } from '@/components/MotionPrimitives';
-import type { BadgeEvaluation, BadgeIconName, BadgeTier } from '@/lib/badges';
+import type { BadgeEvaluation, BadgeTier } from '@/lib/badges';
 import { useAppReducedMotion } from '@/lib/motion';
 import { useTheme } from '@/lib/theme';
 
-export function renderBadgeIcon(
-  iconName: BadgeIconName,
-  size: number,
-  color: string
-) {
-  switch (iconName) {
-    case 'BookOpen':
-      return <BookOpen size={size} color={color} strokeWidth={2} />;
-    case 'Library':
-      return <Library size={size} color={color} strokeWidth={2} />;
-    case 'Film':
-      return <Film size={size} color={color} strokeWidth={2} />;
-    case 'Gamepad2':
-      return <Gamepad2 size={size} color={color} strokeWidth={2} />;
-    case 'Tv':
-      return <Tv size={size} color={color} strokeWidth={2} />;
-    case 'Compass':
-      return <Compass size={size} color={color} strokeWidth={2} />;
-  }
-}
-
-export function getBadgeTierVisual(
-  tier: BadgeTier,
-  isDark: boolean,
-  colors: { readonly textSecondary: string; readonly tabActive: string },
-  brand: { readonly navy: string; readonly amber: string; readonly wine: string }
-): {
-  readonly containerClass: string;
-  readonly iconColor: string;
-  readonly pillClass: string;
-  readonly pillTextClass: string;
+export function getBadgeTierPillStyle(tier: BadgeTier): {
+  readonly bgClass: string;
+  readonly textClass: string;
 } {
   if (tier === 0) {
     return {
-      containerClass: 'border-border bg-surface-elevated',
-      iconColor: colors.textSecondary,
-      pillClass: 'border border-border bg-background',
-      pillTextClass: 'text-text-secondary',
+      bgClass: 'bg-surface-elevated',
+      textClass: 'text-text-secondary',
     };
   }
   if (tier === 1) {
     return {
-      containerClass: 'border-status-want/40 bg-status-want/10',
-      iconColor: colors.tabActive,
-      pillClass: 'bg-status-want',
-      pillTextClass: 'text-status-on-dark',
+      bgClass: 'bg-[#8C4B23]',
+      textClass: 'text-status-on-dark',
     };
   }
   if (tier === 2) {
     return {
-      containerClass: 'border-status-done/40 bg-status-done/10',
-      iconColor: colors.tabActive,
-      pillClass: 'bg-status-done',
-      pillTextClass: 'text-status-on-dark',
+      bgClass: 'bg-[#46546B]',
+      textClass: 'text-status-on-dark',
     };
   }
   if (tier === 3) {
     return {
-      containerClass: 'border-brand-amber/60 bg-brand-amber/15',
-      iconColor: isDark ? brand.amber : brand.navy,
-      pillClass: 'bg-brand-amber',
-      pillTextClass: 'text-brand-navy',
+      bgClass: 'bg-brand-amber',
+      textClass: 'text-brand-navy',
     };
   }
   return {
-    containerClass: 'border-brand-wine/60 bg-brand-wine/15',
-    iconColor: isDark ? brand.amber : brand.wine,
-    pillClass: 'bg-brand-wine',
-    pillTextClass: 'text-status-on-dark',
+    bgClass: 'bg-brand-wine',
+    textClass: 'text-status-on-dark',
   };
 }
 
@@ -96,13 +50,23 @@ export interface BadgeDetailModalProps {
   readonly onClose: () => void;
 }
 
+const EVOLUTION_LEVELS: readonly {
+  readonly tier: 1 | 2 | 3 | 4;
+  readonly label: string;
+}[] = [
+  { tier: 1, label: 'Bronze' },
+  { tier: 2, label: 'Prata' },
+  { tier: 3, label: 'Ouro' },
+  { tier: 4, label: 'Platina' },
+] as const;
+
 export function BadgeDetailModal({ badge, onClose }: BadgeDetailModalProps) {
-  const { isDark, colors, brand } = useTheme();
+  const { colors } = useTheme();
   const reducedMotion = useAppReducedMotion();
 
   if (!badge) return null;
 
-  const visual = getBadgeTierVisual(badge.tier, isDark, colors, brand);
+  const pill = getBadgeTierPillStyle(badge.tier);
 
   return (
     <Modal
@@ -115,12 +79,12 @@ export function BadgeDetailModal({ badge, onClose }: BadgeDetailModalProps) {
         <FadeInView
           animateOnMount
           offsetY={10}
-          containerClassName="w-full max-w-md"
+          containerClassName="w-full max-w-md max-h-[90%]"
         >
           <View
             accessibilityViewIsModal
             testID="badge-detail-modal"
-            className="gap-4 rounded-card border border-border bg-surface p-5"
+            className="gap-4 overflow-hidden rounded-card border border-border bg-surface p-5"
           >
             <View className="flex-row items-center justify-between gap-2">
               <View className="flex-row items-center gap-2">
@@ -143,18 +107,19 @@ export function BadgeDetailModal({ badge, onClose }: BadgeDetailModalProps) {
               </Pressable>
             </View>
 
-            <View className="flex-row items-center gap-4 rounded-card border border-border bg-background p-4">
-              <View
-                className={`h-14 w-14 shrink-0 items-center justify-center rounded-pill border ${visual.containerClass}`}
-              >
-                {renderBadgeIcon(badge.iconName, 26, visual.iconColor)}
-              </View>
-              <View className="min-w-0 flex-1 gap-1.5">
-                <View className="flex-row flex-wrap items-center gap-2">
-                  <View className={`rounded-pill px-2.5 py-0.5 ${visual.pillClass}`}>
+            <ScrollView contentContainerClassName="gap-4 pb-1">
+              {/* Medalha protagonista em destaque */}
+              <View className="items-center gap-3 rounded-card border border-border bg-background px-4 py-5">
+                <BadgeArtwork
+                  badgeId={badge.id}
+                  tier={badge.tier}
+                  size={116}
+                />
+                <View className="flex-row flex-wrap items-center justify-center gap-2">
+                  <View className={`rounded-pill px-3 py-1 ${pill.bgClass}`}>
                     <Text
                       testID="badge-detail-tier"
-                      className={`font-body-medium text-label-sm ${visual.pillTextClass}`}
+                      className={`font-body-medium text-label-sm ${pill.textClass}`}
                     >
                       {badge.tierLabel}
                     </Text>
@@ -166,59 +131,64 @@ export function BadgeDetailModal({ badge, onClose }: BadgeDetailModalProps) {
                     {badge.currentValue} {badge.unitLabel}
                   </Text>
                 </View>
-                <Text className="font-body text-body-sm text-text-secondary">
+                <Text className="text-center font-body text-body-sm text-text-secondary">
                   {badge.description}
                 </Text>
               </View>
-            </View>
 
-            <View className="gap-2">
-              <View className="flex-row items-center justify-between gap-2">
+              <View className="gap-2">
+                <View className="flex-row items-center justify-between gap-2">
+                  <Text className="font-body-medium text-label-sm text-text-secondary">
+                    {badge.nextThreshold !== null
+                      ? `Próximo marco: ${badge.nextThreshold} ${badge.unitLabel}`
+                      : 'Nível máximo alcançado!'}
+                  </Text>
+                  <Text className="font-body-medium text-label-sm text-tab-active">
+                    {badge.progressPercent}%
+                  </Text>
+                </View>
+                <AnimatedProgressBar percent={badge.progressPercent} />
+              </View>
+
+              {/* Evolução visual das 4 cores da medalha */}
+              <View className="gap-2">
                 <Text className="font-body-medium text-label-sm text-text-secondary">
-                  {badge.nextThreshold !== null
-                    ? `Próximo marco: ${badge.nextThreshold} ${badge.unitLabel}`
-                    : 'Nível máximo alcançado!'}
+                  Evolução da medalha
                 </Text>
-                <Text className="font-body-medium text-label-sm text-tab-active">
-                  {badge.progressPercent}%
-                </Text>
+                <View className="flex-row flex-wrap gap-2">
+                  {EVOLUTION_LEVELS.map((lvl, idx) => {
+                    const threshold = badge.tiers[idx]!;
+                    const reached = badge.currentValue >= threshold;
+                    return (
+                      <View
+                        key={lvl.tier}
+                        className={`min-w-[72px] flex-1 items-center gap-1 rounded-card border px-2 py-2.5 ${
+                          reached
+                            ? 'border-tab-active bg-surface-elevated'
+                            : 'border-dashed border-border bg-background'
+                        }`}
+                      >
+                        <BadgeArtwork
+                          badgeId={badge.id}
+                          tier={lvl.tier}
+                          size={42}
+                        />
+                        <Text className="font-body-medium text-label-sm text-text-primary">
+                          {threshold}
+                        </Text>
+                        <Text className="font-body text-label-sm text-text-secondary">
+                          {lvl.label}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
               </View>
-              <AnimatedProgressBar percent={badge.progressPercent} />
-            </View>
 
-            {/* Marcos evolutivos */}
-            <View className="gap-2">
-              <Text className="font-body-medium text-label-sm text-text-secondary">
-                Níveis evolutivos
+              <Text className="font-body text-label-sm text-text-secondary">
+                Regra: {badge.ruleSummary}
               </Text>
-              <View className="flex-row flex-wrap gap-2">
-                {badge.tiers.map((threshold, idx) => {
-                  const reached = badge.currentValue >= threshold;
-                  const levelNames = ['Bronze', 'Prata', 'Ouro', 'Platina'] as const;
-                  return (
-                    <View
-                      key={threshold}
-                      className={`flex-1 min-w-[70px] items-center rounded-card border px-2 py-2 ${
-                        reached
-                          ? 'border-tab-active bg-surface-elevated'
-                          : 'border-dashed border-border bg-background'
-                      }`}
-                    >
-                      <Text className="font-body-medium text-label-sm text-text-primary">
-                        {threshold}
-                      </Text>
-                      <Text className="font-body text-label-sm text-text-secondary">
-                        {levelNames[idx]}
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
-
-            <Text className="font-body text-label-sm text-text-secondary">
-              Regra: {badge.ruleSummary}
-            </Text>
+            </ScrollView>
 
             <Pressable
               onPress={onClose}
