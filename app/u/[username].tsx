@@ -14,12 +14,14 @@ import {
   UserPlus,
 } from 'lucide-react-native';
 
+import { BadgeShowcase } from '@/components/BadgeShowcase';
 import { CoverImage } from '@/components/CoverImage';
 import { SkeletonShimmer } from '@/components/MotionPrimitives';
 import { ProfileAvatar } from '@/components/ProfileAvatar';
 import { ReactionBar } from '@/components/ReactionBar';
 import { StatusIcon } from '@/components/StatusIcon';
 import { useOptionalAuth } from '@/lib/auth';
+import { computeUserBadges } from '@/lib/badges';
 import { formatRelativeUpdatePtBr } from '@/lib/journey-schemas';
 import { COMPACT_STATUS_LABELS } from '@/lib/library-schemas';
 import {
@@ -238,6 +240,16 @@ export default function FriendProfileScreen() {
       profileState.entityKey === entityKey &&
       profileState.notFound &&
       !detail
+  );
+
+  const currentYear = useMemo(() => new Date().getFullYear(), []);
+
+  const friendBadgesSummary = useMemo(
+    () =>
+      detail?.canViewContent
+        ? computeUserBadges(detail.journeys, currentYear)
+        : null,
+    [detail, currentYear]
   );
 
   const completedJourneysCount = useMemo(
@@ -1008,6 +1020,14 @@ export default function FriendProfileScreen() {
               </View>
             ) : (
               <>
+                {friendBadgesSummary ? (
+                  <BadgeShowcase
+                    summary={friendBadgesSummary}
+                    compact
+                    testIDPrefix="friend-badges"
+                  />
+                ) : null}
+
                 {/* Jornadas visíveis (grade responsiva 2/3/4 colunas com capas 2:3 protagonistas) */}
                 <View testID="friend-journeys-section" className="gap-3">
                   <View className="flex-row items-center justify-between gap-2">

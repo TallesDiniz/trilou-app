@@ -8,7 +8,7 @@ import {
   formatRelativeUpdatePtBr,
   type ProgressRecord,
 } from './journey-schemas';
-import type { ItemTipo, ItemUnidade } from './library-schemas';
+import type { DataPrecisao, ItemTipo, ItemUnidade } from './library-schemas';
 import type { StatusKey } from './theme-tokens';
 
 export interface SocialProfileSummary {
@@ -64,6 +64,10 @@ export interface FriendJourneyCard {
   readonly status: StatusKey;
   readonly nota: number | null;
   readonly updatedAt: string;
+  readonly total?: number | null;
+  readonly unidade?: ItemUnidade | null;
+  readonly fim?: string | null;
+  readonly fimPrecisao?: DataPrecisao | null;
 }
 
 export const REACTION_TYPES = [
