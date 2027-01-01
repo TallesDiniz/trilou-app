@@ -1,12 +1,9 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { Award } from 'lucide-react-native';
+import { Award, Lock } from 'lucide-react-native';
 
-import {
-  BadgeDetailModal,
-  getBadgeTierVisual,
-  renderBadgeIcon,
-} from '@/components/BadgeDetailModal';
+import { BadgeArtwork } from '@/components/BadgeArtwork';
+import { BadgeDetailModal, getBadgeTierPillStyle } from '@/components/BadgeDetailModal';
 import { SkeletonShimmer } from '@/components/MotionPrimitives';
 import type { BadgeEvaluation, BadgesSummary } from '@/lib/badges';
 import { useTheme } from '@/lib/theme';
@@ -20,8 +17,8 @@ export interface BadgeShowcaseProps {
 }
 
 /**
- * Vitrine compacta de conquistas evolutivas estilo GitHub.
- * Exibida no Perfil e em /u/[username] (quando visível) sem competir com as capas 2:3.
+ * Vitrine de conquistas evolutivas estilo GitHub Achievements.
+ * Medalhas vetoriais ilustradas que mudam de cor e brilho conforme o nível (Bronze -> Platina).
  */
 export function BadgeShowcase({
   summary,
@@ -30,7 +27,7 @@ export function BadgeShowcase({
   compact = false,
   testIDPrefix = 'badges',
 }: BadgeShowcaseProps) {
-  const { isDark, colors, brand } = useTheme();
+  const { colors } = useTheme();
   const [selectedBadge, setSelectedBadge] = useState<BadgeEvaluation | null>(
     null
   );
@@ -44,12 +41,12 @@ export function BadgeShowcase({
         className="gap-3 rounded-card border border-border bg-surface p-4"
       >
         <SkeletonShimmer className="h-5 w-32 rounded-pill bg-surface-elevated" />
-        <View className="flex-row gap-2">
+        <View className="flex-row gap-3">
           {[0, 1, 2].map((idx) => (
-            <SkeletonShimmer
-              key={idx}
-              className="h-14 flex-1 rounded-card bg-surface-elevated"
-            />
+            <View key={idx} className="flex-1 items-center gap-2">
+              <SkeletonShimmer className="h-16 w-16 rounded-pill bg-surface-elevated" />
+              <SkeletonShimmer className="h-3.5 w-20 rounded-pill bg-surface-elevated" />
+            </View>
           ))}
         </View>
       </View>
@@ -77,6 +74,8 @@ export function BadgeShowcase({
     );
   }
 
+  const medalSize = compact ? 64 : 72;
+
   return (
     <>
       <View
@@ -98,9 +97,9 @@ export function BadgeShowcase({
           </Text>
         </View>
 
-        <View className="flex-row flex-wrap gap-2">
+        <View className="flex-row flex-wrap gap-2.5">
           {summary.badges.map((badge) => {
-            const visual = getBadgeTierVisual(badge.tier, isDark, colors, brand);
+            const pill = getBadgeTierPillStyle(badge.tier);
             return (
               <Pressable
                 key={badge.id}
@@ -108,28 +107,54 @@ export function BadgeShowcase({
                 accessibilityRole="button"
                 accessibilityLabel={`${badge.name}, nível ${badge.tierLabel}, ${badge.currentValue} ${badge.unitLabel}. Toque para ver detalhes`}
                 testID={`${testIDPrefix}-item-${badge.id}`}
-                className={`min-h-[44px] flex-row items-center gap-2.5 rounded-card border px-3 py-2 hover:border-tab-active/60 active:opacity-85 ${
-                  visual.containerClass
-                } ${badge.unlocked ? '' : 'border-dashed'}`}
+                className={`min-h-[116px] items-center gap-2 rounded-card border px-2.5 py-3 hover:border-tab-active/70 active:opacity-85 ${
+                  badge.unlocked
+                    ? 'border-border bg-background'
+                    : 'border-dashed border-border bg-surface-elevated'
+                }`}
                 style={{
-                  minWidth: compact ? 136 : 148,
+                  minWidth: compact ? 104 : 112,
+                  flexBasis: compact ? '30%' : '30%',
                   flexGrow: 1,
                 }}
               >
-                <View className="shrink-0">
-                  {renderBadgeIcon(badge.iconName, 18, visual.iconColor)}
+                {/* Medalha ilustrada + pílula de nível estilo GitHub (x1..x4) */}
+                <View className="relative items-center justify-center">
+                  <BadgeArtwork
+                    badgeId={badge.id}
+                    tier={badge.tier}
+                    size={medalSize}
+                  />
+                  <View
+                    className={`absolute -bottom-1 -right-1 flex-row items-center justify-center rounded-pill border border-surface px-2 py-0.5 ${pill.bgClass}`}
+                  >
+                    {badge.unlocked ? (
+                      <Text
+                        className={`font-headline-semibold text-label-sm ${pill.textClass}`}
+                      >
+                        x{badge.tier}
+                      </Text>
+                    ) : (
+                      <Lock
+                        size={11}
+                        color={colors.textSecondary}
+                        strokeWidth={2.2}
+                      />
+                    )}
+                  </View>
                 </View>
-                <View className="min-w-0 flex-1">
+
+                <View className="w-full items-center gap-0.5">
                   <Text
                     numberOfLines={1}
-                    className="font-body-medium text-label-sm text-text-primary"
+                    className="text-center font-body-medium text-label-sm text-text-primary"
                   >
                     {badge.name}
                   </Text>
                   <Text
                     numberOfLines={1}
                     testID={`${testIDPrefix}-subtitle-${badge.id}`}
-                    className="font-body text-label-sm text-text-secondary"
+                    className="text-center font-body text-label-sm text-text-secondary"
                   >
                     {badge.unlocked
                       ? `${badge.tierLabel} · ${badge.currentValue}`
