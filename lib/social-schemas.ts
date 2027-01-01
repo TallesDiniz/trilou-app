@@ -114,6 +114,7 @@ export interface FriendActivityItem {
   readonly data: string;
   readonly comentarioTexto: string | null;
   readonly reactions: ReactionSummary;
+  readonly canReact?: boolean;
 }
 
 export interface ActivityFeedItem extends FriendActivityItem {
@@ -126,6 +127,9 @@ export interface FriendProfileDetail {
   readonly isSelf: boolean;
   readonly relation: FollowRelationStatus;
   readonly incomingPending: boolean;
+  readonly followsMe?: boolean;
+  readonly followersCount?: number | null;
+  readonly followingCount?: number | null;
   readonly canViewContent: boolean;
   readonly journeys: readonly FriendJourneyCard[];
   readonly recentActivities: readonly FriendActivityItem[];
@@ -202,8 +206,32 @@ export function formatFriendProgressSentence(
     | 'temporada'
     | 'episodio'
     | 'data'
-  >
+  > &
+    Partial<Pick<FriendActivityItem, 'status' | 'nota' | 'comentarioTexto' | 'canReact'>>
 ): string {
+  const isJourneyOnlyEvent =
+    item.canReact === false &&
+    item.valorAtual === null &&
+    item.avanco === null &&
+    item.temporada === null &&
+    item.episodio === null;
+
+  if (isJourneyOnlyEvent) {
+    if (item.status === 'concluido' && item.nota !== null && item.nota !== undefined) {
+      return 'Concluiu e avaliou esta obra';
+    }
+    if (item.status === 'concluido') {
+      return 'Concluiu esta obra';
+    }
+    if (item.comentarioTexto) {
+      return 'Publicou uma resenha';
+    }
+    if (item.nota !== null && item.nota !== undefined) {
+      return 'Avaliou esta obra';
+    }
+    return 'Atualizou esta jornada';
+  }
+
   const pseudoRecord: ProgressRecord = {
     id: 'activity',
     jornadaId: 'activity',
@@ -240,14 +268,18 @@ export function formatFriendProgressSentence(
   return `Atualizou para ${primary}${totalPart}${deltaPart}`;
 }
 
+export function createEmptyReactionCounts(): ReactionCounts {
+  return {
+    curtir: 0,
+    aplaudir: 0,
+    surpresa: 0,
+    fogo: 0,
+  };
+}
+
 export function createEmptyReactionSummary(): ReactionSummary {
   return {
-    counts: {
-      curtir: 0,
-      aplaudir: 0,
-      surpresa: 0,
-      fogo: 0,
-    },
+    counts: createEmptyReactionCounts(),
     myReaction: null,
   };
 }

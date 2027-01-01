@@ -80,8 +80,11 @@ export interface FetchFriendsActivityFeedResult {
   readonly ok: boolean;
   readonly items: ActivityFeedItem[];
   readonly hasAcceptedFollowings: boolean;
+  readonly hasMore?: boolean;
   readonly error?: string;
 }
+
+export const FEED_PAGE_SIZE = 20;
 
 export interface ToggleReactionResult extends SocialActionResult {
   readonly nextReaction: ReactionTipo | null;
@@ -781,9 +784,20 @@ export async function fetchFriendProfileByUsername(
 
   let relation: FollowRelationStatus = 'none';
   let incomingPending = false;
+  let followsMe = false;
+
+  const countsPromise =
+    typeof supabase.rpc === 'function'
+      ? supabase.rpc('obter_contadores_perfil', { p_perfil_id: profile.id })
+      : Promise.resolve({ data: null, error: null });
+
+  let countsRes: {
+    data: { seguidores: number; seguindo: number }[] | null;
+    error: unknown;
+  };
 
   if (!isSelf) {
-    const [outgoingRes, incomingRes] = await Promise.all([
+    const [outgoingRes, incomingRes, rpcCounts] = await Promise.all([
       supabase
         .from('seguimentos')
         .select('estado')
@@ -795,9 +809,10 @@ export async function fetchFriendProfileByUsername(
         .select('estado')
         .eq('seguidor_id', profile.id)
         .eq('seguido_id', meId)
-        .eq('estado', 'pendente')
         .maybeSingle(),
+      countsPromise,
     ]);
+    countsRes = rpcCounts;
 
     if (outgoingRes.error || incomingRes.error) {
       return {
@@ -815,8 +830,18 @@ export async function fetchFriendProfileByUsername(
     } else if (outgoingRes.data?.estado === 'pendente') {
       relation = 'pending_outgoing';
     }
-    incomingPending = Boolean(incomingRes.data);
+    incomingPending = incomingRes.data?.estado === 'pendente';
+    followsMe = incomingRes.data?.estado === 'aceito';
+  } else {
+    countsRes = await countsPromise;
   }
+
+  const countRow =
+    !countsRes.error && Array.isArray(countsRes.data) && countsRes.data[0]
+      ? countsRes.data[0]
+      : null;
+  const followersCount = countRow ? countRow.seguidores : null;
+  const followingCount = countRow ? countRow.seguindo : null;
 
   const canViewContent = isSelf || profile.publico || relation === 'following';
 
@@ -828,6 +853,9 @@ export async function fetchFriendProfileByUsername(
         isSelf,
         relation,
         incomingPending,
+        followsMe,
+        followersCount,
+        followingCount,
         canViewContent: false,
         journeys: [],
         recentActivities: [],
@@ -1031,6 +1059,9 @@ export async function fetchFriendProfileByUsername(
       isSelf,
       relation,
       incomingPending,
+      followsMe,
+      followersCount,
+      followingCount,
       canViewContent: true,
       journeys,
       recentActivities,
@@ -1056,8 +1087,11 @@ interface RawFeedJourneyRow {
 }
 
 export async function fetchFriendsActivityFeed(
-  meId: string
+  meId: string,
+  options?: { readonly limit?: number; readonly offset?: number }
 ): Promise<FetchFriendsActivityFeedResult> {
+  const pageLimit = Math.max(1, options?.limit ?? FEED_PAGE_SIZE);
+  const pageOffset = Math.max(0, options?.offset ?? 0);
   const supabase = getSupabaseClient();
   if (!supabase) {
     return {
@@ -1176,7 +1210,7 @@ export async function fetchFriendsActivityFeed(
       .in('jornada_id', journeyIds)
       .order('data', { ascending: false })
       .order('created_at', { ascending: false })
-      .limit(30),
+      .limit(100),
     supabase
       .from('comentarios')
       .select('jornada_id, texto')
@@ -1188,6 +1222,7 @@ export async function fetchFriendsActivityFeed(
       ok: false,
       items: [],
       hasAcceptedFollowings: true,
+      hasMore: false,
       error: mapSocialError(
         registrosRes.error ?? comentariosRes.error,
         'Não foi possível carregar as atividades dos seus amigos.'
@@ -1196,20 +1231,38 @@ export async function fetchFriendsActivityFeed(
   }
 
   const rawRegistros = registrosRes.data ?? [];
-  if (rawRegistros.length === 0) {
+  const commentByJourneyId = new Map<string, string>();
+  for (const c of comentariosRes.data ?? []) {
+    if (c.texto) {
+      commentByJourneyId.set(c.jornada_id, c.texto);
+    }
+  }
+
+  const journeysWithRecords = new Set(rawRegistros.map((r) => r.jornada_id));
+  const derivedJourneys = validJourneys.filter(
+    (j) =>
+      !journeysWithRecords.has(j.id) &&
+      (j.status === 'concluido' ||
+        j.nota !== null ||
+        commentByJourneyId.has(j.id))
+  );
+
+  if (rawRegistros.length === 0 && derivedJourneys.length === 0) {
     return {
       ok: true,
       items: [],
       hasAcceptedFollowings: true,
+      hasMore: false,
     };
   }
 
   const registroIds = rawRegistros.map((r) => r.id);
   const uniqueCoverPaths = Array.from(
     new Set(
-      rawRegistros
-        .map((r) => journeyById.get(r.jornada_id)?.item.capa ?? null)
-        .filter((p): p is string => Boolean(p))
+      [
+        ...rawRegistros.map((r) => journeyById.get(r.jornada_id)?.item.capa ?? null),
+        ...derivedJourneys.map((j) => j.item.capa ?? null),
+      ].filter((p): p is string => Boolean(p))
     )
   );
 
@@ -1225,10 +1278,12 @@ export async function fetchFriendsActivityFeed(
   }
 
   const [reacoesRes, signedCoversRes] = await Promise.all([
-    supabase
-      .from('reacoes')
-      .select('registro_id, usuario_id, tipo')
-      .in('registro_id', registroIds),
+    registroIds.length > 0
+      ? supabase
+          .from('reacoes')
+          .select('registro_id, usuario_id, tipo')
+          .in('registro_id', registroIds)
+      : Promise.resolve({ data: [], error: null }),
     missingCoverPaths.length > 0
       ? supabase.storage
           .from('capas')
@@ -1241,6 +1296,7 @@ export async function fetchFriendsActivityFeed(
       ok: false,
       items: [],
       hasAcceptedFollowings: true,
+      hasMore: false,
       error: mapSocialError(
         reacoesRes.error,
         'Não foi possível carregar as reações das atividades.'
@@ -1270,15 +1326,8 @@ export async function fetchFriendsActivityFeed(
     }
   }
 
-  const commentByJourneyId = new Map<string, string>();
-  for (const c of comentariosRes.data ?? []) {
-    if (c.texto) {
-      commentByJourneyId.set(c.jornada_id, c.texto);
-    }
-  }
-
   const attachedCommentJourneys = new Set<string>();
-  const items: ActivityFeedItem[] = rawRegistros
+  const recordItems: ActivityFeedItem[] = rawRegistros
     .map((rec): ActivityFeedItem | null => {
       const j = journeyById.get(rec.jornada_id);
       if (!j) return null;
@@ -1318,14 +1367,56 @@ export async function fetchFriendsActivityFeed(
           reactionRows.length > 0
             ? summarizeReactions(reactionRows, meId)
             : createEmptyReactionSummary(),
+        canReact: true,
       };
     })
     .filter((item): item is ActivityFeedItem => item !== null);
 
+  const derivedItems: ActivityFeedItem[] = derivedJourneys
+    .map((j): ActivityFeedItem | null => {
+      const author = authorMap.get(j.usuario_id);
+      if (!author) return null;
+      return {
+        registroId: `journey-${j.id}`,
+        jornadaId: j.id,
+        author,
+        tipo: j.item.tipo as ItemTipo,
+        titulo: j.item.titulo,
+        coverUrl: resolveItemCoverUrl(
+          j.item.capa ? (signedUrlMap.get(j.item.capa) ?? null) : null,
+          j.item.capa_externa_url ?? null
+        ),
+        status: j.status as StatusKey,
+        nota: j.nota,
+        valorAtual: null,
+        avanco: null,
+        temporada: null,
+        episodio: null,
+        total: j.item.total,
+        unidade: (j.item.unidade as ItemUnidade | null) ?? null,
+        data: j.updated_at,
+        createdAt: j.updated_at,
+        comentarioTexto: commentByJourneyId.get(j.id) ?? null,
+        reactions: createEmptyReactionSummary(),
+        canReact: false,
+      };
+    })
+    .filter((item): item is ActivityFeedItem => item !== null);
+
+  const combined = [...recordItems, ...derivedItems].sort((a, b) => {
+    const timeA = Date.parse(a.data || a.createdAt) || 0;
+    const timeB = Date.parse(b.data || b.createdAt) || 0;
+    return timeB - timeA;
+  });
+
+  const pagedItems = combined.slice(pageOffset, pageOffset + pageLimit);
+  const hasMore = combined.length > pageOffset + pageLimit;
+
   return {
     ok: true,
-    items,
+    items: pagedItems,
     hasAcceptedFollowings: true,
+    hasMore,
   };
 }
 
@@ -1399,8 +1490,11 @@ export async function toggleReaction(
 }
 
 export async function copyOrShareInviteLink(
-  username: string
+  username: string,
+  options?: { readonly isSelf?: boolean }
 ): Promise<InviteShareResult> {
+  const isSelf = options?.isSelf !== false;
+  const cleanUsername = username.replace(/^@+/, '').trim();
   const origin =
     Platform.OS === 'web' && typeof window !== 'undefined'
       ? window.location?.origin
@@ -1450,15 +1544,19 @@ export async function copyOrShareInviteLink(
 
   try {
     await Share.share({
-      title: 'Convite para o Trilou',
-      message: `Me acompanhe no Trilou: ${url}`,
+      title: isSelf ? 'Convite para o Trilou' : 'Perfil no Trilou',
+      message: isSelf
+        ? `Me acompanhe no Trilou: ${url}`
+        : `Confira o perfil de @${cleanUsername} no Trilou: ${url}`,
       url,
     });
     return { ok: true, mode: 'shared', url };
   } catch {
     return {
       ok: false,
-      error: 'Não foi possível compartilhar seu link de convite.',
+      error: isSelf
+        ? 'Não foi possível compartilhar seu link de convite.'
+        : 'Não foi possível compartilhar este perfil agora.',
     };
   }
 }

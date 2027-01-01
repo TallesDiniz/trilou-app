@@ -157,11 +157,9 @@ describe('lib/social — tratamento de erros, sanitização, confirmação e ded
             select: () => ({
               eq: () => ({
                 eq: () => ({
-                  eq: () => ({
-                    maybeSingle: async () => ({
-                      data: null,
-                      error: null,
-                    }),
+                  maybeSingle: async () => ({
+                    data: null,
+                    error: null,
                   }),
                 }),
               }),
@@ -511,5 +509,121 @@ describe('lib/social — tratamento de erros, sanitização, confirmação e ded
       count: 'exact',
       head: true,
     });
+  });
+
+  it('inclui eventos derivados de jornadas concluídas/avaliadas sem registros e pagina com hasMore', async () => {
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'seguimentos') {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: async () => ({
+                data: [{ seguido_id: 'u-lucas' }],
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'perfis') {
+        return {
+          select: () => ({
+            in: async () => ({
+              data: [
+                {
+                  id: 'u-lucas',
+                  nome: 'Lucas Mendes',
+                  username: 'lucasmendes',
+                  publico: true,
+                  bio: null,
+                  avatar_preset: null,
+                  avatar_url: null,
+                },
+              ],
+              error: null,
+            }),
+          }),
+        };
+      }
+      if (table === 'jornadas') {
+        return {
+          select: () => ({
+            in: () => ({
+              order: () => ({
+                limit: async () => ({
+                  data: [
+                    {
+                      id: 'j-1',
+                      usuario_id: 'u-lucas',
+                      status: 'concluido',
+                      nota: 5,
+                      updated_at: '2026-12-30T12:00:00Z',
+                      item: {
+                        id: 'i-1',
+                        tipo: 'filme',
+                        titulo: 'Interestelar',
+                        capa: null,
+                        total: null,
+                        unidade: 'visto',
+                      },
+                    },
+                    {
+                      id: 'j-2',
+                      usuario_id: 'u-lucas',
+                      status: 'concluido',
+                      nota: 4.5,
+                      updated_at: '2026-12-29T12:00:00Z',
+                      item: {
+                        id: 'i-2',
+                        tipo: 'livro',
+                        titulo: 'Duna',
+                        capa: null,
+                        total: 680,
+                        unidade: 'paginas',
+                      },
+                    },
+                  ],
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'registros') {
+        return {
+          select: () => ({
+            in: () => ({
+              order: () => ({
+                order: () => ({
+                  limit: async () => ({ data: [], error: null }),
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'comentarios') {
+        return {
+          select: () => ({
+            in: async () => ({ data: [], error: null }),
+          }),
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const page1 = await fetchFriendsActivityFeed('user-me', { limit: 1, offset: 0 });
+    expect(page1.ok).toBe(true);
+    expect(page1.hasMore).toBe(true);
+    expect(page1.items).toHaveLength(1);
+    expect(page1.items[0]?.registroId).toBe('journey-j-1');
+    expect(page1.items[0]?.canReact).toBe(false);
+
+    const page2 = await fetchFriendsActivityFeed('user-me', { limit: 1, offset: 1 });
+    expect(page2.ok).toBe(true);
+    expect(page2.hasMore).toBe(false);
+    expect(page2.items).toHaveLength(1);
+    expect(page2.items[0]?.registroId).toBe('journey-j-2');
   });
 });

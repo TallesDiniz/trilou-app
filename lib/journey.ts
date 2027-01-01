@@ -2,8 +2,10 @@ import { resolveItemCoverUrl } from './catalog-schemas';
 import {
   computeNextCycleNumber,
   formatTodayIsoDate,
+  type JourneyAuthorSummary,
   type JourneyCycleSummary,
   type JourneyDetail,
+  type JourneyRecordReactionSummary,
   type ProgressRecord,
   type ValidatedProgressRecord,
 } from './journey-schemas';
@@ -13,11 +15,16 @@ import type {
   ItemTipo,
   ItemUnidade,
 } from './library-schemas';
+import { createSignedAvatarUrl } from './profile';
 import {
   getCachedSignedUrl,
   invalidateCachedSignedUrl,
   setCachedSignedUrl,
 } from './signed-url-cache';
+import {
+  createEmptyReactionSummary,
+  summarizeReactions,
+} from './social-schemas';
 import { getSupabaseClient } from './supabase';
 import type { StatusKey } from './theme-tokens';
 
@@ -151,7 +158,6 @@ export async function fetchJourneyDetail(
         'id, usuario_id, item_id, status, nota, numero_ciclo, privado, comentario_publico, inicio, inicio_precisao, fim, fim_precisao, created_at, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, capa_externa_url, criador_texto, duracao_minutos, total, unidade)'
       )
       .eq('id', jornadaId)
-      .eq('usuario_id', userId)
       .maybeSingle(),
     supabase
       .from('comentarios')
@@ -200,23 +206,42 @@ export async function fetchJourneyDetail(
     };
   }
 
+  const isOwner = row.usuario_id === userId;
   const cachedCoverUrl = row.item.capa
     ? getCachedSignedUrl('capas', row.item.capa)
     : null;
 
-  const [ciclosRes, signedRes] = await Promise.all([
-    supabase
-      .from('jornadas')
-      .select(
-        'id, numero_ciclo, status, nota, inicio, inicio_precisao, fim, fim_precisao, created_at'
-      )
-      .eq('usuario_id', userId)
-      .eq('item_id', row.item_id)
-      .order('numero_ciclo', { ascending: true })
-      .order('created_at', { ascending: true }),
+  const rawRecords = (registrosRes.data ?? []) as RawRecordRow[];
+  const recordIds = rawRecords.map((rec) => rec.id);
+
+  const [ciclosRes, signedRes, authorRes, reactionsRes] = await Promise.all([
+    isOwner
+      ? supabase
+          .from('jornadas')
+          .select(
+            'id, numero_ciclo, status, nota, inicio, inicio_precisao, fim, fim_precisao, created_at'
+          )
+          .eq('usuario_id', userId)
+          .eq('item_id', row.item_id)
+          .order('numero_ciclo', { ascending: true })
+          .order('created_at', { ascending: true })
+      : Promise.resolve({ data: [], error: null }),
     row.item.capa && !cachedCoverUrl
       ? supabase.storage.from('capas').createSignedUrl(row.item.capa, 3600)
       : Promise.resolve({ data: null }),
+    !isOwner
+      ? supabase
+          .from('perfis')
+          .select('id, nome, username, publico, avatar_preset, avatar_url')
+          .eq('id', row.usuario_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    !isOwner && recordIds.length > 0
+      ? supabase
+          .from('reacoes')
+          .select('registro_id, usuario_id, tipo')
+          .in('registro_id', recordIds)
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
   if (ciclosRes.error) {
@@ -240,7 +265,59 @@ export async function fetchJourneyDetail(
     row.item.capa_externa_url ?? null
   );
 
-  const rawRecords = (registrosRes.data ?? []) as RawRecordRow[];
+  let author: JourneyAuthorSummary | null = null;
+  if (!isOwner && authorRes.data) {
+    const rawAuthor = authorRes.data as {
+      id: string;
+      nome: string;
+      username: string;
+      publico: boolean;
+      avatar_preset?: string | null;
+      avatar_url?: string | null;
+    };
+    const signedAuthorAvatar = await createSignedAvatarUrl(
+      rawAuthor.avatar_url
+    );
+    author = {
+      id: rawAuthor.id,
+      nome: rawAuthor.nome,
+      username: rawAuthor.username,
+      publico: rawAuthor.publico,
+      avatarPreset: rawAuthor.avatar_preset ?? null,
+      avatarUrl: signedAuthorAvatar,
+    };
+  }
+
+  const reactionsByRecordId: Record<string, JourneyRecordReactionSummary> = {};
+  if (!isOwner) {
+    const rawReactions = (reactionsRes.data ?? []) as {
+      registro_id: string;
+      usuario_id: string;
+      tipo: string;
+    }[];
+    const grouped = new Map<
+      string,
+      { readonly usuario_id: string; readonly tipo: string }[]
+    >();
+    for (const reaction of rawReactions) {
+      const list = grouped.get(reaction.registro_id);
+      if (list) {
+        list.push({ usuario_id: reaction.usuario_id, tipo: reaction.tipo });
+      } else {
+        grouped.set(reaction.registro_id, [
+          { usuario_id: reaction.usuario_id, tipo: reaction.tipo },
+        ]);
+      }
+    }
+    for (const recId of recordIds) {
+      const rows = grouped.get(recId);
+      reactionsByRecordId[recId] =
+        rows && rows.length > 0
+          ? summarizeReactions(rows, userId)
+          : createEmptyReactionSummary();
+    }
+  }
+
   const registros: ProgressRecord[] = rawRecords.map((rec) => ({
     id: rec.id,
     jornadaId: rec.jornada_id,
@@ -269,6 +346,10 @@ export async function fetchJourneyDetail(
     detail: {
       jornadaId: row.id,
       itemId: row.item.id,
+      isOwner,
+      ownerId: row.usuario_id,
+      author,
+      reactionsByRecordId: isOwner ? undefined : reactionsByRecordId,
       tipo: row.item.tipo as ItemTipo,
       titulo: row.item.titulo,
       capaPath: row.item.capa,

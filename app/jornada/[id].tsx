@@ -26,6 +26,7 @@ import {
 
 import { CoverImage } from '@/components/CoverImage';
 import { DeleteItemModal } from '@/components/DeleteItemModal';
+import { FriendJourneyReadView } from '@/components/FriendJourneyReadView';
 import { MediaTypeIcon } from '@/components/MediaTypeIcon';
 import {
   AnimatedProgressBar,
@@ -863,6 +864,17 @@ export default function JornadaDetailScreen() {
               </View>
             </View>
           </View>
+        ) : detail.isOwner === false ? (
+          <FriendJourneyReadView
+            detail={detail}
+            userId={userId}
+            onOpenAuthor={(username) =>
+              router.push({
+                pathname: '/u/[username]',
+                params: { username },
+              })
+            }
+          />
         ) : (
           <>
             {/* Feedbacks globais de ação */}
