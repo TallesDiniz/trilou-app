@@ -139,6 +139,22 @@ Executada em 4 tarefas ordenadas (uma por branch), mantendo a restrição **100%
   - Totais acumulados no Resumo (páginas, minutos/horas, episódios) com comparativo simples com o período anterior.
   - Retrospectiva visual interativa por **mês** e por **ano** acessível a partir do **Resumo** / **Perfil**, com cards sequenciais animados com Reanimated v4 (respeitando `prefers-reduced-motion`) e compartilhamento leve via Web Share API + texto formatado (sem gerar/armazenar imagem). Itens com `fim_precisao = 'desconhecida'` ficam fora dos recortes mensal/anual.
 
+### Onda 3.5 (v1.3.1) — Gestão de Total da Obra, Aba de Conquistas & Reformulação Visual (Badges e Avatares)
+Executada em 3 tarefas ordenadas (uma por branch), preservando a restrição **100% gratuito e não-comercial** e **sem nova migração SQL**.
+
+- **Tarefa 3.5a — Editar total da obra em Detalhe (`/jornada/[id]`) + revisão do cálculo de horas jogadas no Resumo/Rewind:**
+  - Botão e campos dedicados em **Detalhe** (`/jornada/[id]`) para editar `itens.total` (quantidade de páginas em livros, horas de jogo em jogos, episódios totais em séries e módulos em cursos — além da unidade `paginas`/`%` em livros), com validação Zod e aviso explícito quando a obra possuir múltiplos ciclos (`numero_ciclo > 1`).
+  - Revisar e ajustar a regra de cálculo de horas jogadas no **Resumo** e no **Rewind** (avaliando uso de `registros` reais vs `itens.total` e quais status entram — decisão a alinhar antes da implementação).
+
+- **Tarefa 3.5b — Aba/visão completa de Conquistas (desbloqueadas e bloqueadas):**
+  - Aba dedicada no Perfil (`Estante | Conquistas`, validada no Stitch via agente `designer`) exibindo **todas** as conquistas — inclusive as **bloqueadas**, com visual bloqueado acessível (não apenas cor), regra clara de desbloqueio e barra de progresso atual — abrindo o `BadgeDetailModal` ao toque.
+  - Em `/u/[username]`, respeitar rigorosamente o RLS (calculando apenas sobre jornadas visíveis).
+
+- **Tarefa 3.5c — Reformulação das artes das Badges e dos Avatares (PNGs ilustrados):**
+  - Substituir as artes SVG em blocos atuais por **PNGs ilustrados** com acabamento rico e colecionável (medalhas para cada conquista em todos os níveis + estado bloqueado, e novos presets de foto de perfil).
+  - Construído com apoio do agente `designer` e pesquisa de referências visuais da internet alinhadas à paleta `trilou-design` (aprovação visual antes do código).
+  - PNGs otimizados empacotados como **assets estáticos locais** no bundle do app (`assets/`), sem consumir Storage ou egress do Supabase Free.
+
 ### Onda 4 (`v1.4`) — Social Essencial e Descoberta
 Executada em 3 tarefas ordenadas (uma por branch), somando aos seguidores, solicitações, convites e bloqueios da `v1.0.0`.
 
