@@ -1,7 +1,7 @@
 import { Platform, Share } from 'react-native';
 
 import { resolveItemCoverUrl } from './catalog-schemas';
-import type { ItemTipo, ItemUnidade } from './library-schemas';
+import type { DataPrecisao, ItemTipo, ItemUnidade } from './library-schemas';
 import {
   createSignedAvatarUrl,
   createSignedAvatarUrlMap,
@@ -704,6 +704,8 @@ interface RawFriendJourneyRow {
   readonly status: string;
   readonly nota: number | null;
   readonly updated_at: string;
+  readonly fim?: string | null;
+  readonly fim_precisao?: string | null;
   readonly item: {
     readonly id: string;
     readonly tipo: string;
@@ -867,7 +869,7 @@ export async function fetchFriendProfileByUsername(
   const { data: journeysData, error: journeysError } = await supabase
     .from('jornadas')
     .select(
-      'id, status, nota, updated_at, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, capa_externa_url, total, unidade)'
+      'id, status, nota, updated_at, fim, fim_precisao, item:itens!jornadas_item_dono_fkey(id, tipo, titulo, capa, capa_externa_url, total, unidade)'
     )
     .eq('usuario_id', profile.id)
     .order('updated_at', { ascending: false })
@@ -935,6 +937,10 @@ export async function fetchFriendProfileByUsername(
     status: row.status as StatusKey,
     nota: row.nota,
     updatedAt: row.updated_at,
+    total: row.item.total,
+    unidade: (row.item.unidade as ItemUnidade | null) ?? null,
+    fim: row.fim ?? null,
+    fimPrecisao: (row.fim_precisao as DataPrecisao | null) ?? null,
   }));
 
   const journeyIds = validJourneys.map((row) => row.id);

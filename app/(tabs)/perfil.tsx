@@ -14,12 +14,23 @@ import {
   Users,
 } from 'lucide-react-native';
 
+import { AnnualGoalCard } from '@/components/AnnualGoalCard';
+import { BadgeShowcase } from '@/components/BadgeShowcase';
 import { CoverImage } from '@/components/CoverImage';
 import { EditProfileModal } from '@/components/EditProfileModal';
 import { SkeletonShimmer } from '@/components/MotionPrimitives';
 import { ProfileAvatar } from '@/components/ProfileAvatar';
+import { QuickOnboardingCard } from '@/components/QuickOnboardingCard';
 import { ScreenShell } from '@/components/ScreenShell';
+import {
+  clearAnnualGoal,
+  dismissOnboarding,
+  loadAnnualGoal,
+  loadOnboardingDismissed,
+  saveAnnualGoal,
+} from '@/lib/annual-goal';
 import { useOptionalAuth } from '@/lib/auth';
+import { computeUserBadges, countAnnualCompletedWorks } from '@/lib/badges';
 import { fetchUserLibrary, subscribeLibraryChanged } from '@/lib/library';
 import type { LibraryEntry } from '@/lib/library-schemas';
 import {
@@ -71,6 +82,16 @@ export default function PerfilScreen() {
   const [libraryLoadedKey, setLibraryLoadedKey] = useState<string | null>(null);
   const [libraryNonce, setLibraryNonce] = useState(0);
   const libraryReqIdRef = useRef(0);
+
+  const currentYear = useMemo(() => new Date().getFullYear(), []);
+  const [goalState, setGoalState] = useState<{
+    readonly ownerId: string | null;
+    readonly target: number | null;
+  }>({ ownerId: null, target: null });
+  const [onboardingState, setOnboardingState] = useState<{
+    readonly ownerId: string | null;
+    readonly dismissed: boolean;
+  }>({ ownerId: null, dismissed: false });
 
   const userId = auth?.user?.id ?? null;
   const userEmail = auth?.user?.email ?? null;
@@ -161,6 +182,22 @@ export default function PerfilScreen() {
       });
   }, [userId, libraryLoadKey]);
 
+  useEffect(() => {
+    let active = true;
+    if (!userId) return;
+    void Promise.all([
+      loadAnnualGoal(userId, currentYear),
+      loadOnboardingDismissed(userId),
+    ]).then(([target, dismissed]) => {
+      if (!active) return;
+      setGoalState({ ownerId: userId, target });
+      setOnboardingState({ ownerId: userId, dismissed });
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId, currentYear]);
+
   const activeSocialCounts =
     userId && socialCounts.ownerId === userId ? socialCounts : null;
   const activeEntries = useMemo(
@@ -172,6 +209,20 @@ export default function PerfilScreen() {
     () => activeEntries.filter((e) => e.status === 'concluido').length,
     [activeEntries]
   );
+  const annualCompletedCount = useMemo(
+    () => countAnnualCompletedWorks(activeEntries, currentYear),
+    [activeEntries, currentYear]
+  );
+  const badgesSummary = useMemo(
+    () => computeUserBadges(activeEntries, currentYear),
+    [activeEntries, currentYear]
+  );
+  const activeGoalTarget =
+    userId && goalState.ownerId === userId ? goalState.target : null;
+  const isOnboardingReady = Boolean(userId && onboardingState.ownerId === userId);
+  const isOnboardingDismissed = isOnboardingReady
+    ? onboardingState.dismissed
+    : true;
   const isLibraryLoading = Boolean(userId && libraryState.ownerId !== userId);
   const isRefreshing = Boolean(
     libraryLoadKey &&
@@ -210,6 +261,27 @@ export default function PerfilScreen() {
     setSocialNonce((prev) => prev + 1);
     setLibraryNonce((prev) => prev + 1);
   }, []);
+
+  const handleSaveGoal = useCallback(
+    async (target: number) => {
+      if (!userId) return;
+      await saveAnnualGoal(userId, currentYear, target);
+      setGoalState({ ownerId: userId, target });
+    },
+    [userId, currentYear]
+  );
+
+  const handleClearGoal = useCallback(async () => {
+    if (!userId) return;
+    await clearAnnualGoal(userId, currentYear);
+    setGoalState({ ownerId: userId, target: null });
+  }, [userId, currentYear]);
+
+  const handleDismissOnboarding = useCallback(() => {
+    if (!userId) return;
+    setOnboardingState({ ownerId: userId, dismissed: true });
+    void dismissOnboarding(userId);
+  }, [userId]);
 
   const handleProfileSaved = useCallback(() => {
     setEditModalOpen(false);
@@ -480,6 +552,44 @@ export default function PerfilScreen() {
             </Pressable>
           </View>
         </View>
+      ) : null}
+
+      {/* Onboarding curto opcional quando o acervo está vazio */}
+      {profile &&
+      !isLibraryLoading &&
+      !libraryError &&
+      activeEntries.length === 0 &&
+      !isOnboardingDismissed ? (
+        <QuickOnboardingCard
+          hasCustomizedProfile={Boolean(
+            profile.bio || profile.avatar_url || profile.avatar_preset
+          )}
+          hasAnnualGoal={Boolean(activeGoalTarget)}
+          onEditProfile={() => setEditModalOpen(true)}
+          onAddFirstWork={() => router.navigate('/(tabs)/adicionar')}
+          onDismiss={handleDismissOnboarding}
+        />
+      ) : null}
+
+      {/* Meta anual opcional */}
+      {profile ? (
+        <AnnualGoalCard
+          year={currentYear}
+          completedCount={annualCompletedCount}
+          goalTarget={activeGoalTarget}
+          onSaveGoal={handleSaveGoal}
+          onClearGoal={handleClearGoal}
+        />
+      ) : null}
+
+      {/* Vitrine de conquistas evolutivas estilo GitHub */}
+      {profile ? (
+        <BadgeShowcase
+          summary={badgesSummary}
+          loading={isLibraryLoading}
+          error={libraryError}
+          testIDPrefix="perfil-badges"
+        />
       ) : null}
 
       {/* Grade de capas 2:3 limpa (estilo Instagram) */}
