@@ -160,7 +160,28 @@ describe('lib/badges — cálculo puro, fronteiras, ciclos, virada de ano e stat
 });
 
 describe('Componentes da Onda 3.3 — BadgeShowcase, AnnualGoalCard e QuickOnboardingCard', () => {
-  it('exibe progresso parcial em conquista bloqueada, estados loading/error e abre/fecha BadgeDetailModal', async () => {
+  it('exibe apenas conquistas desbloqueadas, trata estados vazio/loading/error/hideWhenEmpty e abre/fecha BadgeDetailModal', async () => {
+    const emptySummary = computeUserBadges([], 2027);
+    const hiddenView = await render(
+      <ThemeProvider initialPreference="light">
+        <BadgeShowcase
+          summary={emptySummary}
+          hideWhenEmpty
+          testIDPrefix="hidden-badges"
+        />
+      </ThemeProvider>
+    );
+    expect(hiddenView.queryByTestId('hidden-badges-section')).toBeNull();
+    await hiddenView.unmount();
+
+    const emptyView = await render(
+      <ThemeProvider initialPreference="light">
+        <BadgeShowcase summary={emptySummary} testIDPrefix="empty-badges" />
+      </ThemeProvider>
+    );
+    expect(emptyView.getByTestId('empty-badges-empty')).toBeTruthy();
+    await emptyView.unmount();
+
     const summary = computeUserBadges(
       [
         {
@@ -203,14 +224,12 @@ describe('Componentes da Onda 3.3 — BadgeShowcase, AnnualGoalCard e QuickOnboa
     );
 
     expect(getByTestId('test-badges-section')).toBeTruthy();
-    expect(
-      getByTestId('test-badges-subtitle-leitor_folego').props.children
-    ).toBe('80/100 para Bronze');
-    expect(
-      getByTestId('test-badges-subtitle-explorador_cultural').props.children
-    ).toBe('1/2 para Bronze');
+    // Conquistas bloqueadas não aparecem na vitrine
+    expect(queryByTestId('test-badges-item-leitor_folego')).toBeNull();
+    expect(queryByTestId('test-badges-item-explorador_cultural')).toBeNull();
     expect(queryByTestId('badge-detail-modal')).toBeNull();
 
+    // Conquista desbloqueada aparece e abre o modal de evolução
     await fireEvent.press(getByTestId('test-badges-item-maratonista_livros'));
     expect(getByTestId('badge-detail-modal')).toBeTruthy();
     expect(getByTestId('badge-detail-tier').props.children).toBe('Bronze');

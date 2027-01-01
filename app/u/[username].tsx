@@ -1024,6 +1024,7 @@ export default function FriendProfileScreen() {
                   <BadgeShowcase
                     summary={friendBadgesSummary}
                     compact
+                    hideWhenEmpty
                     testIDPrefix="friend-badges"
                   />
                 ) : null}

@@ -209,10 +209,11 @@ export default function EntrarScreen() {
                   </Text>
                 </Pressable>
                 <View
-                  className={`flex-row items-center rounded-card ${inputSurfaceClass} ${
+                  testID="login-password-group"
+                  className={`trilou-input-group flex-row items-center overflow-hidden rounded-card ${inputSurfaceClass} ${
                     fieldErrors.password
                       ? 'border-2 border-error'
-                      : 'border border-border'
+                      : 'border border-border hover:border-tab-active/50'
                   }`}
                 >
                   <TextInput
