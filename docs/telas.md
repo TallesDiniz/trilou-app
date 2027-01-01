@@ -139,21 +139,42 @@ Executada em 4 tarefas ordenadas (uma por branch), mantendo a restrição **100%
   - Totais acumulados no Resumo (páginas, minutos/horas, episódios) com comparativo simples com o período anterior.
   - Retrospectiva visual interativa por **mês** e por **ano** acessível a partir do **Resumo** / **Perfil**, com cards sequenciais animados com Reanimated v4 (respeitando `prefers-reduced-motion`) e compartilhamento leve via Web Share API + texto formatado (sem gerar/armazenar imagem). Itens com `fim_precisao = 'desconhecida'` ficam fora dos recortes mensal/anual.
 
-### Onda 3.5 (v1.3.1) — Gestão de Total da Obra, Aba de Conquistas & Reformulação Visual (Badges e Avatares)
-Executada em 3 tarefas ordenadas (uma por branch), preservando a restrição **100% gratuito e não-comercial** e **sem nova migração SQL**.
+### Onda 3.5 (v1.3.1) — Total da Obra, Auditoria Visual/UX, Aba de Conquistas & Reformulação Visual (Badges e Avatares)
+Executada em 4 tarefas ordenadas (uma por branch), preservando a restrição **100% gratuito e não-comercial** e **sem nova migração SQL**.
 
-- **Tarefa 3.5a — Editar total da obra em Detalhe (`/jornada/[id]`) + revisão do cálculo de horas jogadas no Resumo/Rewind:**
-  - Botão e campos dedicados em **Detalhe** (`/jornada/[id]`) para editar `itens.total` (quantidade de páginas em livros, horas de jogo em jogos, episódios totais em séries e módulos em cursos — além da unidade `paginas`/`%` em livros), com validação Zod e aviso explícito quando a obra possuir múltiplos ciclos (`numero_ciclo > 1`).
-  - Revisar e ajustar a regra de cálculo de horas jogadas no **Resumo** e no **Rewind** (avaliando uso de `registros` reais vs `itens.total` e quais status entram — decisão a alinhar antes da implementação).
+- **Tarefa 3.5a — Editar total da obra em Detalhe (`/jornada/[id]`) + horas jogadas (maior valor) + Rewind no Resumo vazio:**
+  - Botão e campos dedicados em **Detalhe** (`/jornada/[id]`) para editar `itens.total` (páginas em livros, horas de jogo em jogos, episódios totais em séries e módulos em cursos — além da unidade `paginas`/`%` em livros), com validação Zod e aviso explícito quando a obra possuir múltiplos ciclos (`numero_ciclo > 1`).
+  - **Cálculo de horas jogadas no Resumo e Rewind (Opção A fechada):** consideram-se apenas jogos `concluido` dentro do período (`fim` + `fim_precisao !== 'desconhecida'`), usando o **maior valor** entre os lançamentos em `registros.valor_atual` e `itens.total` (reaproveitando `fetchUserLibrary` com `includeProgress: true`).
+  - **Descoberta do Rewind em `/resumo` vazio (P0 da auditoria):** exibir aviso claro de que o Rewind aparece assim que a pessoa conclui uma obra no período (ou CTA *"Como funciona o Rewind"*), sem dados falsos.
 
-- **Tarefa 3.5b — Aba/visão completa de Conquistas (desbloqueadas e bloqueadas):**
-  - Aba dedicada no Perfil (`Estante | Conquistas`, validada no Stitch via agente `designer`) exibindo **todas** as conquistas — inclusive as **bloqueadas**, com visual bloqueado acessível (não apenas cor), regra clara de desbloqueio e barra de progresso atual — abrindo o `BadgeDetailModal` ao toque.
+- **Tarefa 3.5b — Auditoria Visual & UX (01/01/2027) — P0 + P1 sistêmico (validada no Stitch via `designer`):**
+  - **P0:**
+    - Validar em build de produção que o aviso `Can't perform a React state update…` (`react-native-css-interop/.../useColorScheme.js:8`) não aparece fora de dev/HMR; se persistir em dev, atualizar/patchar o interop ou suprimir LogBox apenas em `__DEV__`.
+    - **Perfil vazio focado:** fundir `QuickOnboardingCard`, `AnnualGoalCard`, `BadgeShowcase` e estante vazia em um único bloco *"Comece aqui"* com 1 CTA principal.
+    - Remover a exibição do **e-mail** no Perfil próprio (mantendo apenas em `/configuracoes`) e diferenciar visualmente os contadores clicáveis (*Seguidores*, *Seguindo*) dos informativos (*Obras*, *Concluídos*).
+  - **P1 sistêmico:**
+    - **Desktop com largura unificada:** padronizar grade (`DESKTOP_MAX_WIDTH_CLASS.grid` ou equivalente) em Início, Biblioteca, Perfil e Resumo (2/3/4 colunas de capas), evitando faixas vazias > 120 px em `1152/1440` CSS.
+    - **Hierarquia de superfícies:** reduzir o uso repetitivo de `card branco + borda` em tudo; borda apenas em containers de seção, listas com divisores/`gap`, e capas 2:3 + tipografia carregando o peso visual.
+    - **Semântica fixa de acentos:** **navy** = estrutura e seleção no claro; **âmbar** = ação primária e seleção no escuro; **vinho** = ações sociais, convite e status desistido. Trocar seleção vinho em Conexões e `/u/[username]` por navy (claro) / âmbar (escuro).
+    - **Biblioteca vazia limpa:** ocultar busca, chips de tipo e filtros de status/período quando o acervo tiver `0` itens, mantendo apenas o empty state + CTA.
+    - **Conexões mobile:** trocar rótulo truncado *"Solicit."* por *"Pedidos"* (ou padronizar rótulos curtos sem truncamento).
+    - **Empty states com identidade:** ilustração/emblema SVG compartilhado na linguagem do Rewind/`BadgeArtwork`, trocando o ícone genérico da Biblioteca.
+    - **Loading e microcopy:** skeleton curto no lugar de *"Verificando contas bloqueadas…"* em `/configuracoes`, remover redundância *"Este é o seu perfil · Abrir meu perfil"* em `/u/[username]` e revisar botões com verbo claro (incluindo contraste/aparência de *"Adicionar capa"*).
+
+- **Tarefa 3.5c — Aba/visão completa de Conquistas (desbloqueadas e bloqueadas):**
+  - Aba dedicada no Perfil (`Estante | Conquistas`, validada no Stitch via agente `designer`) exibindo **todas** as conquistas — inclusive as **bloqueadas**, com visual bloqueado acessível (não apenas cor), regra clara de desbloqueio e barra de progresso atual — abrindo o `BadgeDetailModal` ao toque, sem empilhar blocos extras.
   - Em `/u/[username]`, respeitar rigorosamente o RLS (calculando apenas sobre jornadas visíveis).
 
-- **Tarefa 3.5c — Reformulação das artes das Badges e dos Avatares (PNGs ilustrados):**
-  - Substituir as artes SVG em blocos atuais por **PNGs ilustrados** com acabamento rico e colecionável (medalhas para cada conquista em todos os níveis + estado bloqueado, e novos presets de foto de perfil).
-  - Construído com apoio do agente `designer` e pesquisa de referências visuais da internet alinhadas à paleta `trilou-design` (aprovação visual antes do código).
+- **Tarefa 3.5d — Reformulação das artes das Badges e dos Avatares (PNGs ilustrados) + Dívida Visual P2:**
+  - Substituir as artes SVG em blocos atuais por **PNGs ilustrados** com acabamento rico e colecionável (medalhas para cada conquista em todos os níveis + estado bloqueado, e novos presets de foto de perfil), criados com o agente `designer` e referências visuais da internet alinhadas à paleta `trilou-design` (aprovação visual antes do código).
   - PNGs otimizados empacotados como **assets estáticos locais** no bundle do app (`assets/`), sem consumir Storage ou egress do Supabase Free.
+  - **Itens P2 da auditoria:** migrar hex hardcoded de `ToastViewport` e paletas/gradientes de `RewindSlideArtwork`, `BadgeArtwork`, `RewindModal`, `lib/rewind-card-image.ts` e `lib/avatar-presets.ts` para tokens/constantes nomeadas; documentar ou adicionar fallback nativo para o cartão PNG compartilhável do Rewind (hoje web-only); executar matriz visual completa de **dark mode** e **modais** (Editar perfil, BadgeDetail, DeleteAccount, filtros).
+
+- **Preservar obrigatoriamente (Auditoria 01/01/2027):**
+  - Tokens base: navy `#14213D`, âmbar `#F2B53A`, vinho `#8E2C48`, off-white `#F7F5F0` e superfícies dark `#0C1324/#152038/#1E2C4A`.
+  - Tipografia Sora + Inter (escala 12–32 px), raios capa `8` / card `12` / pill.
+  - Acessibilidade: alvos `>= 44px`, `:focus-visible` 2 px, anti-zoom iOS, `aria-selected`, roles/labels e `prefers-reduced-motion`; sem overflow horizontal em `360/390`.
+  - `RewindModal`, `RewindSlideArtwork`, cartão PNG `1080×1920`, sistema de movimento do Rewind, `BadgeArtwork`/conquistas evolutivas, Tab Bar mobile com `+` central, Sidebar desktop `244px` e `CoverImage` 2:3.
 
 ### Onda 4 (`v1.4`) — Social Essencial e Descoberta
 Executada em 3 tarefas ordenadas (uma por branch), somando aos seguidores, solicitações, convites e bloqueios da `v1.0.0`.
