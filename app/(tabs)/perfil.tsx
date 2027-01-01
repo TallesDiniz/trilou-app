@@ -4,7 +4,6 @@ import { router } from 'expo-router';
 import {
   AlertCircle,
   BookOpen,
-  Check,
   Globe,
   Link2,
   Lock,
@@ -45,15 +44,16 @@ import {
   subscribeSocialChanged,
 } from '@/lib/social';
 import { useTheme } from '@/lib/theme';
+import { showAppToast } from '@/lib/toast';
 import { useSignedAvatarUrl } from '@/lib/use-signed-avatar';
 
 export default function PerfilScreen() {
   const { isDark, colors, brand } = useTheme();
-  const { libraryColumns, isDesktop } = useResponsiveLayout();
+  const { libraryColumns, isTablet, isDesktop } = useResponsiveLayout();
+  const isCompactMobile = !isTablet && !isDesktop;
   const auth = useOptionalAuth();
 
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
-  const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
   const [editModalOpen, setEditModalOpen] = useState(false);
 
   const [socialCounts, setSocialCounts] = useState<{
@@ -242,7 +242,6 @@ export default function PerfilScreen() {
   const handleCopyInvite = useCallback(async () => {
     if (!profileUsername) return;
     setFeedbackError(null);
-    setFeedbackSuccess(null);
     const res = await copyOrShareInviteLink(profileUsername);
     if (!res.ok) {
       setFeedbackError(
@@ -250,7 +249,7 @@ export default function PerfilScreen() {
       );
       return;
     }
-    setFeedbackSuccess(
+    showAppToast(
       res.mode === 'copied'
         ? 'Link de convite copiado para a área de transferência.'
         : 'Link de convite pronto para compartilhar.'
@@ -267,6 +266,7 @@ export default function PerfilScreen() {
       if (!userId) return;
       await saveAnnualGoal(userId, currentYear, target);
       setGoalState({ ownerId: userId, target });
+      showAppToast(`Meta de ${currentYear} atualizada para ${target} obras.`);
     },
     [userId, currentYear]
   );
@@ -275,6 +275,7 @@ export default function PerfilScreen() {
     if (!userId) return;
     await clearAnnualGoal(userId, currentYear);
     setGoalState({ ownerId: userId, target: null });
+    showAppToast('Meta anual removida.');
   }, [userId, currentYear]);
 
   const handleDismissOnboarding = useCallback(() => {
@@ -286,7 +287,7 @@ export default function PerfilScreen() {
   const handleProfileSaved = useCallback(() => {
     setEditModalOpen(false);
     setFeedbackError(null);
-    setFeedbackSuccess('Perfil atualizado com sucesso.');
+    showAppToast('Perfil atualizado com sucesso.');
     notifySocialChanged();
     void auth?.refreshProfile?.();
   }, [auth]);
@@ -333,125 +334,254 @@ export default function PerfilScreen() {
         </View>
       ) : null}
 
-      {feedbackSuccess ? (
-        <View
-          accessibilityRole="alert"
-          testID="perfil-success-banner"
-          className="flex-row items-center gap-3 rounded-card border border-status-done bg-surface px-4 py-3"
-        >
-          <Check size={18} color={colors.tabActive} strokeWidth={2.2} />
-          <Text className="flex-1 font-body-medium text-body-sm text-text-primary">
-            {feedbackSuccess}
-          </Text>
-        </View>
-      ) : null}
-
       {/* Cabeçalho estilo Instagram */}
       {profile ? (
         <View
           testID="perfil-account-card"
           className="gap-4 rounded-card border border-border bg-surface p-4"
         >
-          <View className="flex-row items-center gap-4">
-            <Pressable
-              onPress={() => setEditModalOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Alterar foto e editar perfil"
-              testID="perfil-avatar-button"
-              className="rounded-pill active:opacity-85"
-            >
-              <ProfileAvatar
-                nome={profile.nome}
-                avatarUrl={activeSignedAvatarUrl}
-                avatarPreset={profile.avatar_preset}
-                size="xl"
-                testID="perfil-avatar"
-              />
-            </Pressable>
+          {isCompactMobile ? (
+            <>
+              {/* Mobile: Avatar + Identidade no topo e KPIs em grade 2x2 respirada */}
+              <View className="flex-row items-center gap-4">
+                <Pressable
+                  onPress={() => setEditModalOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Alterar foto e editar perfil"
+                  testID="perfil-avatar-button"
+                  className="rounded-pill active:opacity-85"
+                >
+                  <ProfileAvatar
+                    nome={profile.nome}
+                    avatarUrl={activeSignedAvatarUrl}
+                    avatarPreset={profile.avatar_preset}
+                    size="xl"
+                    testID="perfil-avatar"
+                  />
+                </Pressable>
 
-            {/* Contadores estilo Instagram */}
-            <View className="min-w-0 flex-1 flex-row flex-wrap items-center justify-between gap-2">
-              <View
-                testID="perfil-stat-works"
-                className="min-w-[54px] flex-1 items-center gap-0.5"
-              >
-                <Text className="font-headline text-headline-md text-text-primary">
-                  {activeEntries.length}
-                </Text>
-                <Text className="font-body text-label-sm text-text-secondary">
-                  Obras
-                </Text>
+                <View className="min-w-0 flex-1 gap-0.5">
+                  <Text
+                    testID="perfil-user-name"
+                    numberOfLines={1}
+                    className="font-headline-semibold text-title-md text-text-primary"
+                  >
+                    {profile.nome}
+                  </Text>
+                  <Text
+                    testID="perfil-user-username"
+                    numberOfLines={1}
+                    className="font-body text-body-sm text-text-secondary"
+                  >
+                    @{profile.username}
+                  </Text>
+                  {userEmail ? (
+                    <Text
+                      testID="perfil-user-email"
+                      numberOfLines={1}
+                      className="font-body text-label-sm text-text-secondary"
+                    >
+                      {userEmail}
+                    </Text>
+                  ) : null}
+                </View>
               </View>
 
-              <View
-                testID="perfil-stat-completed"
-                className="min-w-[54px] flex-1 items-center gap-0.5"
-              >
-                <Text className="font-headline text-headline-md text-text-primary">
-                  {completedCount}
-                </Text>
-                <Text className="font-body text-label-sm text-text-secondary">
-                  Concluídos
-                </Text>
+              <View testID="perfil-stats-grid" className="gap-2">
+                <View className="flex-row gap-2">
+                  <View
+                    testID="perfil-stat-works"
+                    className="min-w-0 flex-1 items-center justify-center gap-0.5 rounded-card border border-border/70 bg-surface-elevated/60 px-3 py-2.5"
+                  >
+                    <Text className="font-headline text-headline-md text-text-primary">
+                      {activeEntries.length}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="font-body text-label-sm text-text-secondary"
+                    >
+                      Obras
+                    </Text>
+                  </View>
+
+                  <View
+                    testID="perfil-stat-completed"
+                    className="min-w-0 flex-1 items-center justify-center gap-0.5 rounded-card border border-border/70 bg-surface-elevated/60 px-3 py-2.5"
+                  >
+                    <Text className="font-headline text-headline-md text-text-primary">
+                      {completedCount}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="font-body text-label-sm text-text-secondary"
+                    >
+                      Concluídos
+                    </Text>
+                  </View>
+                </View>
+
+                <View className="flex-row gap-2">
+                  <Pressable
+                    onPress={() => router.push('/social')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ver seguidores"
+                    testID="perfil-stat-followers"
+                    className="min-h-[44px] min-w-0 flex-1 items-center justify-center gap-0.5 rounded-card border border-border/70 bg-surface-elevated/60 px-3 py-2.5 hover:border-tab-active/50 active:bg-surface-elevated"
+                  >
+                    <Text className="font-headline text-headline-md text-text-primary">
+                      {activeSocialCounts ? activeSocialCounts.followers : '—'}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="font-body text-label-sm text-text-secondary"
+                    >
+                      Seguidores
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => router.push('/social')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ver quem você segue"
+                    testID="perfil-stat-following"
+                    className="min-h-[44px] min-w-0 flex-1 items-center justify-center gap-0.5 rounded-card border border-border/70 bg-surface-elevated/60 px-3 py-2.5 hover:border-tab-active/50 active:bg-surface-elevated"
+                  >
+                    <Text className="font-headline text-headline-md text-text-primary">
+                      {activeSocialCounts ? activeSocialCounts.following : '—'}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="font-body text-label-sm text-text-secondary"
+                    >
+                      Seguindo
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            </>
+          ) : (
+            <>
+              <View className="flex-row items-center gap-6">
+                <Pressable
+                  onPress={() => setEditModalOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Alterar foto e editar perfil"
+                  testID="perfil-avatar-button"
+                  className="rounded-pill active:opacity-85"
+                >
+                  <ProfileAvatar
+                    nome={profile.nome}
+                    avatarUrl={activeSignedAvatarUrl}
+                    avatarPreset={profile.avatar_preset}
+                    size="xl"
+                    testID="perfil-avatar"
+                  />
+                </Pressable>
+
+                {/* Contadores estilo Instagram Web */}
+                <View
+                  testID="perfil-stats-grid"
+                  className="min-w-0 flex-1 flex-row items-center justify-between gap-3"
+                >
+                  <View
+                    testID="perfil-stat-works"
+                    className="min-w-[68px] flex-1 items-center gap-0.5 px-2 py-1"
+                  >
+                    <Text className="font-headline text-headline-md text-text-primary">
+                      {activeEntries.length}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="font-body text-label-sm text-text-secondary"
+                    >
+                      Obras
+                    </Text>
+                  </View>
+
+                  <View
+                    testID="perfil-stat-completed"
+                    className="min-w-[68px] flex-1 items-center gap-0.5 px-2 py-1"
+                  >
+                    <Text className="font-headline text-headline-md text-text-primary">
+                      {completedCount}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="font-body text-label-sm text-text-secondary"
+                    >
+                      Concluídos
+                    </Text>
+                  </View>
+
+                  <Pressable
+                    onPress={() => router.push('/social')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ver seguidores"
+                    testID="perfil-stat-followers"
+                    className="min-h-[44px] min-w-[68px] flex-1 items-center justify-center gap-0.5 rounded-card px-2 py-1 hover:bg-surface-elevated"
+                  >
+                    <Text className="font-headline text-headline-md text-text-primary">
+                      {activeSocialCounts ? activeSocialCounts.followers : '—'}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="font-body text-label-sm text-text-secondary"
+                    >
+                      Seguidores
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => router.push('/social')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ver quem você segue"
+                    testID="perfil-stat-following"
+                    className="min-h-[44px] min-w-[68px] flex-1 items-center justify-center gap-0.5 rounded-card px-2 py-1 hover:bg-surface-elevated"
+                  >
+                    <Text className="font-headline text-headline-md text-text-primary">
+                      {activeSocialCounts ? activeSocialCounts.following : '—'}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="font-body text-label-sm text-text-secondary"
+                    >
+                      Seguindo
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
 
-              <Pressable
-                onPress={() => router.push('/social')}
-                accessibilityRole="button"
-                accessibilityLabel="Ver seguidores"
-                testID="perfil-stat-followers"
-                className="min-h-[44px] min-w-[54px] flex-1 items-center justify-center gap-0.5 rounded-card hover:bg-surface-elevated"
-              >
-                <Text className="font-headline text-headline-md text-text-primary">
-                  {activeSocialCounts ? activeSocialCounts.followers : '—'}
+              {/* Identidade no tablet/desktop */}
+              <View className="gap-1">
+                <Text
+                  testID="perfil-user-name"
+                  numberOfLines={1}
+                  className="font-headline-semibold text-title-md text-text-primary"
+                >
+                  {profile.nome}
                 </Text>
-                <Text className="font-body text-label-sm text-text-secondary">
-                  Seguidores
+                <Text
+                  testID="perfil-user-username"
+                  numberOfLines={1}
+                  className="font-body text-body-sm text-text-secondary"
+                >
+                  @{profile.username}
                 </Text>
-              </Pressable>
+                {userEmail ? (
+                  <Text
+                    testID="perfil-user-email"
+                    numberOfLines={1}
+                    className="font-body text-label-sm text-text-secondary"
+                  >
+                    {userEmail}
+                  </Text>
+                ) : null}
+              </View>
+            </>
+          )}
 
-              <Pressable
-                onPress={() => router.push('/social')}
-                accessibilityRole="button"
-                accessibilityLabel="Ver quem você segue"
-                testID="perfil-stat-following"
-                className="min-h-[44px] min-w-[54px] flex-1 items-center justify-center gap-0.5 rounded-card hover:bg-surface-elevated"
-              >
-                <Text className="font-headline text-headline-md text-text-primary">
-                  {activeSocialCounts ? activeSocialCounts.following : '—'}
-                </Text>
-                <Text className="font-body text-label-sm text-text-secondary">
-                  Seguindo
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-
-          {/* Identidade e Bio */}
+          {/* Bio */}
           <View className="gap-1">
-            <Text
-              testID="perfil-user-name"
-              numberOfLines={1}
-              className="font-headline-semibold text-title-md text-text-primary"
-            >
-              {profile.nome}
-            </Text>
-            <Text
-              testID="perfil-user-username"
-              numberOfLines={1}
-              className="font-body text-body-sm text-text-secondary"
-            >
-              @{profile.username}
-            </Text>
-            {userEmail ? (
-              <Text
-                testID="perfil-user-email"
-                numberOfLines={1}
-                className="font-body text-label-sm text-text-secondary"
-              >
-                {userEmail}
-              </Text>
-            ) : null}
 
             {profile.bio ? (
               <Text

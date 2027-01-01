@@ -5,7 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   AlertCircle,
   ArrowLeft,
-  Check,
   ShieldCheck,
   ShieldOff,
 } from 'lucide-react-native';
@@ -20,6 +19,7 @@ import {
 } from '@/lib/social';
 import type { BlockedUserEntry } from '@/lib/social-schemas';
 import { useTheme } from '@/lib/theme';
+import { showAppToast } from '@/lib/toast';
 
 const SKELETON_ITEMS = [0, 1, 2] as const;
 
@@ -44,7 +44,6 @@ export default function ContasBloqueadasScreen() {
   const [reloadNonce, setReloadNonce] = useState(0);
   const [unblockingId, setUnblockingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   const requestIdRef = useRef(0);
   const loadKey = userId ? `${userId}:${reloadNonce}` : null;
@@ -134,7 +133,6 @@ export default function ContasBloqueadasScreen() {
   const handleUnblock = async (entry: BlockedUserEntry) => {
     if (!userId || unblockingId) return;
     setActionError(null);
-    setActionSuccess(null);
     setUnblockingId(entry.bloqueadoId);
 
     try {
@@ -149,7 +147,7 @@ export default function ContasBloqueadasScreen() {
         ...prev,
         items: prev.items.filter((i) => i.bloqueadoId !== entry.bloqueadoId),
       }));
-      setActionSuccess(`@${entry.username} foi desbloqueado.`);
+      showAppToast(`@${entry.username} foi desbloqueado.`);
     } finally {
       setUnblockingId(null);
     }
@@ -195,19 +193,6 @@ export default function ContasBloqueadasScreen() {
             <AlertCircle size={18} color={colors.error} strokeWidth={2} />
             <Text className="flex-1 font-body-medium text-body-sm text-error">
               {actionError}
-            </Text>
-          </View>
-        ) : null}
-
-        {actionSuccess ? (
-          <View
-            accessibilityRole="alert"
-            testID="bloqueados-action-success"
-            className="flex-row items-center gap-3 rounded-card border border-status-done bg-surface p-3"
-          >
-            <Check size={18} color={colors.tabActive} strokeWidth={2.2} />
-            <Text className="flex-1 font-body-medium text-body-sm text-text-primary">
-              {actionSuccess}
             </Text>
           </View>
         ) : null}

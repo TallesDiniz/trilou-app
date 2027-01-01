@@ -455,6 +455,13 @@ describe('Telas de autenticação — Entrar, Cadastrar e Completar perfil', () 
     expect(String(signupPasswordGroup.props.className ?? '')).toContain(
       'hover:border-tab-active/50'
     );
+    const signupUsernameGroup = cadastrar.getByTestId('signup-username-group');
+    expect(String(signupUsernameGroup.props.className ?? '')).toContain(
+      'trilou-input-group'
+    );
+    expect(String(signupUsernameGroup.props.className ?? '')).toContain(
+      'hover:border-tab-active/50'
+    );
     await cadastrar.unmount();
   });
 });

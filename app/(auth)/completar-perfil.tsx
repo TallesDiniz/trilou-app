@@ -208,7 +208,7 @@ export default function CompletarPerfilScreen() {
               className={`min-h-[44px] w-full rounded-card px-4 py-3 font-body text-body-md text-text-primary ${inputSurfaceClass} ${
                 fieldErrors.nome
                   ? 'border-2 border-error'
-                  : 'border border-border'
+                  : 'border border-border hover:border-tab-active/50'
               }`}
             />
             {fieldErrors.nome ? (
@@ -230,10 +230,11 @@ export default function CompletarPerfilScreen() {
               </Text>
             </Pressable>
             <View
-              className={`flex-row items-center rounded-card ${inputSurfaceClass} ${
+              testID="complete-profile-username-group"
+              className={`trilou-input-group flex-row items-center overflow-hidden rounded-card ${inputSurfaceClass} ${
                 fieldErrors.username
                   ? 'border-2 border-error'
-                  : 'border border-border'
+                  : 'border border-border hover:border-tab-active/50'
               }`}
             >
               <Text

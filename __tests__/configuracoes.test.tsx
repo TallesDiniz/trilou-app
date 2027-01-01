@@ -3,7 +3,9 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import ConfiguracoesScreen from '@/app/configuracoes';
 import { DeleteAccountModal } from '@/components/DeleteAccountModal';
+import { ToastViewport } from '@/components/ToastViewport';
 import { ThemeProvider } from '@/lib/theme';
+import { ToastProvider } from '@/lib/toast';
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
@@ -104,7 +106,10 @@ describe('Tela Configurações (/configuracoes) — fora da navbar', () => {
 
     const { getByTestId, queryByTestId } = await render(
       <ThemeProvider initialPreference="light">
-        <ConfiguracoesScreen />
+        <ToastProvider>
+          <ConfiguracoesScreen />
+          <ToastViewport />
+        </ToastProvider>
       </ThemeProvider>
     );
 
@@ -115,7 +120,10 @@ describe('Tela Configurações (/configuracoes) — fora da navbar', () => {
   it('alterna tema Claro/Escuro/Sistema, privacidade, abre bloqueados, exporta JSON, exige EXCLUIR e sai da conta', async () => {
     const { getByTestId } = await render(
       <ThemeProvider initialPreference="light">
-        <ConfiguracoesScreen />
+        <ToastProvider>
+          <ConfiguracoesScreen />
+          <ToastViewport />
+        </ToastProvider>
       </ThemeProvider>
     );
 
@@ -164,7 +172,7 @@ describe('Tela Configurações (/configuracoes) — fora da navbar', () => {
         'user-1',
         'camila@trilou.app'
       );
-      expect(getByTestId('configuracoes-success-banner')).toBeTruthy();
+      expect(getByTestId('app-toast')).toBeTruthy();
     });
 
     // Modal Excluir conta exige digitar EXCLUIR
@@ -219,7 +227,10 @@ describe('Tela Configurações (/configuracoes) — fora da navbar', () => {
 
     const { getByTestId, queryByTestId } = await render(
       <ThemeProvider initialPreference="dark">
-        <ConfiguracoesScreen />
+        <ToastProvider>
+          <ConfiguracoesScreen />
+          <ToastViewport />
+        </ToastProvider>
       </ThemeProvider>
     );
 
@@ -241,7 +252,7 @@ describe('Tela Configurações (/configuracoes) — fora da navbar', () => {
     await fireEvent.press(getByTestId('configuracoes-export-retry-button'));
     await waitFor(() => {
       expect(queryByTestId('configuracoes-export-error')).toBeNull();
-      expect(getByTestId('configuracoes-success-banner')).toBeTruthy();
+      expect(getByTestId('app-toast')).toBeTruthy();
     });
   });
 

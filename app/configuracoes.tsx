@@ -11,7 +11,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   AlertCircle,
   ArrowLeft,
-  Check,
   ChevronRight,
   Download,
   FileText,
@@ -40,6 +39,7 @@ import { useOptionalAuth } from '@/lib/auth';
 import { fetchSocialOverview, subscribeSocialChanged } from '@/lib/social';
 import { useTheme } from '@/lib/theme';
 import type { ThemePreference } from '@/lib/theme-tokens';
+import { showAppToast } from '@/lib/toast';
 import { useSignedAvatarUrl } from '@/lib/use-signed-avatar';
 
 const SKELETON_SECTIONS = [0, 1, 2, 3] as const;
@@ -58,7 +58,6 @@ export default function ConfiguracoesScreen() {
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
-  const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
 
   const [blockedState, setBlockedState] = useState<{
     readonly ownerId: string | null;
@@ -189,7 +188,6 @@ export default function ConfiguracoesScreen() {
   const handleTogglePrivacy = async () => {
     if (!userId || !profile || savingPrivacy) return;
     setFeedbackError(null);
-    setFeedbackSuccess(null);
     setSavingPrivacy(true);
 
     try {
@@ -202,7 +200,7 @@ export default function ConfiguracoesScreen() {
         return;
       }
       await auth?.refreshProfile();
-      setFeedbackSuccess(
+      showAppToast(
         nextPublico
           ? 'Seu perfil agora é público.'
           : 'Seu perfil agora é privado.'
@@ -215,7 +213,6 @@ export default function ConfiguracoesScreen() {
   const handleExportData = async () => {
     if (!userId || exportingData) return;
     setFeedbackError(null);
-    setFeedbackSuccess(null);
     setExportError(null);
     setExportingData(true);
 
@@ -227,7 +224,7 @@ export default function ConfiguracoesScreen() {
         );
         return;
       }
-      setFeedbackSuccess(
+      showAppToast(
         result.fileName
           ? `Dados exportados em ${result.fileName}.`
           : 'Seus dados foram exportados em JSON.'
@@ -340,19 +337,6 @@ export default function ConfiguracoesScreen() {
                 <AlertCircle size={18} color={colors.error} strokeWidth={2} />
                 <Text className="flex-1 font-body-medium text-body-sm text-error">
                   {feedbackError}
-                </Text>
-              </View>
-            ) : null}
-
-            {feedbackSuccess ? (
-              <View
-                accessibilityRole="alert"
-                testID="configuracoes-success-banner"
-                className="flex-row items-center gap-3 rounded-card border border-status-done bg-surface px-4 py-3"
-              >
-                <Check size={18} color={colors.tabActive} strokeWidth={2.2} />
-                <Text className="flex-1 font-body-medium text-body-sm text-text-primary">
-                  {feedbackSuccess}
                 </Text>
               </View>
             ) : null}

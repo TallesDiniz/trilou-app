@@ -46,6 +46,7 @@ import {
 } from '@/lib/social-schemas';
 import { useTheme } from '@/lib/theme';
 import { STATUS_TOKENS } from '@/lib/theme-tokens';
+import { showAppToast } from '@/lib/toast';
 
 type SocialTabKey = 'solicitacoes' | 'seguidores' | 'seguindo';
 
@@ -93,7 +94,6 @@ export default function SocialScreen() {
   const [confirmState, setConfirmState] = useState<InlineConfirmState>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [inviteCopied, setInviteCopied] = useState(false);
 
   const overviewReqIdRef = useRef(0);
@@ -276,6 +276,11 @@ export default function SocialScreen() {
       return;
     }
     setInviteCopied(true);
+    showAppToast(
+      res.mode === 'copied'
+        ? 'Link de convite copiado para a área de transferência.'
+        : 'Link de convite pronto para compartilhar.'
+    );
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     copyTimerRef.current = setTimeout(() => {
       setInviteCopied(false);
@@ -292,7 +297,6 @@ export default function SocialScreen() {
   const handleAcceptRequest = async (seguidorId: string, username: string) => {
     if (!userId || busyKey) return;
     setActionError(null);
-    setActionSuccess(null);
     setBusyKey(`accept:${seguidorId}`);
     try {
       const res = await acceptFollowRequest(userId, seguidorId);
@@ -302,7 +306,7 @@ export default function SocialScreen() {
         );
         return;
       }
-      setActionSuccess(`@${username} agora segue você.`);
+      showAppToast(`@${username} agora segue você.`);
     } finally {
       setBusyKey(null);
     }
@@ -315,7 +319,6 @@ export default function SocialScreen() {
   ) => {
     if (!userId || busyKey) return;
     setActionError(null);
-    setActionSuccess(null);
     setConfirmState(null);
     setBusyKey(`remove:${seguidorId}`);
     try {
@@ -329,7 +332,7 @@ export default function SocialScreen() {
         );
         return;
       }
-      setActionSuccess(
+      showAppToast(
         isRequest
           ? `Solicitação de @${username} recusada.`
           : `@${username} removido dos seus seguidores.`
@@ -342,7 +345,6 @@ export default function SocialScreen() {
   const handleBlock = async (targetId: string, username: string) => {
     if (!userId || busyKey) return;
     setActionError(null);
-    setActionSuccess(null);
     setConfirmState(null);
     setBusyKey(`block:${targetId}`);
     try {
@@ -351,7 +353,7 @@ export default function SocialScreen() {
         setActionError(res.error ?? 'Não foi possível bloquear esta conta.');
         return;
       }
-      setActionSuccess(`@${username} foi bloqueado.`);
+      showAppToast(`@${username} foi bloqueado.`);
     } finally {
       setBusyKey(null);
     }
@@ -364,7 +366,6 @@ export default function SocialScreen() {
   ) => {
     if (!userId || busyKey) return;
     setActionError(null);
-    setActionSuccess(null);
     setConfirmState(null);
     setBusyKey(`unfollow:${targetId}`);
     try {
@@ -375,7 +376,7 @@ export default function SocialScreen() {
         );
         return;
       }
-      setActionSuccess(
+      showAppToast(
         wasPending
           ? `Solicitação para @${username} cancelada.`
           : `Você deixou de seguir @${username}.`
@@ -388,7 +389,6 @@ export default function SocialScreen() {
   const handleFollowFromSearch = async (target: SearchProfileResult) => {
     if (!userId || busyKey) return;
     setActionError(null);
-    setActionSuccess(null);
     setBusyKey(`follow:${target.id}`);
     try {
       if (target.relation === 'none') {
@@ -397,7 +397,7 @@ export default function SocialScreen() {
           setActionError(res.error ?? 'Não foi possível seguir este usuário.');
           return;
         }
-        setActionSuccess(
+        showAppToast(
           res.estado === 'aceito'
             ? `Agora você segue @${target.username}.`
             : `Solicitação enviada para @${target.username}.`
@@ -409,7 +409,7 @@ export default function SocialScreen() {
           setActionError(res.error ?? 'Não foi possível atualizar o seguimento.');
           return;
         }
-        setActionSuccess(
+        showAppToast(
           wasPending
             ? `Solicitação para @${target.username} cancelada.`
             : `Você deixou de seguir @${target.username}.`
@@ -483,19 +483,6 @@ export default function SocialScreen() {
             <AlertCircle size={18} color={colors.error} strokeWidth={2} />
             <Text className="flex-1 font-body-medium text-body-sm text-error">
               {actionError}
-            </Text>
-          </View>
-        ) : null}
-
-        {actionSuccess ? (
-          <View
-            accessibilityRole="alert"
-            testID="social-action-success"
-            className="flex-row items-center gap-3 rounded-card border border-status-done bg-surface p-3"
-          >
-            <Check size={18} color={colors.tabActive} strokeWidth={2.2} />
-            <Text className="flex-1 font-body-medium text-body-sm text-text-primary">
-              {actionSuccess}
             </Text>
           </View>
         ) : null}

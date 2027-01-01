@@ -1,11 +1,17 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { RewindModal } from '@/components/RewindModal';
 import type { LibraryEntry } from '@/lib/library-schemas';
 import {
+  buildFacebookShareUrl,
   buildRewindData,
+  buildTwitterShareUrl,
+  buildWhatsAppShareUrl,
   computePeriodVolumeStats,
+  shareRewindToChannel,
 } from '@/lib/rewind';
 import { ThemeProvider } from '@/lib/theme';
 
@@ -363,5 +369,162 @@ describe('RewindModal — navegação sequencial acessível e compartilhamento',
 
     expect(orderA.topType?.tipo).toBe('livro');
     expect(orderB.topType?.tipo).toBe('livro');
+    expect(orderA.typeBreakdown).toHaveLength(2);
+  });
+
+  it('monta URLs de compartilhamento para WhatsApp, X e Facebook e renderiza botões sociais no slide final', async () => {
+    expect(buildWhatsAppShareUrl('Meu Rewind')).toContain(
+      'https://wa.me/?text=Meu%20Rewind'
+    );
+    expect(buildTwitterShareUrl('Meu Rewind')).toContain(
+      'https://twitter.com/intent/tweet?text=Meu%20Rewind'
+    );
+    expect(
+      buildFacebookShareUrl('https://trilou.app', 'Meu Rewind')
+    ).toContain('facebook.com/sharer/sharer.php');
+
+    const data = buildRewindData(
+      [
+        makeEntry({
+          jornadaId: 'j-share',
+          itemId: 'i-share',
+          tipo: 'livro',
+          titulo: 'Duna',
+          total: 680,
+          unidade: 'paginas',
+          nota: 5,
+          fim: '2027-01-10',
+          fimPrecisao: 'dia',
+        }),
+      ],
+      {
+        granularity: 'mes',
+        offset: 0,
+        now: new Date(2027, 0, 15, 12, 0, 0),
+      }
+    );
+
+    const { getByTestId } = await render(
+      <ThemeProvider initialPreference="dark">
+        <RewindModal visible data={data} username="marina" onClose={jest.fn()} />
+      </ThemeProvider>
+    );
+
+    expect(getByTestId('rewind-story-canvas')).toBeTruthy();
+    await fireEvent.press(getByTestId('rewind-jump-share-button'));
+
+    await waitFor(() => {
+      expect(getByTestId('rewind-slide-outro')).toBeTruthy();
+    });
+
+    expect(getByTestId('rewind-share-poster')).toBeTruthy();
+    expect(getByTestId('rewind-share-instagram')).toBeTruthy();
+    expect(getByTestId('rewind-share-whatsapp')).toBeTruthy();
+    expect(getByTestId('rewind-share-facebook')).toBeTruthy();
+    expect(getByTestId('rewind-share-x')).toBeTruthy();
+    expect(getByTestId('rewind-share-download')).toBeTruthy();
+    expect(getByTestId('rewind-share-button')).toBeTruthy();
+  });
+
+  it('libera toque nas zonas Stories nos slides informativos e desativa botão Pausar sob reducedMotion', async () => {
+    const data = buildRewindData(
+      [
+        makeEntry({
+          jornadaId: 'j-rm',
+          itemId: 'i-rm',
+          tipo: 'livro',
+          titulo: 'Fundação',
+          fim: '2027-01-08',
+          fimPrecisao: 'dia',
+        }),
+      ],
+      {
+        granularity: 'mes',
+        offset: 0,
+        now: new Date(2027, 0, 15, 12, 0, 0),
+      }
+    );
+
+    // Com movimento normal: corpo usa pointerEvents="none" no intro e "auto" no outro
+    const normalModal = await render(
+      <ThemeProvider initialPreference="dark">
+        <RewindModal visible data={data} onClose={jest.fn()} />
+      </ThemeProvider>
+    );
+    expect(
+      normalModal.getByTestId('rewind-slide-body-wrapper').props.pointerEvents
+    ).toBe('none');
+    expect(normalModal.getByTestId('rewind-pause-button')).toBeTruthy();
+
+    await fireEvent.press(normalModal.getByTestId('rewind-jump-share-button'));
+    await waitFor(() => {
+      expect(
+        normalModal.getByTestId('rewind-slide-body-wrapper').props.pointerEvents
+      ).toBe('auto');
+    });
+    await normalModal.unmount();
+
+    // Com prefers-reduced-motion: auto-avanço/botão Pausar ficam desabilitados
+    (useReducedMotion as jest.Mock).mockReturnValueOnce(true);
+    const reducedModal = await render(
+      <ThemeProvider initialPreference="dark">
+        <RewindModal visible data={data} onClose={jest.fn()} />
+      </ThemeProvider>
+    );
+    expect(reducedModal.queryByTestId('rewind-pause-button')).toBeNull();
+    await reducedModal.unmount();
+  });
+
+  it('abre WhatsApp uma única vez com noopener,noreferrer na web sem duplicar abas', async () => {
+    const origOs = Platform.OS;
+    const openSpy = jest.fn(() => null);
+    const prevWindow = (globalThis as { window?: unknown }).window;
+
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        location: { origin: 'https://trilou.app' },
+        open: openSpy,
+      },
+      configurable: true,
+    });
+
+    try {
+      const data = buildRewindData(
+        [
+          makeEntry({
+            jornadaId: 'j-wa',
+            itemId: 'i-wa',
+            tipo: 'livro',
+            titulo: 'Duna',
+            fim: '2027-01-10',
+            fimPrecisao: 'dia',
+          }),
+        ],
+        {
+          granularity: 'mes',
+          offset: 0,
+          now: new Date(2027, 0, 15, 12, 0, 0),
+        }
+      );
+
+      const res = await shareRewindToChannel('whatsapp', data, 'marina');
+      expect(res.ok).toBe(true);
+      expect(openSpy).toHaveBeenCalledTimes(1);
+      expect(openSpy).toHaveBeenCalledWith(
+        expect.stringContaining('https://wa.me/?text='),
+        '_blank',
+        'noopener,noreferrer'
+      );
+    } finally {
+      Object.defineProperty(Platform, 'OS', {
+        value: origOs,
+        configurable: true,
+      });
+      Object.defineProperty(globalThis, 'window', {
+        value: prevWindow,
+        configurable: true,
+      });
+    }
   });
 });
