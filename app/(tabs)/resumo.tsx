@@ -9,11 +9,14 @@ import {
   Library,
   Plus,
   RefreshCw,
+  Share2,
+  Sparkles,
   Star,
   X,
 } from 'lucide-react-native';
 
 import { SkeletonShimmer } from '@/components/MotionPrimitives';
+import { RewindModal } from '@/components/RewindModal';
 import { SummaryCoverCard } from '@/components/SummaryCoverCard';
 import { SummaryPeriodPicker } from '@/components/SummaryPeriodPicker';
 import { ThemeToggleButton } from '@/components/ThemeToggleButton';
@@ -25,6 +28,12 @@ import {
   chunkIntoColumns,
   useResponsiveLayout,
 } from '@/lib/responsive';
+import {
+  buildRewindData,
+  buildSummaryShareText,
+  computePeriodVolumeStats,
+  shareRewindText,
+} from '@/lib/rewind';
 import {
   SUMMARY_MIN_OFFSET,
   SUMMARY_STATUS_FILTER_OPTIONS,
@@ -79,6 +88,10 @@ export default function ResumoScreen() {
   });
   const [loadedForKey, setLoadedForKey] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [rewindOpen, setRewindOpen] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [sharingSummary, setSharingSummary] = useState(false);
 
   const requestIdRef = useRef(0);
   const loadKey = userId ? `${userId}:${reloadNonce}` : null;
@@ -167,7 +180,55 @@ export default function ResumoScreen() {
     [ownerEntries, validatedQuery.granularity, validatedQuery.offset]
   );
 
+  const volumeStats = useMemo(
+    () => computePeriodVolumeStats(summary.completedEntries),
+    [summary.completedEntries]
+  );
+
+  const rewindData = useMemo(
+    () =>
+      validatedQuery.granularity !== 'semana' && summary.completedCount > 0
+        ? buildRewindData(ownerEntries, {
+            granularity: validatedQuery.granularity,
+            offset: validatedQuery.offset,
+          })
+        : null,
+    [
+      ownerEntries,
+      validatedQuery.granularity,
+      validatedQuery.offset,
+      summary.completedCount,
+    ]
+  );
+
+  const handleShareSummary = useCallback(async () => {
+    if (sharingSummary) return;
+    setShareFeedback(null);
+    setShareError(null);
+    setSharingSummary(true);
+    try {
+      const text = buildSummaryShareText(summary, volumeStats);
+      const res = await shareRewindText(
+        `Resumo Trilou — ${summary.window.label}`,
+        text
+      );
+      if (!res.ok) {
+        if (res.error) setShareError(res.error);
+        return;
+      }
+      setShareFeedback(
+        res.mode === 'copied'
+          ? 'Resumo copiado para a área de transferência.'
+          : 'Resumo pronto para compartilhar.'
+      );
+    } finally {
+      setSharingSummary(false);
+    }
+  }, [sharingSummary, summary, volumeStats]);
+
   const handleSelectGranularity = useCallback((next: SummaryGranularity) => {
+    setShareFeedback(null);
+    setShareError(null);
     setQueryState({
       granularity: next,
       offset: 0,
@@ -176,6 +237,8 @@ export default function ResumoScreen() {
   }, []);
 
   const handlePreviousPeriod = useCallback(() => {
+    setShareFeedback(null);
+    setShareError(null);
     setQueryState((prev) => {
       const nextOffset = Math.max(SUMMARY_MIN_OFFSET, prev.offset - 1);
       return { ...prev, offset: nextOffset, statusFilter: 'todos' };
@@ -183,6 +246,8 @@ export default function ResumoScreen() {
   }, []);
 
   const handleNextPeriod = useCallback(() => {
+    setShareFeedback(null);
+    setShareError(null);
     setQueryState((prev) => {
       const nextOffset = Math.min(0, prev.offset + 1);
       return { ...prev, offset: nextOffset, statusFilter: 'todos' };
@@ -196,6 +261,8 @@ export default function ResumoScreen() {
     if (targetOffset > 0 || targetOffset < SUMMARY_MIN_OFFSET) {
       return;
     }
+    setShareFeedback(null);
+    setShareError(null);
     setQueryState({
       granularity: 'mes',
       offset: targetOffset,
@@ -204,6 +271,8 @@ export default function ResumoScreen() {
   }, []);
 
   const handleResetToCurrent = useCallback(() => {
+    setShareFeedback(null);
+    setShareError(null);
     setQueryState((prev) => ({ ...prev, offset: 0, statusFilter: 'todos' }));
   }, []);
 
@@ -314,6 +383,90 @@ export default function ResumoScreen() {
           onNext={handleNextPeriod}
           onResetToCurrent={handleResetToCurrent}
         />
+
+        {/* Ações de Rewind e compartilhamento leve quando há obras concluídas */}
+        {!isLoading && !errorMessage && summary.completedCount > 0 ? (
+          <View className="gap-2">
+            <View className="flex-row flex-wrap gap-2">
+              {rewindData ? (
+                <Pressable
+                  onPress={() => setRewindOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Abrir Rewind de ${summary.window.label}`}
+                  testID="resumo-open-rewind-button"
+                  className="min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill bg-brand-amber px-4 py-2.5 hover:opacity-90"
+                >
+                  <Sparkles size={16} color={brand.navy} strokeWidth={2.2} />
+                  <Text className="font-body-medium text-label-md text-brand-navy">
+                    Ver Rewind
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              <Pressable
+                onPress={() => void handleShareSummary()}
+                disabled={sharingSummary}
+                accessibilityRole="button"
+                accessibilityLabel={`Compartilhar resumo de ${summary.window.label}`}
+                testID="resumo-share-button"
+                className="min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-pill border border-border bg-surface px-4 py-2.5 hover:border-tab-active/50 active:bg-surface-elevated"
+              >
+                <Share2 size={16} color={colors.textPrimary} strokeWidth={2} />
+                <Text className="font-body-medium text-label-md text-text-primary">
+                  {sharingSummary ? 'Compartilhando...' : 'Compartilhar resumo'}
+                </Text>
+              </Pressable>
+            </View>
+
+            {shareFeedback ? (
+              <View
+                accessibilityRole="alert"
+                testID="resumo-share-feedback"
+                className="rounded-card border border-status-done bg-surface px-3 py-2"
+              >
+                <Text className="font-body-medium text-label-sm text-text-primary">
+                  {shareFeedback}
+                </Text>
+              </View>
+            ) : null}
+            {shareError ? (
+              <View
+                accessibilityRole="alert"
+                testID="resumo-share-error"
+                className="rounded-card border border-error bg-error/10 px-3 py-2"
+              >
+                <Text className="font-body-medium text-label-sm text-error">
+                  {shareError}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Totais reais do período (páginas, tempo de filmes, episódios, horas) */}
+        {!isLoading &&
+        !errorMessage &&
+        volumeStats.highlights.length > 0 ? (
+          <View
+            testID="resumo-volume-stats"
+            className="flex-row flex-wrap gap-2"
+          >
+            {volumeStats.highlights.map((item) => (
+              <View
+                key={item.id}
+                testID={`resumo-volume-${item.id}`}
+                className="min-w-[130px] flex-1 gap-0.5 rounded-card border border-border bg-surface px-3 py-2.5"
+              >
+                <Text className="font-headline-semibold text-title-md text-text-primary">
+                  {item.valueText}
+                </Text>
+                <Text className="font-body text-label-sm text-text-secondary">
+                  {item.label}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         {/* Estado 1: Carregando (Stitch ResumoCarregando) */}
         {isLoading ? (
@@ -1026,6 +1179,12 @@ export default function ResumoScreen() {
           </>
         )}
       </ScrollView>
+
+      <RewindModal
+        visible={rewindOpen}
+        data={rewindData}
+        onClose={() => setRewindOpen(false)}
+      />
     </View>
   );
 }

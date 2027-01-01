@@ -427,4 +427,34 @@ describe('Telas de autenticação — Entrar, Cadastrar e Completar perfil', () 
       TextInput.prototype.focus = origFocus;
     }
   });
+
+  it('aplica trilou-input-group e hover unificado nos campos de senha em Entrar e Cadastrar', async () => {
+    const entrar = await render(
+      <ThemeProvider initialPreference="light">
+        <EntrarScreen />
+      </ThemeProvider>
+    );
+    const loginPasswordGroup = entrar.getByTestId('login-password-group');
+    expect(String(loginPasswordGroup.props.className ?? '')).toContain(
+      'trilou-input-group'
+    );
+    expect(String(loginPasswordGroup.props.className ?? '')).toContain(
+      'hover:border-tab-active/50'
+    );
+    await entrar.unmount();
+
+    const cadastrar = await render(
+      <ThemeProvider initialPreference="light">
+        <CadastrarScreen />
+      </ThemeProvider>
+    );
+    const signupPasswordGroup = cadastrar.getByTestId('signup-password-group');
+    expect(String(signupPasswordGroup.props.className ?? '')).toContain(
+      'trilou-input-group'
+    );
+    expect(String(signupPasswordGroup.props.className ?? '')).toContain(
+      'hover:border-tab-active/50'
+    );
+    await cadastrar.unmount();
+  });
 });
