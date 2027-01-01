@@ -184,7 +184,7 @@ export default function EntrarScreen() {
                   className={`min-h-[44px] w-full rounded-card px-4 py-3 font-body text-body-md text-text-primary ${inputSurfaceClass} ${
                     fieldErrors.email
                       ? 'border-2 border-error'
-                      : 'border border-border'
+                      : 'border border-border hover:border-tab-active/50'
                   }`}
                 />
                 {fieldErrors.email ? (

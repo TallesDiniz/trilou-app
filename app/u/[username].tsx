@@ -52,6 +52,7 @@ import {
 import { formatRatingPtBr } from '@/lib/summary';
 import { useTheme } from '@/lib/theme';
 import { STATUS_TOKENS } from '@/lib/theme-tokens';
+import { showAppToast } from '@/lib/toast';
 
 export default function FriendProfileScreen() {
   const insets = useSafeAreaInsets();
@@ -92,12 +93,10 @@ export default function FriendProfileScreen() {
     readonly entityKey: string | null;
     readonly confirmBlock: boolean;
     readonly actionError: string | null;
-    readonly actionSuccess: string | null;
   }>({
     entityKey,
     confirmBlock: false,
     actionError: null,
-    actionSuccess: null,
   });
 
   const scopedUi =
@@ -107,7 +106,6 @@ export default function FriendProfileScreen() {
           entityKey,
           confirmBlock: false,
           actionError: null,
-          actionSuccess: null,
         };
 
   const updateUi = useCallback(
@@ -122,7 +120,6 @@ export default function FriendProfileScreen() {
                 entityKey,
                 confirmBlock: false,
                 actionError: null,
-                actionSuccess: null,
               };
         return updater(base);
       });
@@ -369,7 +366,7 @@ export default function FriendProfileScreen() {
 
   const handleFollow = async () => {
     if (!userId || !detail || busyAction) return;
-    updateUi((u) => ({ ...u, actionError: null, actionSuccess: null }));
+    updateUi((u) => ({ ...u, actionError: null }));
     setBusyAction('follow');
     try {
       const res = await followUser(userId, detail.profile);
@@ -381,13 +378,11 @@ export default function FriendProfileScreen() {
         }));
         return;
       }
-      updateUi((u) => ({
-        ...u,
-        actionSuccess:
-          res.estado === 'aceito'
-            ? `Agora você segue @${detail.profile.username}.`
-            : 'Solicitação para seguir enviada.',
-      }));
+      showAppToast(
+        res.estado === 'aceito'
+          ? `Agora você segue @${detail.profile.username}.`
+          : 'Solicitação para seguir enviada.'
+      );
     } finally {
       setBusyAction(null);
     }
@@ -395,7 +390,7 @@ export default function FriendProfileScreen() {
 
   const handleCancelOrUnfollow = async () => {
     if (!userId || !detail || busyAction) return;
-    updateUi((u) => ({ ...u, actionError: null, actionSuccess: null }));
+    updateUi((u) => ({ ...u, actionError: null }));
     setBusyAction('unfollow');
     try {
       const wasPending = detail.relation === 'pending_outgoing';
@@ -408,12 +403,11 @@ export default function FriendProfileScreen() {
         }));
         return;
       }
-      updateUi((u) => ({
-        ...u,
-        actionSuccess: wasPending
+      showAppToast(
+        wasPending
           ? 'Solicitação cancelada.'
-          : `Você deixou de seguir @${detail.profile.username}.`,
-      }));
+          : `Você deixou de seguir @${detail.profile.username}.`
+      );
     } finally {
       setBusyAction(null);
     }
@@ -421,7 +415,7 @@ export default function FriendProfileScreen() {
 
   const handleAcceptIncoming = async () => {
     if (!userId || !detail || busyAction) return;
-    updateUi((u) => ({ ...u, actionError: null, actionSuccess: null }));
+    updateUi((u) => ({ ...u, actionError: null }));
     setBusyAction('accept');
     try {
       const res = await acceptFollowRequest(userId, detail.profile.id);
@@ -432,10 +426,7 @@ export default function FriendProfileScreen() {
         }));
         return;
       }
-      updateUi((u) => ({
-        ...u,
-        actionSuccess: `@${detail.profile.username} agora segue você.`,
-      }));
+      showAppToast(`@${detail.profile.username} agora segue você.`);
     } finally {
       setBusyAction(null);
     }
@@ -443,7 +434,7 @@ export default function FriendProfileScreen() {
 
   const handleDeclineIncoming = async () => {
     if (!userId || !detail || busyAction) return;
-    updateUi((u) => ({ ...u, actionError: null, actionSuccess: null }));
+    updateUi((u) => ({ ...u, actionError: null }));
     setBusyAction('decline');
     try {
       const res = await declineOrRemoveFollower(userId, detail.profile.id);
@@ -454,7 +445,7 @@ export default function FriendProfileScreen() {
         }));
         return;
       }
-      updateUi((u) => ({ ...u, actionSuccess: 'Solicitação recusada.' }));
+      showAppToast('Solicitação recusada.');
     } finally {
       setBusyAction(null);
     }
@@ -462,7 +453,7 @@ export default function FriendProfileScreen() {
 
   const handleShareProfile = async () => {
     if (!detail || busyAction) return;
-    updateUi((u) => ({ ...u, actionError: null, actionSuccess: null }));
+    updateUi((u) => ({ ...u, actionError: null }));
     const res = await copyOrShareInviteLink(detail.profile.username, {
       isSelf: detail.isSelf,
     });
@@ -474,18 +465,16 @@ export default function FriendProfileScreen() {
       }));
       return;
     }
-    updateUi((u) => ({
-      ...u,
-      actionSuccess:
-        res.mode === 'copied'
-          ? `Link de @${detail.profile.username} copiado.`
-          : `Link de @${detail.profile.username} pronto para compartilhar.`,
-    }));
+    showAppToast(
+      res.mode === 'copied'
+        ? `Link de @${detail.profile.username} copiado.`
+        : `Link de @${detail.profile.username} pronto para compartilhar.`
+    );
   };
 
   const handleConfirmBlock = async () => {
     if (!userId || !detail || busyAction) return;
-    updateUi((u) => ({ ...u, actionError: null, actionSuccess: null }));
+    updateUi((u) => ({ ...u, actionError: null }));
     setBusyAction('block');
     try {
       const res = await blockUser(userId, detail.profile.id);
@@ -589,19 +578,6 @@ export default function FriendProfileScreen() {
             <AlertCircle size={18} color={colors.error} strokeWidth={2} />
             <Text className="flex-1 font-body-medium text-body-sm text-error">
               {scopedUi.actionError}
-            </Text>
-          </View>
-        ) : null}
-
-        {scopedUi.actionSuccess ? (
-          <View
-            accessibilityRole="alert"
-            testID="friend-action-success"
-            className="flex-row items-center gap-3 rounded-card border border-status-done bg-surface p-3"
-          >
-            <Check size={18} color={colors.tabActive} strokeWidth={2.2} />
-            <Text className="flex-1 font-body-medium text-body-sm text-text-primary">
-              {scopedUi.actionSuccess}
             </Text>
           </View>
         ) : null}

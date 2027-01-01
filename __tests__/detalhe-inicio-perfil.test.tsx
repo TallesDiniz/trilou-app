@@ -4,9 +4,11 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import InicioScreen from '@/app/(tabs)/index';
 import PerfilScreen from '@/app/(tabs)/perfil';
 import JornadaDetailScreen from '@/app/jornada/[id]';
+import { ToastViewport } from '@/components/ToastViewport';
 import type { JourneyDetail } from '@/lib/journey-schemas';
 import type { LibraryEntry } from '@/lib/library-schemas';
 import { ThemeProvider } from '@/lib/theme';
+import { ToastProvider } from '@/lib/toast';
 
 const mockPush = jest.fn();
 const mockNavigate = jest.fn();
@@ -416,7 +418,10 @@ describe('Tela Início — listagem de itens em andamento e acesso rápido ao de
 
     const { getByTestId } = await render(
       <ThemeProvider initialPreference="light">
-        <InicioScreen />
+        <ToastProvider>
+          <InicioScreen />
+          <ToastViewport />
+        </ToastProvider>
       </ThemeProvider>
     );
 
@@ -436,7 +441,7 @@ describe('Tela Início — listagem de itens em andamento e acesso rápido ao de
     await fireEvent.press(getByTestId('inicio-activity-copy-invite'));
     await waitFor(() => {
       expect(mockCopyOrShareInviteLink).toHaveBeenCalledWith('camilarocha');
-      expect(getByTestId('inicio-activity-success-banner')).toBeTruthy();
+      expect(getByTestId('app-toast')).toBeTruthy();
     });
   });
 });
@@ -880,7 +885,10 @@ describe('Tela Perfil — identidade, conexões e atalho para /configuracoes', (
   it('exibe identidade do perfil, atalho de conexões, link de convite e engrenagem abrindo /configuracoes', async () => {
     const { getByTestId, queryByTestId } = await render(
       <ThemeProvider initialPreference="light">
-        <PerfilScreen />
+        <ToastProvider>
+          <PerfilScreen />
+          <ToastViewport />
+        </ToastProvider>
       </ThemeProvider>
     );
 
@@ -903,7 +911,7 @@ describe('Tela Perfil — identidade, conexões e atalho para /configuracoes', (
     await fireEvent.press(getByTestId('perfil-invite-link-button'));
     await waitFor(() => {
       expect(mockCopyOrShareInviteLink).toHaveBeenCalledWith('camilarocha');
-      expect(getByTestId('perfil-success-banner')).toBeTruthy();
+      expect(getByTestId('app-toast')).toBeTruthy();
     });
 
     await fireEvent.press(getByTestId('perfil-open-settings-button'));

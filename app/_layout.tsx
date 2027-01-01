@@ -10,12 +10,14 @@ import { Sora_600SemiBold, Sora_700Bold } from '@expo-google-fonts/sora';
 import { Inter_400Regular, Inter_500Medium } from '@expo-google-fonts/inter';
 
 import { SessionLoadingView } from '@/components/SessionLoadingView';
+import { ToastViewport } from '@/components/ToastViewport';
 import { DesktopStandaloneSidebar } from '@/components/TrilouSidebar';
 import { mapDbTemaToThemePreference } from '@/lib/account';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { resolveAuthRedirect } from '@/lib/auth-schemas';
 import { useResponsiveLayout } from '@/lib/responsive';
 import { ThemeProvider, useTheme } from '@/lib/theme';
+import { ToastProvider } from '@/lib/toast';
 
 const STANDALONE_SIDEBAR_SEGMENTS = new Set([
   'jornada',
@@ -166,6 +168,7 @@ function RootNavigator() {
           <SessionLoadingView />
         </View>
       ) : null}
+      <ToastViewport />
     </View>
   );
 }
@@ -174,9 +177,11 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <AuthProvider>
-          <RootNavigator />
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <RootNavigator />
+          </AuthProvider>
+        </ToastProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

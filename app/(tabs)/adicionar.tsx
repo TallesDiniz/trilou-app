@@ -63,6 +63,7 @@ import {
   useResponsiveLayout,
 } from '@/lib/responsive';
 import { useTheme } from '@/lib/theme';
+import { showAppToast } from '@/lib/toast';
 import { STATUS_LIST, type StatusKey } from '@/lib/theme-tokens';
 
 type SaveStage = 'idle' | 'uploading' | 'saving';
@@ -352,6 +353,7 @@ export default function AdicionarScreen() {
       }
 
       resetForm();
+      showAppToast('Obra adicionada à biblioteca.');
       if (result.jornadaId) {
         router.push({
           pathname: '/jornada/[id]',

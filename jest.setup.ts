@@ -61,6 +61,9 @@ jest.mock('react-native-reanimated', () => {
     Easing: {
       ease: (t: number) => t,
       cubic: (t: number) => t,
+      linear: (t: number) => t,
+      sin: (t: number) => t,
+      bezier: () => (t: number) => t,
       out: (fn: (t: number) => number) => fn,
       in: (fn: (t: number) => number) => fn,
       inOut: (fn: (t: number) => number) => fn,
@@ -84,6 +87,7 @@ jest.mock('react-native-reanimated', () => {
     useAnimatedStyle: (updater: () => Record<string, unknown>) => updater(),
     withTiming: jest.fn((toValue: number) => toValue),
     withSpring: jest.fn((toValue: number) => toValue),
+    withDelay: jest.fn((_delay: number, animation: number) => animation),
     withRepeat: jest.fn((animation: number) => animation),
     withSequence: jest.fn(
       (...animations: number[]) => animations[animations.length - 1]

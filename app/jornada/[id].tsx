@@ -15,7 +15,6 @@ import {
   AlertCircle,
   ArrowLeft,
   Calendar,
-  Check,
   Clock,
   Globe,
   Lock,
@@ -85,6 +84,7 @@ import {
 } from '@/lib/library-schemas';
 import { useTheme } from '@/lib/theme';
 import { STATUS_LIST, STATUS_TOKENS, type StatusKey } from '@/lib/theme-tokens';
+import { showAppToast } from '@/lib/toast';
 
 interface JourneyFormDrafts {
   readonly entityKey: string | null;
@@ -103,7 +103,6 @@ interface JourneyFormDrafts {
   readonly fimAnoDraft: string | null;
   readonly reviewErrors: FieldErrors<JourneyReviewField>;
   readonly actionError: string | null;
-  readonly actionSuccess: string | null;
   readonly confirmDeleteRecordId: string | null;
   readonly criadorDraft: string | null;
   readonly duracaoDraft: string | null;
@@ -130,7 +129,6 @@ function createEmptyDrafts(entityKey: string | null): JourneyFormDrafts {
     fimAnoDraft: null,
     reviewErrors: {},
     actionError: null,
-    actionSuccess: null,
     confirmDeleteRecordId: null,
     criadorDraft: null,
     duracaoDraft: null,
@@ -303,7 +301,6 @@ export default function JornadaDetailScreen() {
     fimAnoDraft,
     reviewErrors,
     actionError,
-    actionSuccess,
     confirmDeleteRecordId,
     criadorDraft,
     duracaoDraft,
@@ -360,7 +357,7 @@ export default function JornadaDetailScreen() {
 
   const handleSelectStatus = async (nextStatus: StatusKey) => {
     if (!detail || savingStatus || detail.status === nextStatus) return;
-    updateDrafts((d) => ({ ...d, actionError: null, actionSuccess: null }));
+    updateDrafts((d) => ({ ...d, actionError: null }));
     setSavingStatus(true);
 
     try {
@@ -406,8 +403,8 @@ export default function JornadaDetailScreen() {
         fimDiaDraft: null,
         fimMesDraft: null,
         fimAnoDraft: null,
-        actionSuccess: `Status atualizado para ${STATUS_TOKENS[nextStatus].label}.`,
       }));
+      showAppToast(`Status atualizado para ${STATUS_TOKENS[nextStatus].label}.`);
       triggerReload();
     } finally {
       setSavingStatus(false);
@@ -419,7 +416,6 @@ export default function JornadaDetailScreen() {
     updateDrafts((d) => ({
       ...d,
       actionError: null,
-      actionSuccess: null,
       reviewErrors: { ...d.reviewErrors, fimData: undefined },
     }));
 
@@ -477,8 +473,8 @@ export default function JornadaDetailScreen() {
         fimDiaDraft: null,
         fimMesDraft: null,
         fimAnoDraft: null,
-        actionSuccess: 'Data de encerramento salva.',
       }));
+      showAppToast('Data de encerramento salva.');
       triggerReload();
     } finally {
       setSavingEndDate(false);
@@ -487,7 +483,7 @@ export default function JornadaDetailScreen() {
 
   const handleAddProgress = async () => {
     if (!detail || savingProgress) return;
-    updateDrafts((d) => ({ ...d, actionError: null, actionSuccess: null }));
+    updateDrafts((d) => ({ ...d, actionError: null }));
 
     const schema = buildProgressRecordSchema({
       tipo: detail.tipo,
@@ -539,8 +535,8 @@ export default function JornadaDetailScreen() {
         temporadaText: '',
         episodioText: '',
         dataRegistroText: formatTodayPtBr(),
-        actionSuccess: 'Progresso registrado com sucesso.',
       }));
+      showAppToast('Progresso registrado com sucesso.');
       triggerReload();
     } finally {
       setSavingProgress(false);
@@ -552,7 +548,6 @@ export default function JornadaDetailScreen() {
     updateDrafts((d) => ({
       ...d,
       actionError: null,
-      actionSuccess: null,
       confirmDeleteRecordId: null,
     }));
     setDeletingRecordId(recordId);
@@ -566,10 +561,7 @@ export default function JornadaDetailScreen() {
         }));
         return;
       }
-      updateDrafts((d) => ({
-        ...d,
-        actionSuccess: 'Registro removido do histórico.',
-      }));
+      showAppToast('Registro removido do histórico.');
       triggerReload();
     } finally {
       setDeletingRecordId(null);
@@ -578,7 +570,7 @@ export default function JornadaDetailScreen() {
 
   const handleSaveReview = async () => {
     if (!detail || savingReview) return;
-    updateDrafts((d) => ({ ...d, actionError: null, actionSuccess: null }));
+    updateDrafts((d) => ({ ...d, actionError: null }));
 
     const parsed = journeyReviewSchema.safeParse({
       nota,
@@ -635,8 +627,8 @@ export default function JornadaDetailScreen() {
         comentarioDraft: null,
         privadoDraft: null,
         comentarioPublicoDraft: null,
-        actionSuccess: 'Avaliação e comentário salvos.',
       }));
+      showAppToast('Avaliação e comentário salvos.');
       triggerReload();
     } finally {
       setSavingReview(false);
@@ -651,7 +643,6 @@ export default function JornadaDetailScreen() {
     updateDrafts((d) => ({
       ...d,
       actionError: null,
-      actionSuccess: null,
       privadoDraft: nextPrivado,
       comentarioPublicoDraft: nextComentarioPublico,
     }));
@@ -691,8 +682,8 @@ export default function JornadaDetailScreen() {
         ...d,
         privadoDraft: null,
         comentarioPublicoDraft: null,
-        actionSuccess: 'Visibilidade atualizada.',
       }));
+      showAppToast('Visibilidade atualizada.');
       triggerReload();
     } finally {
       setSavingVisibility(false);
@@ -703,7 +694,7 @@ export default function JornadaDetailScreen() {
     if (!detail || !userId || creatingCycleRef.current) return;
     const currentKey = entityKey;
     creatingCycleRef.current = true;
-    updateDrafts((d) => ({ ...d, actionError: null, actionSuccess: null }));
+    updateDrafts((d) => ({ ...d, actionError: null }));
     setCreatingCycle(true);
 
     try {
@@ -887,19 +878,6 @@ export default function JornadaDetailScreen() {
                 <AlertCircle size={18} color={colors.error} strokeWidth={2} />
                 <Text className="flex-1 font-body-medium text-body-sm text-error">
                   {actionError}
-                </Text>
-              </View>
-            ) : null}
-
-            {actionSuccess ? (
-              <View
-                accessibilityRole="alert"
-                testID="detail-action-success"
-                className="flex-row items-center gap-3 rounded-card border border-status-done bg-surface px-4 py-3"
-              >
-                <Check size={18} color={colors.tabActive} strokeWidth={2.2} />
-                <Text className="flex-1 font-body-medium text-body-sm text-text-primary">
-                  {actionSuccess}
                 </Text>
               </View>
             ) : null}
@@ -2059,7 +2037,6 @@ export default function JornadaDetailScreen() {
                   ...d,
                   metadataErrors: {},
                   actionError: null,
-                  actionSuccess: null,
                 }));
 
                 const res = await updateItemMetadata({
@@ -2103,8 +2080,8 @@ export default function JornadaDetailScreen() {
                   criadorDraft: null,
                   duracaoDraft: null,
                   metadataErrors: {},
-                  actionSuccess: 'Detalhes da obra atualizados.',
                 }));
+                showAppToast('Detalhes da obra atualizados.');
                 setReloadNonce((n) => n + 1);
               };
 

@@ -4,9 +4,11 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import InicioScreen from '@/app/(tabs)/index';
 import JornadaDetailScreen from '@/app/jornada/[id]';
 import FriendProfileScreen from '@/app/u/[username]';
+import { ToastViewport } from '@/components/ToastViewport';
 import type { JourneyDetail } from '@/lib/journey-schemas';
 import type { FriendProfileDetail } from '@/lib/social-schemas';
 import { ThemeProvider } from '@/lib/theme';
+import { ToastProvider } from '@/lib/toast';
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
@@ -272,7 +274,10 @@ describe('Onda 3.2c — Leitura de jornada de amigo, perfil completo e feed pagi
 
     const { getByTestId } = await render(
       <ThemeProvider initialPreference="light">
-        <FriendProfileScreen />
+        <ToastProvider>
+          <FriendProfileScreen />
+          <ToastViewport />
+        </ToastProvider>
       </ThemeProvider>
     );
 
@@ -288,7 +293,7 @@ describe('Onda 3.2c — Leitura de jornada de amigo, perfil completo e feed pagi
       expect(mockCopyOrShareInviteLink).toHaveBeenCalledWith('lucasmendes', {
         isSelf: false,
       });
-      expect(getByTestId('friend-action-success')).toBeTruthy();
+      expect(getByTestId('app-toast')).toBeTruthy();
     });
 
     await fireEvent.press(getByTestId('friend-journey-card-j-1'));

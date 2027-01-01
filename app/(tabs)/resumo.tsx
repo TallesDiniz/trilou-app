@@ -47,6 +47,7 @@ import {
 } from '@/lib/summary';
 import { useTheme } from '@/lib/theme';
 import { STATUS_TOKENS } from '@/lib/theme-tokens';
+import { showAppToast } from '@/lib/toast';
 
 const SKELETON_ROW_INDICES = [0, 1] as const;
 
@@ -89,7 +90,6 @@ export default function ResumoScreen() {
   const [loadedForKey, setLoadedForKey] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [rewindOpen, setRewindOpen] = useState(false);
-  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
   const [sharingSummary, setSharingSummary] = useState(false);
 
@@ -203,7 +203,6 @@ export default function ResumoScreen() {
 
   const handleShareSummary = useCallback(async () => {
     if (sharingSummary) return;
-    setShareFeedback(null);
     setShareError(null);
     setSharingSummary(true);
     try {
@@ -216,7 +215,7 @@ export default function ResumoScreen() {
         if (res.error) setShareError(res.error);
         return;
       }
-      setShareFeedback(
+      showAppToast(
         res.mode === 'copied'
           ? 'Resumo copiado para a área de transferência.'
           : 'Resumo pronto para compartilhar.'
@@ -227,7 +226,6 @@ export default function ResumoScreen() {
   }, [sharingSummary, summary, volumeStats]);
 
   const handleSelectGranularity = useCallback((next: SummaryGranularity) => {
-    setShareFeedback(null);
     setShareError(null);
     setQueryState({
       granularity: next,
@@ -237,7 +235,6 @@ export default function ResumoScreen() {
   }, []);
 
   const handlePreviousPeriod = useCallback(() => {
-    setShareFeedback(null);
     setShareError(null);
     setQueryState((prev) => {
       const nextOffset = Math.max(SUMMARY_MIN_OFFSET, prev.offset - 1);
@@ -246,7 +243,6 @@ export default function ResumoScreen() {
   }, []);
 
   const handleNextPeriod = useCallback(() => {
-    setShareFeedback(null);
     setShareError(null);
     setQueryState((prev) => {
       const nextOffset = Math.min(0, prev.offset + 1);
@@ -261,7 +257,6 @@ export default function ResumoScreen() {
     if (targetOffset > 0 || targetOffset < SUMMARY_MIN_OFFSET) {
       return;
     }
-    setShareFeedback(null);
     setShareError(null);
     setQueryState({
       granularity: 'mes',
@@ -271,7 +266,6 @@ export default function ResumoScreen() {
   }, []);
 
   const handleResetToCurrent = useCallback(() => {
-    setShareFeedback(null);
     setShareError(null);
     setQueryState((prev) => ({ ...prev, offset: 0, statusFilter: 'todos' }));
   }, []);
@@ -418,17 +412,6 @@ export default function ResumoScreen() {
               </Pressable>
             </View>
 
-            {shareFeedback ? (
-              <View
-                accessibilityRole="alert"
-                testID="resumo-share-feedback"
-                className="rounded-card border border-status-done bg-surface px-3 py-2"
-              >
-                <Text className="font-body-medium text-label-sm text-text-primary">
-                  {shareFeedback}
-                </Text>
-              </View>
-            ) : null}
             {shareError ? (
               <View
                 accessibilityRole="alert"
@@ -1180,11 +1163,14 @@ export default function ResumoScreen() {
         )}
       </ScrollView>
 
-      <RewindModal
-        visible={rewindOpen}
-        data={rewindData}
-        onClose={() => setRewindOpen(false)}
-      />
+      {rewindData ? (
+        <RewindModal
+          visible={rewindOpen}
+          data={rewindData}
+          username={auth?.profile?.username ?? null}
+          onClose={() => setRewindOpen(false)}
+        />
+      ) : null}
     </View>
   );
 }

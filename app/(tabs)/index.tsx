@@ -4,7 +4,6 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   AlertCircle,
-  Check,
   Compass,
   Copy,
   Library,
@@ -41,6 +40,7 @@ import {
 } from '@/lib/social-schemas';
 import { useTheme } from '@/lib/theme';
 import { STATUS_TOKENS } from '@/lib/theme-tokens';
+import { showAppToast } from '@/lib/toast';
 
 const SKELETON_ITEMS = [0, 1, 2] as const;
 
@@ -102,9 +102,6 @@ export default function InicioScreen() {
   const [activityActionError, setActivityActionError] = useState<string | null>(
     null
   );
-  const [activityActionSuccess, setActivityActionSuccess] = useState<
-    string | null
-  >(null);
 
   // Badge de solicitações pendentes no atalho social do cabeçalho
   const [pendingBadgeState, setPendingBadgeState] = useState<{
@@ -431,7 +428,6 @@ export default function InicioScreen() {
       return;
     }
     setActivityActionError(null);
-    setActivityActionSuccess(null);
     const res = await copyOrShareInviteLink(myUsername);
     if (!res.ok) {
       setActivityActionError(
@@ -439,7 +435,7 @@ export default function InicioScreen() {
       );
       return;
     }
-    setActivityActionSuccess(
+    showAppToast(
       res.mode === 'copied'
         ? 'Link de convite copiado para a área de transferência.'
         : 'Link de convite pronto para compartilhar.'
@@ -537,7 +533,6 @@ export default function InicioScreen() {
               }
               setActiveTab(tab.key);
               setActivityActionError(null);
-              setActivityActionSuccess(null);
             }}
             accessibilityRole="tab"
             accessibilityLabel={tab.label}
@@ -591,7 +586,6 @@ export default function InicioScreen() {
               }
               setActiveTab(tab.key);
               setActivityActionError(null);
-              setActivityActionSuccess(null);
             }}
             accessibilityRole="tab"
             accessibilityLabel={tab.label}
@@ -868,18 +862,6 @@ export default function InicioScreen() {
                       <AlertCircle size={18} color={colors.error} strokeWidth={2} />
                       <Text className="flex-1 font-body text-body-sm text-error">
                         {activityActionError}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  {activityActionSuccess ? (
-                    <View
-                      testID="inicio-activity-success-banner"
-                      className="flex-row items-center gap-2 rounded-card border border-status-done bg-surface p-3"
-                    >
-                      <Check size={18} color={colors.textPrimary} strokeWidth={2} />
-                      <Text className="flex-1 font-body text-body-sm text-text-primary">
-                        {activityActionSuccess}
                       </Text>
                     </View>
                   ) : null}

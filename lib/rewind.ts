@@ -1,4 +1,4 @@
-import { Platform, Share } from 'react-native';
+import { Linking, Platform, Share } from 'react-native';
 
 import { computeUserBadges, type BadgeEvaluation } from './badges';
 import { formatDurationMinutesPtBr } from './catalog-schemas';
@@ -6,8 +6,15 @@ import {
   ITEM_TIPO_MAP,
   ITEM_TIPOS,
   type ItemTipo,
+  type ItemUnidade,
   type LibraryEntry,
 } from './library-schemas';
+import {
+  buildRewindCardFilename,
+  downloadBlobAsPng,
+  downloadRewindStoryPng,
+  generateRewindStoryPngBlob,
+} from './rewind-card-image';
 import {
   buildPeriodSummary,
   formatRatingPtBr,
@@ -30,6 +37,14 @@ export interface PeriodVolumeStats {
   readonly highlights: readonly PeriodVolumeHighlight[];
 }
 
+export interface RewindTypeBreakdownItem {
+  readonly tipo: ItemTipo;
+  readonly labelSingular: string;
+  readonly labelPlural: string;
+  readonly count: number;
+  readonly color: string;
+}
+
 export interface RewindTopType {
   readonly tipo: ItemTipo;
   readonly labelSingular: string;
@@ -44,6 +59,10 @@ export interface RewindTopWork {
   readonly nota: number;
   readonly coverUrl: string | null;
   readonly criadorTexto: string | null;
+  readonly total: number | null;
+  readonly unidade: ItemUnidade | null;
+  readonly duracaoMinutos: number | null;
+  readonly fim: string | null;
 }
 
 export type RewindSlideKind =
@@ -63,6 +82,7 @@ export interface RewindData {
   readonly previousCompletedCount: number;
   readonly completedDelta: number;
   readonly averageRating: number | null;
+  readonly typeBreakdown: readonly RewindTypeBreakdownItem[];
   readonly topType: RewindTopType | null;
   readonly topRatedWork: RewindTopWork | null;
   readonly volumeStats: PeriodVolumeStats;
@@ -70,6 +90,14 @@ export interface RewindData {
   readonly slides: readonly RewindSlideKind[];
   readonly shareText: string;
 }
+
+const TIPO_ACCENT_COLORS: Readonly<Record<ItemTipo, string>> = {
+  livro: '#F2B53A',
+  filme: '#E06C88',
+  serie: '#4FA886',
+  jogo: '#5B8FD9',
+  curso: '#B48CE2',
+};
 
 function formatIntegerPtBr(value: number): string {
   return Math.round(value)
@@ -173,23 +201,45 @@ export function computePeriodVolumeStats(
   };
 }
 
-function pickTopCompletedType(
+function buildTypeBreakdown(
   completedEntries: readonly LibraryEntry[]
-): RewindTopType | null {
+): readonly RewindTypeBreakdownItem[] {
   const counts = new Map<ItemTipo, number>();
   for (const entry of completedEntries) {
     if (entry.status !== 'concluido') continue;
     counts.set(entry.tipo, (counts.get(entry.tipo) ?? 0) + 1);
   }
 
-  let best: { tipo: ItemTipo; count: number } | null = null;
+  const items: RewindTypeBreakdownItem[] = [];
   for (const tipoMeta of ITEM_TIPOS) {
     const count = counts.get(tipoMeta.key) ?? 0;
-    if (count > 0 && (!best || count > best.count)) {
-      best = { tipo: tipoMeta.key, count };
+    if (count > 0) {
+      items.push({
+        tipo: tipoMeta.key,
+        labelSingular: tipoMeta.label,
+        labelPlural: tipoMeta.pluralLabel,
+        count,
+        color: TIPO_ACCENT_COLORS[tipoMeta.key],
+      });
     }
   }
 
+  // Ordena por contagem decrescente mantendo ordem fixa de ITEM_TIPOS no empate
+  items.sort((a, b) => {
+    if (b.count !== a.count) return b.count - a.count;
+    return (
+      ITEM_TIPOS.findIndex((t) => t.key === a.tipo) -
+      ITEM_TIPOS.findIndex((t) => t.key === b.tipo)
+    );
+  });
+
+  return items;
+}
+
+function pickTopCompletedType(
+  breakdown: readonly RewindTypeBreakdownItem[]
+): RewindTopType | null {
+  const best = breakdown[0];
   if (!best) return null;
   const meta = ITEM_TIPO_MAP[best.tipo];
   return {
@@ -225,6 +275,10 @@ function pickTopRatedWork(
     nota: best.nota,
     coverUrl: best.coverUrl,
     criadorTexto: best.criadorTexto ?? null,
+    total: best.total ?? null,
+    unidade: best.unidade,
+    duracaoMinutos: best.duracaoMinutos ?? null,
+    fim: best.fim ?? null,
   };
 }
 
@@ -233,7 +287,7 @@ export function buildSummaryShareText(
   volumeStats: PeriodVolumeStats
 ): string {
   const lines: string[] = [
-    `Meu resumo no Trilou — ${summary.window.label}`,
+    `Meu Rewind no Trilou — ${summary.window.label}`,
     `Concluídos: ${summary.completedCount}${
       summary.averageRating !== null
         ? ` · Nota média: ${formatRatingPtBr(summary.averageRating)}/5`
@@ -287,7 +341,8 @@ export function buildRewindData(
 
   const completedEntries = currentSummary.completedEntries;
   const volumeStats = computePeriodVolumeStats(completedEntries);
-  const topType = pickTopCompletedType(completedEntries);
+  const typeBreakdown = buildTypeBreakdown(completedEntries);
+  const topType = pickTopCompletedType(typeBreakdown);
   const topRatedWork = pickTopRatedWork(completedEntries);
   const unlockedBadges = computeUserBadges(
     entries,
@@ -313,6 +368,7 @@ export function buildRewindData(
     completedDelta:
       currentSummary.completedCount - previousSummary.completedCount,
     averageRating: currentSummary.averageRating,
+    typeBreakdown,
     topType,
     topRatedWork,
     volumeStats,
@@ -322,10 +378,82 @@ export function buildRewindData(
   };
 }
 
+export type RewindShareChannel =
+  | 'instagram'
+  | 'whatsapp'
+  | 'facebook'
+  | 'x'
+  | 'download'
+  | 'copy'
+  | 'native';
+
 export interface ShareTextResult {
   readonly ok: boolean;
-  readonly mode?: 'shared' | 'copied';
+  readonly mode?: 'shared' | 'copied' | 'downloaded' | 'opened';
+  readonly message?: string;
   readonly error?: string;
+}
+
+function getAppPublicUrl(): string {
+  if (
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    window.location?.origin
+  ) {
+    return window.location.origin;
+  }
+  return 'https://trilou.app';
+}
+
+export function buildWhatsAppShareUrl(text: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+export function buildTwitterShareUrl(text: string): string {
+  return `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
+}
+
+export function buildFacebookShareUrl(url: string, quote: string): string {
+  return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
+    url
+  )}&quote=${encodeURIComponent(quote)}`;
+}
+
+async function copyTextSafe(text: string): Promise<boolean> {
+  if (
+    Platform.OS === 'web' &&
+    typeof navigator !== 'undefined' &&
+    navigator.clipboard &&
+    typeof navigator.clipboard.writeText === 'function'
+  ) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+async function openExternalUrl(url: string): Promise<boolean> {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    try {
+      // Pela spec WHATWG HTML, `noopener` faz `window.open` retornar `null`
+      // mesmo quando a nova aba abre com sucesso; por isso não fazemos fallback
+      // para `Linking.openURL` na web (evita abrir 2 abas duplicadas).
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  try {
+    await Linking.openURL(url);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function shareRewindText(
@@ -339,26 +467,24 @@ export async function shareRewindText(
     ) {
       try {
         await navigator.share({ title, text });
-        return { ok: true, mode: 'shared' };
+        return {
+          ok: true,
+          mode: 'shared',
+          message: 'Resumo compartilhado.',
+        };
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') {
           return { ok: false };
         }
-        // Continua para fallback de cópia
       }
     }
 
-    if (
-      typeof navigator !== 'undefined' &&
-      navigator.clipboard &&
-      typeof navigator.clipboard.writeText === 'function'
-    ) {
-      try {
-        await navigator.clipboard.writeText(text);
-        return { ok: true, mode: 'copied' };
-      } catch {
-        // Continua para erro amigável
-      }
+    if (await copyTextSafe(text)) {
+      return {
+        ok: true,
+        mode: 'copied',
+        message: 'Resumo copiado para a área de transferência.',
+      };
     }
 
     return {
@@ -369,11 +495,144 @@ export async function shareRewindText(
 
   try {
     await Share.share({ title, message: text });
-    return { ok: true, mode: 'shared' };
+    return { ok: true, mode: 'shared', message: 'Resumo compartilhado.' };
   } catch {
     return {
       ok: false,
       error: 'Não foi possível compartilhar o resumo agora.',
     };
   }
+}
+
+/**
+ * Compartilha o Rewind para canais sociais reais (Instagram Stories, WhatsApp,
+ * Facebook, X, Download PNG 9:16, Copiar texto ou Web Share nativo com imagem).
+ */
+export async function shareRewindToChannel(
+  channel: RewindShareChannel,
+  data: RewindData,
+  username?: string | null
+): Promise<ShareTextResult> {
+  const title = `Trilou Rewind · ${data.periodLabel}`;
+  const textWithUrl = `${data.shareText}\n${getAppPublicUrl()}`;
+
+  if (channel === 'copy') {
+    const copied = await copyTextSafe(data.shareText);
+    if (copied) {
+      return {
+        ok: true,
+        mode: 'copied',
+        message: 'Texto do Rewind copiado para colar onde quiser.',
+      };
+    }
+    return shareRewindText(title, data.shareText);
+  }
+
+  if (channel === 'download') {
+    const result = await downloadRewindStoryPng(data, username);
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.error ?? 'Não foi possível baixar o card do Rewind.',
+      };
+    }
+    return {
+      ok: true,
+      mode: 'downloaded',
+      message: 'Card Stories 9:16 salvo em PNG. Pronto para postar!',
+    };
+  }
+
+  if (channel === 'whatsapp') {
+    const opened = await openExternalUrl(buildWhatsAppShareUrl(textWithUrl));
+    if (opened) {
+      return {
+        ok: true,
+        mode: 'opened',
+        message: 'Abrindo WhatsApp com seu Rewind pronto.',
+      };
+    }
+    return shareRewindText(title, textWithUrl);
+  }
+
+  if (channel === 'x') {
+    const opened = await openExternalUrl(buildTwitterShareUrl(textWithUrl));
+    if (opened) {
+      return {
+        ok: true,
+        mode: 'opened',
+        message: 'Abrindo X com seu Rewind pronto.',
+      };
+    }
+    return shareRewindText(title, textWithUrl);
+  }
+
+  if (channel === 'facebook') {
+    await copyTextSafe(data.shareText);
+    const opened = await openExternalUrl(
+      buildFacebookShareUrl(getAppPublicUrl(), data.shareText)
+    );
+    if (opened) {
+      return {
+        ok: true,
+        mode: 'opened',
+        message: 'Abrindo Facebook (legenda também copiada).',
+      };
+    }
+    return shareRewindText(title, textWithUrl);
+  }
+
+  // Instagram Stories ou compartilhamento nativo com imagem PNG 9:16
+  // Gera o Blob uma única vez e reutiliza tanto para Web Share Level 2 quanto para download.
+  if (Platform.OS === 'web') {
+    const pngBlob = await generateRewindStoryPngBlob(data, username);
+    const fileName = buildRewindCardFilename(data);
+
+    if (
+      pngBlob &&
+      typeof File !== 'undefined' &&
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      typeof navigator.canShare === 'function'
+    ) {
+      const pngFile = new File([pngBlob], fileName, { type: 'image/png' });
+      try {
+        if (navigator.canShare({ files: [pngFile] })) {
+          await navigator.share({
+            title,
+            text: data.shareText,
+            files: [pngFile],
+          });
+          return {
+            ok: true,
+            mode: 'shared',
+            message: 'Card Stories compartilhado!',
+          };
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return { ok: false };
+        }
+      }
+    }
+
+    if (pngBlob) {
+      const downloaded = downloadBlobAsPng(pngBlob, fileName);
+      const copied = await copyTextSafe(data.shareText);
+      if (downloaded.ok) {
+        return {
+          ok: true,
+          mode: 'downloaded',
+          message:
+            channel === 'instagram'
+              ? copied
+                ? 'Card 9:16 baixado e legenda copiada! Publique no Instagram Stories.'
+                : 'Card 9:16 baixado! Suba a imagem no Instagram Stories.'
+              : 'Card 9:16 baixado e pronto para compartilhar.',
+        };
+      }
+    }
+  }
+
+  return shareRewindText(title, textWithUrl);
 }
