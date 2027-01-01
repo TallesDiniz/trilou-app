@@ -13,6 +13,11 @@ import type {
   ItemTipo,
   ItemUnidade,
 } from './library-schemas';
+import {
+  getCachedSignedUrl,
+  invalidateCachedSignedUrl,
+  setCachedSignedUrl,
+} from './signed-url-cache';
 import { getSupabaseClient } from './supabase';
 import type { StatusKey } from './theme-tokens';
 
@@ -195,6 +200,10 @@ export async function fetchJourneyDetail(
     };
   }
 
+  const cachedCoverUrl = row.item.capa
+    ? getCachedSignedUrl('capas', row.item.capa)
+    : null;
+
   const [ciclosRes, signedRes] = await Promise.all([
     supabase
       .from('jornadas')
@@ -205,7 +214,7 @@ export async function fetchJourneyDetail(
       .eq('item_id', row.item_id)
       .order('numero_ciclo', { ascending: true })
       .order('created_at', { ascending: true }),
-    row.item.capa
+    row.item.capa && !cachedCoverUrl
       ? supabase.storage.from('capas').createSignedUrl(row.item.capa, 3600)
       : Promise.resolve({ data: null }),
   ]);
@@ -221,8 +230,13 @@ export async function fetchJourneyDetail(
     };
   }
 
+  const signedCoverUrl = cachedCoverUrl ?? signedRes.data?.signedUrl ?? null;
+  if (row.item.capa && !cachedCoverUrl && signedRes.data?.signedUrl) {
+    setCachedSignedUrl('capas', row.item.capa, signedRes.data.signedUrl);
+  }
+
   const coverUrl: string | null = resolveItemCoverUrl(
-    signedRes.data?.signedUrl ?? null,
+    signedCoverUrl,
     row.item.capa_externa_url ?? null
   );
 
@@ -717,6 +731,7 @@ export async function deleteJourneyOrItem(params: {
 
     // Remoção best-effort da capa própria no bucket privado somente após sucesso no banco
     if (coverPath) {
+      invalidateCachedSignedUrl('capas', coverPath);
       try {
         await supabase.storage.from('capas').remove([coverPath]);
       } catch {

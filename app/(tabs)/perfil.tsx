@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, RefreshControl, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import {
   AlertCircle,
@@ -22,7 +22,6 @@ import { ScreenShell } from '@/components/ScreenShell';
 import { useOptionalAuth } from '@/lib/auth';
 import { fetchUserLibrary, subscribeLibraryChanged } from '@/lib/library';
 import type { LibraryEntry } from '@/lib/library-schemas';
-import { createSignedAvatarUrl } from '@/lib/profile';
 import {
   DESKTOP_MAX_WIDTH_CLASS,
   chunkIntoColumns,
@@ -35,6 +34,7 @@ import {
   subscribeSocialChanged,
 } from '@/lib/social';
 import { useTheme } from '@/lib/theme';
+import { useSignedAvatarUrl } from '@/lib/use-signed-avatar';
 
 export default function PerfilScreen() {
   const { isDark, colors, brand } = useTheme();
@@ -59,11 +59,6 @@ export default function PerfilScreen() {
   const [socialNonce, setSocialNonce] = useState(0);
   const socialReqIdRef = useRef(0);
 
-  const [signedAvatar, setSignedAvatar] = useState<{
-    readonly path: string | null;
-    readonly url: string | null;
-  }>({ path: null, url: null });
-
   const [libraryState, setLibraryState] = useState<{
     readonly ownerId: string | null;
     readonly entries: readonly LibraryEntry[];
@@ -73,6 +68,7 @@ export default function PerfilScreen() {
     entries: [],
     error: null,
   });
+  const [libraryLoadedKey, setLibraryLoadedKey] = useState<string | null>(null);
   const [libraryNonce, setLibraryNonce] = useState(0);
   const libraryReqIdRef = useRef(0);
 
@@ -80,7 +76,8 @@ export default function PerfilScreen() {
   const userEmail = auth?.user?.email ?? null;
   const profile = auth?.profile ?? null;
   const isPublic = profile?.publico ?? false;
-  const avatarPath = profile?.avatar_url ?? null;
+  const activeSignedAvatarUrl = useSignedAvatarUrl(profile?.avatar_url);
+  const libraryLoadKey = userId ? `${userId}:${libraryNonce}` : null;
 
   useEffect(() => {
     const unsubSocial = subscribeSocialChanged(() => {
@@ -127,22 +124,8 @@ export default function PerfilScreen() {
   }, [userId, socialNonce]);
 
   useEffect(() => {
-    let active = true;
-    if (!avatarPath) {
-      return;
-    }
-    void createSignedAvatarUrl(avatarPath).then((url) => {
-      if (!active) return;
-      setSignedAvatar({ path: avatarPath, url });
-    });
-    return () => {
-      active = false;
-    };
-  }, [avatarPath, socialNonce]);
-
-  useEffect(() => {
     const reqId = ++libraryReqIdRef.current;
-    if (!userId) {
+    if (!userId || !libraryLoadKey) {
       return;
     }
 
@@ -157,6 +140,7 @@ export default function PerfilScreen() {
               res.error ??
               'Não foi possível carregar sua estante de obras agora.',
           });
+          setLibraryLoadedKey(libraryLoadKey);
           return;
         }
         setLibraryState({
@@ -164,6 +148,7 @@ export default function PerfilScreen() {
           entries: res.entries,
           error: null,
         });
+        setLibraryLoadedKey(libraryLoadKey);
       })
       .catch(() => {
         if (reqId !== libraryReqIdRef.current) return;
@@ -172,13 +157,12 @@ export default function PerfilScreen() {
           entries: [],
           error: 'Não foi possível carregar sua estante de obras agora.',
         });
+        setLibraryLoadedKey(libraryLoadKey);
       });
-  }, [userId, libraryNonce]);
+  }, [userId, libraryLoadKey]);
 
   const activeSocialCounts =
     userId && socialCounts.ownerId === userId ? socialCounts : null;
-  const activeSignedAvatarUrl =
-    avatarPath && signedAvatar.path === avatarPath ? signedAvatar.url : null;
   const activeEntries = useMemo(
     () =>
       userId && libraryState.ownerId === userId ? libraryState.entries : [],
@@ -189,6 +173,11 @@ export default function PerfilScreen() {
     [activeEntries]
   );
   const isLibraryLoading = Boolean(userId && libraryState.ownerId !== userId);
+  const isRefreshing = Boolean(
+    libraryLoadKey &&
+      libraryLoadedKey !== libraryLoadKey &&
+      libraryState.ownerId === userId
+  );
   const libraryError =
     userId && libraryState.ownerId === userId ? libraryState.error : null;
 
@@ -217,6 +206,11 @@ export default function PerfilScreen() {
     );
   }, [profileUsername]);
 
+  const handleRefresh = useCallback(() => {
+    setSocialNonce((prev) => prev + 1);
+    setLibraryNonce((prev) => prev + 1);
+  }, []);
+
   const handleProfileSaved = useCallback(() => {
     setEditModalOpen(false);
     setFeedbackError(null);
@@ -230,6 +224,13 @@ export default function PerfilScreen() {
       title="Perfil"
       subtitle="Sua identidade, estante e conexões no Trilou."
       showThemeToggle={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={isLibraryLoading || isRefreshing}
+          onRefresh={handleRefresh}
+          tintColor={colors.tabActive}
+        />
+      }
       maxWidthClass={
         isDesktop
           ? DESKTOP_MAX_WIDTH_CLASS.grid
@@ -567,13 +568,26 @@ export default function PerfilScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={`Abrir ${entry.titulo}`}
                         testID={`perfil-grid-item-${entry.jornadaId}`}
-                        className="min-w-0 flex-1 overflow-hidden rounded-cover hover:opacity-90 active:opacity-85"
+                        className="group relative min-w-0 flex-1 overflow-hidden rounded-cover hover:opacity-95 active:opacity-85"
                       >
                         <CoverImage
                           uri={entry.coverUrl}
                           tipo={entry.tipo}
                           titulo={entry.titulo}
                         />
+                        {isDesktop ? (
+                          <View
+                            pointerEvents="none"
+                            className="absolute inset-x-0 bottom-0 bg-brand-navy/85 px-2.5 py-2 opacity-0 transition-opacity group-hover:opacity-100"
+                          >
+                            <Text
+                              numberOfLines={2}
+                              className="font-body-medium text-label-sm text-status-on-dark"
+                            >
+                              {entry.titulo}
+                            </Text>
+                          </View>
+                        ) : null}
                       </Pressable>
                     ) : (
                       <View

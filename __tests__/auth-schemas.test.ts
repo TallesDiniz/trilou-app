@@ -219,6 +219,7 @@ describe('Callback OAuth (?search e #hash) e detecção de colisão de username'
   it('extrai code e erros tanto da query string quanto do fragmento #hash', () => {
     expect(parseOAuthCallbackParams({ search: '?code=pkce-123' })).toEqual({
       code: 'pkce-123',
+      type: null,
       error: null,
       errorDescription: null,
     });
@@ -229,6 +230,7 @@ describe('Callback OAuth (?search e #hash) e detecção de colisão de username'
       })
     ).toEqual({
       code: null,
+      type: null,
       error: 'access_denied',
       errorDescription: 'User denied',
     });
@@ -239,6 +241,7 @@ describe('Callback OAuth (?search e #hash) e detecção de colisão de username'
       })
     ).toEqual({
       code: null,
+      type: null,
       error: 'otp_expired',
       errorDescription: 'Link expired',
     });

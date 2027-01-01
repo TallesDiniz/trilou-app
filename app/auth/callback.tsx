@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
@@ -14,33 +14,47 @@ import { getSupabaseClient } from '@/lib/supabase';
 export default function AuthCallbackScreen() {
   const params = useLocalSearchParams<{
     code?: string | string[];
+    type?: string | string[];
     error?: string | string[];
     error_description?: string | string[];
   }>();
   const { status, needsProfileCompletion } = useAuth();
   const [callbackError, setCallbackError] = useState<string | null>(null);
 
+  const parsed = useMemo(() => {
+    const webSearch =
+      Platform.OS === 'web' && typeof window !== 'undefined'
+        ? window.location.search
+        : '';
+    const webHash =
+      Platform.OS === 'web' && typeof window !== 'undefined'
+        ? window.location.hash
+        : '';
+
+    return parseOAuthCallbackParams({
+      paramCode: params.code,
+      paramType: params.type,
+      paramError: params.error,
+      paramErrorDescription: params.error_description,
+      search: webSearch,
+      hash: webHash,
+    });
+  }, [params.code, params.type, params.error, params.error_description]);
+
+  // Mantém a detecção síncrona mesmo se o Supabase limpar a URL após trocar o código
+  const [wasRecovery, setWasRecovery] = useState(
+    () => parsed.type === 'recovery'
+  );
+  if (parsed.type === 'recovery' && !wasRecovery) {
+    setWasRecovery(true);
+  }
+  const isRecovery = wasRecovery || parsed.type === 'recovery';
+  const hasUrlError = Boolean(parsed.error || parsed.errorDescription);
+
   useEffect(() => {
     let active = true;
 
     async function finalizeOAuth() {
-      const webSearch =
-        Platform.OS === 'web' && typeof window !== 'undefined'
-          ? window.location.search
-          : '';
-      const webHash =
-        Platform.OS === 'web' && typeof window !== 'undefined'
-          ? window.location.hash
-          : '';
-
-      const parsed = parseOAuthCallbackParams({
-        paramCode: params.code,
-        paramError: params.error,
-        paramErrorDescription: params.error_description,
-        search: webSearch,
-        hash: webHash,
-      });
-
       if (parsed.error || parsed.errorDescription) {
         if (active) {
           setCallbackError(
@@ -82,15 +96,22 @@ export default function AuthCallbackScreen() {
     return () => {
       active = false;
     };
-  }, [params.code, params.error, params.error_description]);
+  }, [parsed]);
 
   useEffect(() => {
+    if (callbackError || hasUrlError) {
+      return;
+    }
     if (status === 'authenticated') {
+      if (isRecovery) {
+        router.replace('/(auth)/redefinir-senha');
+        return;
+      }
       router.replace(
         needsProfileCompletion ? '/(auth)/completar-perfil' : '/(tabs)'
       );
     }
-  }, [status, needsProfileCompletion]);
+  }, [status, needsProfileCompletion, isRecovery, callbackError, hasUrlError]);
 
   return (
     <SessionLoadingView

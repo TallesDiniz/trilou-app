@@ -274,6 +274,20 @@ export default function EntrarScreen() {
                     {fieldErrors.password}
                   </Text>
                 ) : null}
+                <View className="items-end">
+                  <Link href="/(auth)/esqueci-senha" asChild>
+                    <Pressable
+                      accessibilityRole="link"
+                      accessibilityLabel="Esqueci minha senha"
+                      testID="login-forgot-password-link"
+                      className="min-h-[44px] justify-center px-1"
+                    >
+                      <Text className="font-body-medium text-label-sm text-tab-active underline">
+                        Esqueci minha senha
+                      </Text>
+                    </Pressable>
+                  </Link>
+                </View>
               </View>
 
               {/* Botão Entrar */}
@@ -301,22 +315,52 @@ export default function EntrarScreen() {
         </View>
 
         {/* Rodapé de navegação */}
-        <View className="flex-row items-center justify-center gap-1 pt-2">
-          <Text className="font-body text-body-sm text-text-secondary">
-            Ainda não tem conta?
-          </Text>
-          <Link href="/(auth)/cadastrar" asChild>
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel="Criar conta"
-              testID="go-to-signup-link"
-              className="min-h-[44px] justify-center px-1"
-            >
-              <Text className="font-body-medium text-body-sm text-tab-active underline">
-                Criar conta
-              </Text>
-            </Pressable>
-          </Link>
+        <View className="items-center gap-1 pt-2">
+          <View className="flex-row items-center justify-center gap-1">
+            <Text className="font-body text-body-sm text-text-secondary">
+              Ainda não tem conta?
+            </Text>
+            <Link href="/(auth)/cadastrar" asChild>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel="Criar conta"
+                testID="go-to-signup-link"
+                className="min-h-[44px] justify-center px-1"
+              >
+                <Text className="font-body-medium text-body-sm text-tab-active underline">
+                  Criar conta
+                </Text>
+              </Pressable>
+            </Link>
+          </View>
+
+          <View className="flex-row items-center justify-center gap-3">
+            <Link href="/termos" asChild>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel="Termos de Uso"
+                testID="login-termos-link"
+                className="min-h-[44px] justify-center px-1"
+              >
+                <Text className="font-body text-label-sm text-text-secondary underline">
+                  Termos de Uso
+                </Text>
+              </Pressable>
+            </Link>
+            <Text className="font-body text-label-sm text-text-secondary">·</Text>
+            <Link href="/privacidade" asChild>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel="Política de Privacidade"
+                testID="login-privacidade-link"
+                className="min-h-[44px] justify-center px-1"
+              >
+                <Text className="font-body text-label-sm text-text-secondary underline">
+                  Privacidade
+                </Text>
+              </Pressable>
+            </Link>
+          </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

@@ -12,6 +12,11 @@ import {
   type LibraryEntry,
   type ValidatedCreateItemPayload,
 } from './library-schemas';
+import { compressCoverBlobIfNeeded } from './image-compression';
+import {
+  getCachedSignedUrl,
+  setCachedSignedUrl,
+} from './signed-url-cache';
 import { getSupabaseClient } from './supabase';
 import type { StatusKey } from './theme-tokens';
 
@@ -159,9 +164,19 @@ export async function createItemWithJourney(params: {
     if (!resolved.ok) {
       return { ok: false, error: resolved.error };
     }
-    coverUploadBody = resolved.body;
-    coverMime = check.mimeType;
-    coverExt = getCoverExtensionForMime(check.mimeType);
+    if (Platform.OS === 'web' && resolved.body instanceof Blob) {
+      const compressed = await compressCoverBlobIfNeeded(
+        resolved.body,
+        check.mimeType
+      );
+      coverUploadBody = compressed.blob;
+      coverMime = compressed.mimeType;
+      coverExt = compressed.extension;
+    } else {
+      coverUploadBody = resolved.body;
+      coverMime = check.mimeType;
+      coverExt = getCoverExtensionForMime(check.mimeType);
+    }
   }
 
   params.onUploadProgress?.('saving');
@@ -384,14 +399,25 @@ export async function fetchUserLibrary(
   );
 
   const signedUrlMap = new Map<string, string>();
-  if (uniquePaths.length > 0) {
+  const missingPaths: string[] = [];
+  for (const path of uniquePaths) {
+    const cached = getCachedSignedUrl('capas', path);
+    if (cached) {
+      signedUrlMap.set(path, cached);
+    } else {
+      missingPaths.push(path);
+    }
+  }
+
+  if (missingPaths.length > 0) {
     const { data: signedList } = await supabase.storage
       .from('capas')
-      .createSignedUrls(uniquePaths, 3600);
+      .createSignedUrls(missingPaths, 3600);
 
     if (signedList) {
       for (const item of signedList) {
         if (item.path && item.signedUrl) {
+          setCachedSignedUrl('capas', item.path, item.signedUrl);
           signedUrlMap.set(item.path, item.signedUrl);
         }
       }

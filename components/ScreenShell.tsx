@@ -1,5 +1,10 @@
 import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import {
+  ScrollView,
+  Text,
+  View,
+  type RefreshControlProps,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemeToggleButton } from './ThemeToggleButton';
@@ -11,6 +16,7 @@ export interface ScreenShellProps {
   readonly showThemeToggle?: boolean;
   readonly headerRight?: React.ReactNode;
   readonly maxWidthClass?: string;
+  readonly refreshControl?: React.ReactElement<RefreshControlProps>;
 }
 
 export function ScreenShell({
@@ -20,6 +26,7 @@ export function ScreenShell({
   showThemeToggle = true,
   headerRight,
   maxWidthClass = 'max-w-2xl',
+  refreshControl,
 }: ScreenShellProps) {
   const insets = useSafeAreaInsets();
 
@@ -51,6 +58,7 @@ export function ScreenShell({
 
       <ScrollView
         className="flex-1 bg-background"
+        refreshControl={refreshControl}
         contentContainerClassName={`mx-auto w-full ${maxWidthClass} gap-4 px-4 py-4 pb-8`}
       >
         {children}

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
+  RefreshControl,
   ScrollView,
   Text,
   TextInput,
@@ -233,6 +234,13 @@ export default function BibliotecaScreen() {
       <ScrollView
         className="flex-1 bg-background"
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={isLoading}
+            onRefresh={() => setReloadNonce((prev) => prev + 1)}
+            tintColor={colors.tabActive}
+          />
+        }
         contentContainerClassName={`mx-auto w-full ${containerMaxWidth} flex-grow gap-4 px-4 pb-8 pt-3`}
       >
         {/* Filtros sempre acessíveis (exceto quando tela está em erro de rede) */}

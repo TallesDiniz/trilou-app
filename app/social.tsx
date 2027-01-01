@@ -25,8 +25,8 @@ import {
 } from 'lucide-react-native';
 
 import { SkeletonShimmer } from '@/components/MotionPrimitives';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
 import { useOptionalAuth } from '@/lib/auth';
-import { getUserInitials } from '@/lib/journey-schemas';
 import {
   acceptFollowRequest,
   blockUser,
@@ -653,23 +653,13 @@ export default function SocialScreen() {
                             accessibilityLabel={`Abrir perfil de ${item.nome}`}
                             className="min-h-[44px] min-w-0 flex-1 flex-row items-center gap-3"
                           >
-                            <View
-                              className={`h-10 w-10 shrink-0 items-center justify-center rounded-pill ${
-                                isDark
-                                  ? 'border border-border bg-surface-elevated'
-                                  : 'bg-brand-navy'
-                              }`}
-                            >
-                              <Text
-                                className={`font-headline-semibold text-label-sm ${
-                                  isDark
-                                    ? 'text-text-primary'
-                                    : 'text-status-on-dark'
-                                }`}
-                              >
-                                {getUserInitials(item.nome)}
-                              </Text>
-                            </View>
+                            <ProfileAvatar
+                              nome={item.nome}
+                              avatarUrl={item.avatarUrl}
+                              avatarPreset={item.avatarPreset}
+                              size="sm"
+                              testID={`social-search-avatar-${item.username}`}
+                            />
                             <View className="min-w-0 flex-1">
                               <Text
                                 numberOfLines={1}
@@ -949,7 +939,7 @@ export default function SocialScreen() {
                 </View>
               ) : (
                 <View testID="social-requests-list" className="gap-3">
-                  {requests.map((req, idx) => {
+                  {requests.map((req) => {
                     const accepting = busyKey === `accept:${req.id}`;
                     const declining = busyKey === `remove:${req.id}`;
                     return (
@@ -964,25 +954,13 @@ export default function SocialScreen() {
                           accessibilityLabel={`Abrir perfil de ${req.nome}`}
                           className="flex-row items-center gap-3"
                         >
-                          <View
-                            className={`h-11 w-11 shrink-0 items-center justify-center rounded-pill ${
-                              idx % 2 === 1
-                                ? 'bg-brand-wine'
-                                : isDark
-                                  ? 'border border-border bg-surface-elevated'
-                                  : 'bg-brand-navy'
-                            }`}
-                          >
-                            <Text
-                              className={`font-headline-semibold text-label-md ${
-                                idx % 2 === 1 || !isDark
-                                  ? 'text-status-on-dark'
-                                  : 'text-text-primary'
-                              }`}
-                            >
-                              {getUserInitials(req.nome)}
-                            </Text>
-                          </View>
+                          <ProfileAvatar
+                            nome={req.nome}
+                            avatarUrl={req.avatarUrl}
+                            avatarPreset={req.avatarPreset}
+                            size="md"
+                            testID={`social-request-avatar-${req.username}`}
+                          />
                           <View className="min-w-0 flex-1">
                             <View className="flex-row items-center gap-2">
                               <Text
@@ -1079,7 +1057,7 @@ export default function SocialScreen() {
                 </View>
               ) : (
                 <View testID="social-followers-list" className="gap-3">
-                  {followers.map((follower, idx) => {
+                  {followers.map((follower) => {
                     const confirmingRemove =
                       confirmState?.kind === 'remove_follower' &&
                       confirmState.targetId === follower.id;
@@ -1099,23 +1077,13 @@ export default function SocialScreen() {
                             accessibilityLabel={`Abrir perfil de ${follower.nome}`}
                             className="min-h-[44px] min-w-0 flex-1 flex-row items-center gap-3"
                           >
-                            <View
-                              className={`h-10 w-10 shrink-0 items-center justify-center rounded-pill ${
-                                idx % 2 === 1
-                                  ? 'bg-brand-wine'
-                                  : 'border border-border bg-surface-elevated'
-                              }`}
-                            >
-                              <Text
-                                className={`font-headline-semibold text-label-sm ${
-                                  idx % 2 === 1
-                                    ? 'text-status-on-dark'
-                                    : 'text-text-primary'
-                                }`}
-                              >
-                                {getUserInitials(follower.nome)}
-                              </Text>
-                            </View>
+                            <ProfileAvatar
+                              nome={follower.nome}
+                              avatarUrl={follower.avatarUrl}
+                              avatarPreset={follower.avatarPreset}
+                              size="sm"
+                              testID={`social-follower-avatar-${follower.username}`}
+                            />
                             <View className="min-w-0 flex-1">
                               <Text
                                 numberOfLines={1}
@@ -1314,11 +1282,13 @@ export default function SocialScreen() {
                               accessibilityLabel={`Abrir perfil de ${person.nome}`}
                               className="min-h-[44px] min-w-0 flex-1 flex-row items-center gap-3"
                             >
-                              <View className="h-10 w-10 shrink-0 items-center justify-center rounded-pill border border-border bg-surface-elevated">
-                                <Text className="font-headline-semibold text-label-sm text-text-primary">
-                                  {getUserInitials(person.nome)}
-                                </Text>
-                              </View>
+                              <ProfileAvatar
+                                nome={person.nome}
+                                avatarUrl={person.avatarUrl}
+                                avatarPreset={person.avatarPreset}
+                                size="sm"
+                                testID={`social-following-avatar-${person.username}`}
+                              />
                               <View className="min-w-0 flex-1">
                                 <Text
                                   numberOfLines={1}

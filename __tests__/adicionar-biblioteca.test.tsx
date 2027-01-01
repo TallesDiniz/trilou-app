@@ -8,10 +8,12 @@ import type { LibraryEntry } from '@/lib/library-schemas';
 import { ThemeProvider } from '@/lib/theme';
 
 const mockNavigate = jest.fn();
+const mockPush = jest.fn();
 
 jest.mock('expo-router', () => ({
   router: {
     navigate: (...args: unknown[]) => mockNavigate(...args),
+    push: (...args: unknown[]) => mockPush(...args),
     replace: jest.fn(),
   },
 }));
@@ -447,7 +449,10 @@ describe('Tela Adicionar item — validação Zod, capa opcional e salvamento', 
       })
     );
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/(tabs)/biblioteca');
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: '/jornada/[id]',
+        params: { id: 'jornada-1' },
+      });
     });
   });
 

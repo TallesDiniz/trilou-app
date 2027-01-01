@@ -67,6 +67,27 @@ export const completeProfileSchema = z.object({
 
 export type CompleteProfileInput = z.infer<typeof completeProfileSchema>;
 
+export const forgotPasswordSchema = z.object({
+  email: emailSchema,
+});
+
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+
+export const resetPasswordSchema = z
+  .object({
+    password: z
+      .string()
+      .min(8, 'A nova senha deve ter pelo menos 8 caracteres.')
+      .max(72, 'A nova senha pode ter no máximo 72 caracteres.'),
+    confirmPassword: z.string().min(1, 'Confirme sua nova senha.'),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'As senhas não conferem.',
+    path: ['confirmPassword'],
+  });
+
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
 export type FieldErrors<T extends string> = Partial<Record<T, string>>;
 
 export function extractZodFieldErrors<T extends string>(
@@ -176,23 +197,37 @@ export interface AuthRedirectParams {
   readonly inAuthGroup: boolean;
   readonly isCallbackRoute: boolean;
   readonly isCompleteProfileRoute: boolean;
+  readonly isResetPasswordRoute?: boolean;
+  readonly isPublicLegalRoute?: boolean;
 }
 
 export function resolveAuthRedirect(
   params: AuthRedirectParams
 ): '/(auth)/entrar' | '/(auth)/completar-perfil' | '/(tabs)' | null {
-  if (params.status === 'loading' || params.isCallbackRoute) {
+  if (
+    params.status === 'loading' ||
+    params.isCallbackRoute ||
+    params.isPublicLegalRoute
+  ) {
     return null;
   }
 
   if (params.status === 'unauthenticated') {
-    if (!params.inAuthGroup || params.isCompleteProfileRoute) {
+    if (
+      !params.inAuthGroup ||
+      params.isCompleteProfileRoute ||
+      params.isResetPasswordRoute
+    ) {
       return '/(auth)/entrar';
     }
     return null;
   }
 
   // status === 'authenticated'
+  if (params.isResetPasswordRoute) {
+    return null;
+  }
+
   if (params.needsProfileCompletion) {
     return params.isCompleteProfileRoute ? null : '/(auth)/completar-perfil';
   }
@@ -206,12 +241,14 @@ export function resolveAuthRedirect(
 
 export interface OAuthCallbackParsed {
   readonly code: string | null;
+  readonly type: string | null;
   readonly error: string | null;
   readonly errorDescription: string | null;
 }
 
 export function parseOAuthCallbackParams(input: {
   readonly paramCode?: string | string[];
+  readonly paramType?: string | string[];
   readonly paramError?: string | string[];
   readonly paramErrorDescription?: string | string[];
   readonly search?: string;
@@ -235,6 +272,11 @@ export function parseOAuthCallbackParams(input: {
     searchParams.get('code') ??
     hashParams.get('code');
 
+  const type =
+    firstNonEmpty(input.paramType) ??
+    searchParams.get('type') ??
+    hashParams.get('type');
+
   const error =
     firstNonEmpty(input.paramError) ??
     searchParams.get('error') ??
@@ -249,6 +291,7 @@ export function parseOAuthCallbackParams(input: {
 
   return {
     code: code?.trim() || null,
+    type: type?.trim().toLowerCase() || null,
     error: error?.trim() || null,
     errorDescription: errorDescription?.trim() || null,
   };
